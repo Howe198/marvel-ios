@@ -30,10 +30,25 @@ MarvelChecklist.xcodeproj/                 Xcode 工程（由 Windows 生成，�
 ## 怎么拿到 App
 
 1. GitHub → Actions → `iOS Build (unsigned IPA)` → Run workflow
-2. 跑完下载 artifact `MarvelChecklist-unsigned-ipa`
+2. 跑完下载 artifact `MarvelChecklist-unsigned-ipa`（约 11 MB）
 3. Windows 上用 SideStore（或 Sideloadly）+ 免费 Apple ID 签名装机
 
 **免费签名 7 天失效**，到期 App 打不开（不是数据丢失）。重装前先在小程序或网页版导出一次片单。
+
+### 为什么这个仓库是公开的
+
+私有仓库下第一次运行直接被拦：
+
+```
+The job was not started because recent account payments have failed
+or your spending limit needs to be increased.
+```
+
+GitHub Free 的私有仓库额度（2000 分钟/月，macOS 按 10 倍折算）在本账号上已经不可用，
+改成公开仓库后 macOS runner 走公共仓库的免费额度，36 秒编完。
+
+仓库里只有 App 源码与已公开发布的网页资源（页面本身在 pages.dev 上公开可访问），
+不含任何凭据、记忆库或私有数据。**如果以后要放敏感内容，必须重新评估这一点。**
 
 ## 已知限制
 
