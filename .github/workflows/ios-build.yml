@@ -1,0 +1,61 @@
+name: iOS Build (unsigned IPA)
+
+# 云端编译：GitHub 的 macOS 机器把工程编成未签名 IPA，下载后在 Windows 上用 SideStore
+# 以免费 Apple ID 签名装机。不上架 App Store，无需付费开发者账号。
+#
+# 为什么只手动触发：macOS runner 按 10 倍计费（Free 计划 2000 分钟/月 ≈ 200 macOS 分钟），
+# 自动触发会让每次 commit 都烧额度。需要新包时来 Actions 页面点 Run workflow。
+#
+# 注意：这里只能编出**未签名**的 IPA，签名必须在你的电脑上做，CI 拿不到你的证书。
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 校验打包输入
+        run: |
+          set -e
+          echo "—— 页面 ——"
+          ls -l www/index.html
+          # 图片是文件夹引用整体拷进 Bundle 的，缺一张页面就是空白块，先数清楚
+          n=$(find www/img -type f -name '*.jpg' | wc -l | tr -d ' ')
+          echo "剧照数量：$n"
+          test "$n" -ge 291 || { echo "剧照少于 291 张，构建中止"; exit 1; }
+          # file:// 下 /img/ 会解析到磁盘根，必须全部是相对路径
+          if grep -q '"/img/' www/index.html; then echo "仍有绝对图片路径 /img/"; exit 1; fi
+          echo "输入检查通过"
+
+      - name: Show scheme
+        run: xcodebuild -list -project MarvelChecklist.xcodeproj
+
+      - name: Build (no code signing)
+        run: |
+          xcodebuild build \
+            -project MarvelChecklist.xcodeproj \
+            -scheme MarvelChecklist \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R "build/Build/Products/Release-iphoneos/MarvelChecklist.app" Payload/
+          # 壳里靠这个确认网页资源真的进包了，不然装上去只有一行"未找到 www/index.html"
+          ls -l "Payload/MarvelChecklist.app/www/index.html"
+          zip -r MarvelChecklist-unsigned.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarvelChecklist-unsigned-ipa
+          path: MarvelChecklist-unsigned.ipa
+          retention-days: 14
