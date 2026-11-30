@@ -1,62 +1,56 @@
-# 我的片单 · iOS 壳
+# 我的片单 · iOS 原生端
 
-把已经做完的网页版（`www/index.html` + 501 张剧照）装进 WKWebView，产出可在 iPhone 上安装的 App。
-不上架 App Store，个人自用。
+SwiftUI 原生实现，**不再用 WKWebView 壳**。数据来自小程序源码导出的 `AppData/native-data.json`，
+不上架 App Store，个人自用，免费签名 7 天。
 
-## 为什么是壳
+## 现状（2026-11-30）
 
-网页版已覆盖原小程序全部功能（8 清单、5 专题、打卡、徽章、导出、搜索、热门、热评、解析）。
-原生重写等于把同一套逻辑在 Swift 里再实现一遍；而当前没有 Mac，编译验证只能靠 CI 日志。
-所以先确认“能装、能跑”，再逐页换成原生——替换是渐进的，不用一次赌完。
+| 模块 | 状态 |
+|---|---|
+| 片单首页（8 个清单概览 + 进度） | 已移植 |
+| 清单详情（分档分组、封面、豆瓣分、勾选打卡） | 已移植 |
+| 打卡持久化（UserDefaults，键名沿用小程序） | 已移植 |
+| 推荐（热门 / 热评） | 未移植，占位 |
+| 专题（漫威 / 星战 / 年度榜 / 艾美 / Apple TV） | 未移植，占位 |
+| 我的（徽章、统计、存档导入导出） | 未移植，占位 |
 
 ## 目录
 
 ```
-MarvelChecklist/MarvelChecklistApp.swift   App 入口 + WKWebView 壳（约 80 行）
-www/                                       网页版产物：index.html + img/（501 张，14MB）
-MarvelChecklist.xcodeproj/                 Xcode 工程（由 Windows 生成，未经 Mac 验证）
-.github/workflows/ios-build.yml            云端编译 → 未签名 IPA
+MarvelChecklist/
+  MarvelChecklistApp.swift   入口 + 四个 tab
+  Models.swift               JSON 数据模型
+  Library.swift              数据加载、打卡状态、封面缓存
+  ShelfView.swift            片单首页
+  ListDetailView.swift       清单详情
+  Theme.swift                色板
+AppData/
+  native-data.json           8 清单 / 337 条（产物，别手改）
+  img/                       501 张封面
+tools/export-data.mjs        从小程序源码导出上面的 JSON
+docs/ios-deploy-guide.md     云编译 + 免费签名装机流程
 ```
 
-## 打包时改了两处（不改会在手机上白屏）
+## 数据怎么来
 
-| 项 | 原值 | 打包值 | 原因 |
-|---|---|---|---|
-| 剧照路径 | `/img/p123.jpg` | `img/p123.jpg` | `file://` 下 `/` 是磁盘根，绝对路径必然 404 |
-| 接口基址 | `/api/...` | `https://marvel-checklist-miniprogram.pages.dev/api/...` | 打包后没有同源后端 |
+数据不手抄。改了小程序的数据后：
 
-接口三个（热门 / 热评 / 解析）**需要联网**；断网时与网页版表现一致：提示没取到，不会演成“本来就没有”。
-
-## 怎么拿到 App
-
-1. GitHub → Actions → `iOS Build (unsigned IPA)` → Run workflow
-2. 跑完下载 artifact `MarvelChecklist-unsigned-ipa`（约 11 MB）
-3. Windows 上用 SideStore（或 Sideloadly）+ 免费 Apple ID 签名装机
-
-**免费签名 7 天失效**，到期 App 打不开（不是数据丢失）。重装前先在小程序或网页版导出一次片单。
-
-### 为什么这个仓库是公开的
-
-私有仓库下第一次运行直接被拦：
-
-```
-The job was not started because recent account payments have failed
-or your spending limit needs to be increased.
+```bash
+node tools/export-data.mjs                 # 默认读 ../marvel-checklist/marvel-checklist-miniprogram
+node tools/export-data.mjs --mp <目录>      # 或指定路径
 ```
 
-GitHub Free 的私有仓库额度（2000 分钟/月，macOS 按 10 倍折算）在本账号上已经不可用，
-改成公开仓库后 macOS runner 走公共仓库的免费额度，36 秒编完。
+脚本用 `global.wx` 打桩的方式直接 `require` 小程序的 `utils/lists.js`，导出条目、清单元信息、
+本地封面映射。**这一步在 Windows 上做，CI 只校验产物**（条目 ≥300、封面 ≥300 张）。
 
-仓库里只有 App 源码与已公开发布的网页资源（页面本身在 pages.dev 上公开可访问），
-不含任何凭据、记忆库或私有数据。**如果以后要放敏感内容，必须重新评估这一点。**
+## 怎么编译装机
+
+见 `docs/ios-deploy-guide.md`。要点：仓库必须公开（私有仓库的 macOS runner 会被计费拦下），
+Actions 手动 Run workflow，产物 `MarvelChecklist-unsigned-ipa`，用 iloader 线装 / SideStore 无线装。
 
 ## 已知限制
 
-- 工程由 Windows 手写生成，**首次编译很可能报错**，需按 CI 日志修
-- WebView 滚动与手势不如原生，长列表尤其明显
-- 打卡数据存在 WKWebView 的 localStorage，卸载 App 即丢，与浏览器同源策略一致
-
-## 下一步
-
-按页面替换：首屏（`推荐`）与 `片单` 详情优先，它们是使用频次最高的两处；
-其余先留 WebView。每换一页都应能在 CI 编过并装机验证后再删旧的 HTML 片段。
+- **本地没有 Mac**：Windows 上无法执行 `xcodebuild`，编译正确性只能由 CI 证明。CI 通过 = 能编译，不等于功能验证。
+- **界面未经真机验证**：首版原生界面只过了编译，还没人在 iPhone 上看过。
+- **与小程序数据不通**：打卡存在 UserDefaults，小程序存在 wx storage，中间没有桥；存档互通还没做。
+- **新建清单 / 添加影片未实现**：`movies` 清单在源数据里是空的（用户自建），原生端只显示空态，不提供入口。

@@ -8,13 +8,23 @@
 
 /* Begin PBXBuildFile section */
 		A1B2C3D4E5F600000000000F /* MarvelChecklistApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000000D /* MarvelChecklistApp.swift */; };
-		A1B2C3D4E5F6000000000010 /* www in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000000E /* www */; };
+		A1B2C3D4E5F6000000000010 /* AppData in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000000E /* AppData */; };
+		A1B2C3D4E5F6000000000021 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000020 /* Models.swift */; };
+		A1B2C3D4E5F6000000000023 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000022 /* Library.swift */; };
+		A1B2C3D4E5F6000000000025 /* ShelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000024 /* ShelfView.swift */; };
+		A1B2C3D4E5F6000000000027 /* ListDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000026 /* ListDetailView.swift */; };
+		A1B2C3D4E5F6000000000029 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000028 /* Theme.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A1B2C3D4E5F600000000000C /* MarvelChecklist.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MarvelChecklist.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F600000000000D /* MarvelChecklistApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarvelChecklistApp.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F600000000000E /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F600000000000E /* AppData */ = {isa = PBXFileReference; lastKnownFileType = folder; path = AppData; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F6000000000020 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000022 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000024 /* ShelfView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000026 /* ListDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListDetailView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000028 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -32,7 +42,7 @@
 			isa = PBXGroup;
 			children = (
 				A1B2C3D4E5F6000000000014 /* MarvelChecklist */,
-				A1B2C3D4E5F600000000000E /* www */,
+				A1B2C3D4E5F600000000000E /* AppData */,
 				A1B2C3D4E5F600000000000A /* Products */,
 			);
 			sourceTree = "<group>";
@@ -49,6 +59,11 @@
 			isa = PBXGroup;
 			children = (
 				A1B2C3D4E5F600000000000D /* MarvelChecklistApp.swift */,
+				A1B2C3D4E5F6000000000020 /* Models.swift */,
+				A1B2C3D4E5F6000000000022 /* Library.swift */,
+				A1B2C3D4E5F6000000000024 /* ShelfView.swift */,
+				A1B2C3D4E5F6000000000026 /* ListDetailView.swift */,
+				A1B2C3D4E5F6000000000028 /* Theme.swift */,
 			);
 			path = MarvelChecklist;
 			sourceTree = "<group>";
@@ -112,7 +127,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A1B2C3D4E5F6000000000010 /* www in Resources */,
+				A1B2C3D4E5F6000000000010 /* AppData in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -124,6 +139,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F600000000000F /* MarvelChecklistApp.swift in Sources */,
+				A1B2C3D4E5F6000000000021 /* Models.swift in Sources */,
+				A1B2C3D4E5F6000000000023 /* Library.swift in Sources */,
+				A1B2C3D4E5F6000000000025 /* ShelfView.swift in Sources */,
+				A1B2C3D4E5F6000000000027 /* ListDetailView.swift in Sources */,
+				A1B2C3D4E5F6000000000029 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

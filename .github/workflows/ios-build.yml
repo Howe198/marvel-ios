@@ -1,6 +1,6 @@
 name: iOS Build (unsigned IPA)
 
-# 云端编译：GitHub 的 macOS 机器把工程编成未签名 IPA，下载后在 Windows 上用 SideStore
+# 云端编译：GitHub 的 macOS 机器把原生工程编成未签名 IPA，下载后在 Windows 上用 iloader / SideStore
 # 以免费 Apple ID 签名装机。不上架 App Store，无需付费开发者账号。
 #
 # 为什么只手动触发：macOS runner 按 10 倍计费（Free 计划 2000 分钟/月 ≈ 200 macOS 分钟），
@@ -19,17 +19,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: 校验打包输入
+      - name: 校验输入数据
         run: |
           set -e
-          echo "—— 页面 ——"
-          ls -l www/index.html
-          # 图片是文件夹引用整体拷进 Bundle 的，缺一张页面就是空白块，先数清楚
-          n=$(find www/img -type f -name '*.jpg' | wc -l | tr -d ' ')
-          echo "剧照数量：$n"
-          test "$n" -ge 291 || { echo "剧照少于 291 张，构建中止"; exit 1; }
-          # file:// 下 /img/ 会解析到磁盘根，必须全部是相对路径
-          if grep -q '"/img/' www/index.html; then echo "仍有绝对图片路径 /img/"; exit 1; fi
+          # 原生端不再加载网页，只吃这份由 tools/export-data.mjs 从小程序源码导出的 JSON
+          ls -l AppData/native-data.json
+          n=$(node -e "console.log(require('./AppData/native-data.json').itemCount)")
+          echo "条目数：$n"
+          test "$n" -ge 300 || { echo "条目少于 300，数据导出不完整，构建中止"; exit 1; }
+
+          # 封面是文件夹引用整体拷进 Bundle 的，缺图界面会出现空块，先数清楚
+          img=$(find AppData/img -type f -name '*.jpg' | wc -l | tr -d ' ')
+          echo "封面：$img 张"
+          test "$img" -ge 300 || { echo "封面少于 300 张，构建中止"; exit 1; }
+
+          # 旧壳依赖网页产物；它若回来，说明资源结构被改回去了
+          test ! -e www/index.html || { echo "检测到 www/index.html：这一版不再加载网页"; exit 1; }
           echo "输入检查通过"
 
       - name: Show scheme
@@ -49,8 +54,9 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R "build/Build/Products/Release-iphoneos/MarvelChecklist.app" Payload/
-          # 壳里靠这个确认网页资源真的进包了，不然装上去只有一行"未找到 www/index.html"
-          ls -l "Payload/MarvelChecklist.app/www/index.html"
+          # 这两项确认资源真的进包了，不然装上去只是空列表
+          ls -l "Payload/MarvelChecklist.app/AppData/native-data.json"
+          ls "Payload/MarvelChecklist.app/AppData/img" | wc -l
           zip -r MarvelChecklist-unsigned.ipa Payload
 
       - name: Upload IPA artifact
