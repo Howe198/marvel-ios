@@ -45,8 +45,9 @@ node tools/export-data.mjs --mp <目录>      # 或指定路径
 
 ## 怎么编译装机
 
-见 `docs/ios-deploy-guide.md`。要点：仓库必须公开（私有仓库的 macOS runner 会被计费拦下），
-Actions 手动 Run workflow，产物 `MarvelChecklist-unsigned-ipa`，用 iloader 线装 / SideStore 无线装。
+见 `docs/ios-deploy-guide.md`。要点：**源码仓库平时私有**，编译前临时改公开（私有仓库的 macOS runner 会被计费拦下），
+Actions 手动 Run workflow，产物上传到公开的 `Howe198/marvel-ios-dist` 再发链接，最后改回私有。
+IPA 用 iloader 线装 / SideStore 无线装。
 
 ## 已知限制
 

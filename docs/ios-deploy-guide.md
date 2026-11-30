@@ -23,6 +23,29 @@
 - 产物：artifact **`MarvelChecklist-unsigned-ipa`**，在运行页面下载（zip，解压得 `.ipa`），**保留 14 天**，过期重新 Run 一次即可。
 - ⚠️ 注意：通过 Muse 的 GitHub 连接推送 `.github/workflows/` 下的文件会被 403 拒绝（缺 Workflows 权限）。要改 workflow，走 GitHub 网页端或 agent 自己的推送通道；普通代码和文档文件不受此限。
 
+### 1.1 发布节奏（2026-11-30 约定）
+
+源码仓库平时是**私有**的。每次改动按这个循环走，顺序不能颠倒：
+
+```
+1. 改代码（私有状态下正常提交推送）
+2. 改公开   gh repo edit Howe198/marvel-ios --visibility public
+3. 触发编译 gh workflow run ios-build.yml
+4. 出包后把 IPA 发到产物仓库：gh release create <tag> <ipa> --repo Howe198/marvel-ios-dist
+5. 把下载链接给用户
+6. 改回私有 gh repo edit Howe198/marvel-ios --visibility private
+```
+
+为什么第 6 步不能提前：私有仓库的 Release 资产**不能匿名下载**，先私有化会让刚发出去的链接在手机上打不开。
+
+为什么产物要单独放：私有仓库的 release 链接需要登录才能下，手机上体验很差。`Howe198/marvel-ios-dist` 是公开的**产物仓库**，只放 IPA，源码与数据不在里面。下载链接形如：
+
+```
+https://github.com/Howe198/marvel-ios-dist/releases/download/<tag>/MarvelChecklist-unsigned.ipa
+```
+
+公开窗口只有编译那 2–3 分钟（构建约 40 秒 + 操作时间），可接受。
+
 ## 2. 首次安装：iloader（Windows + 数据线，只做一次）
 
 1. Windows 上装 iloader，数据线连 iPhone，登录 Apple ID。
