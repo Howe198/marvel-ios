@@ -126,6 +126,10 @@ struct Item: Codable, Identifiable {
     let cover: String
     /// 季集结构 [{n, eps}]，逐集进度与「在看」统计要用；电影为空数组
     let seasonList: [[String: Int]]
+    /// 豆瓣封面远程地址（只在「我的片单」里用：用户加的片没有本地图）。
+    /// 必须放在最后：Item 用的是合成的 memberwise init，参数顺序就是这里的声明顺序，
+    /// 而且 native-data.json 里没有这个键，Optional 让 decodeIfPresent 兜住。
+    let coverRemote: String?
 
     /// 卡片第二行：年份 · 形态 · 片长/季集。空字段直接跳过，不留「·  ·」。
     var meta: String {

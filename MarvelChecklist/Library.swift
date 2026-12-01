@@ -65,8 +65,8 @@ final class DataStore: ObservableObject {
                  tier: "opt", tierLabel: "待看", order: 0, why: e.note,
                  intro: e.intro.isEmpty ? nil : e.intro, stinger: nil,
                  d: e.d, r: "", i: "", min: e.min,
-                 seasonsText: e.isSeries ? "剧集" : "", seasonList: [],
-                 cover: e.cover, coverRemote: e.coverRemote)
+                 seasonsText: e.isSeries ? "剧集" : "", cover: e.cover, seasonList: [],
+                 coverRemote: e.coverRemote)
         }
     }
 

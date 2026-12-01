@@ -165,8 +165,6 @@
 			files = (
 				A1B2C3D4E5F6000000000010 /* AppData in Resources */,
 				A1B2C3D4E5F60000000002AA /* Assets.xcassets in Resources */,
-		A1B2C3D4E5F60000000002AB /* WatchlistStore.swift in Sources */,
-		A1B2C3D4E5F60000000002AC /* HomeDetailView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -192,6 +190,8 @@
 		A1B2C3D4E5F60000000002A7 /* HotView.swift in Sources */,
 		A1B2C3D4E5F60000000002A8 /* DoubanClient.swift in Sources */,
 		A1B2C3D4E5F60000000002A9 /* HotCache.swift in Sources */,
+		A1B2C3D4E5F60000000002AB /* WatchlistStore.swift in Sources */,
+		A1B2C3D4E5F60000000002AC /* HomeDetailView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
