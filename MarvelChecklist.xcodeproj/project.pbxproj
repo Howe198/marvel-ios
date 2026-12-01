@@ -27,6 +27,7 @@
 		A1B2C3D4E5F60000000002AB /* WatchlistStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BB /* WatchlistStore.swift */; };
 		A1B2C3D4E5F60000000002AC /* HomeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BC /* HomeDetailView.swift */; };
 		A1B2C3D4E5F60000000002AD /* WatchlistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BD /* WatchlistView.swift */; };
+		A1B2C3D4E5F60000000002AE /* Fireworks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BE /* Fireworks.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -51,6 +52,7 @@
 		A1B2C3D4E5F60000000002BB /* WatchlistStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlistStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002BC /* HomeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeDetailView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002BD /* WatchlistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlistView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002BE /* Fireworks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fireworks.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -93,6 +95,7 @@
 				A1B2C3D4E5F60000000002BB /* WatchlistStore.swift */,
 				A1B2C3D4E5F60000000002BC /* HomeDetailView.swift */,
 				A1B2C3D4E5F60000000002BD /* WatchlistView.swift */,
+				A1B2C3D4E5F60000000002BE /* Fireworks.swift */,
 				A1B2C3D4E5F6000000000028 /* Theme.swift */,
 				A1B2C3D4E5F60000000002B1 /* ItemRowView.swift */,
 				A1B2C3D4E5F60000000002B2 /* TopicsView.swift */,
@@ -196,6 +199,7 @@
 		A1B2C3D4E5F60000000002AB /* WatchlistStore.swift in Sources */,
 		A1B2C3D4E5F60000000002AC /* HomeDetailView.swift in Sources */,
 		A1B2C3D4E5F60000000002AD /* WatchlistView.swift in Sources */,
+		A1B2C3D4E5F60000000002AE /* Fireworks.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

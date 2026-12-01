@@ -102,11 +102,20 @@ final class ProgressStore: ObservableObject {
         done[listKey]?.count ?? 0
     }
 
-    func toggle(_ listKey: String, _ itemId: String) {
+    /* 勾选 / 取消。**勾上时放烟花**，取消时不放 —— 小程序 pages/list 的注释写明理由：
+     * 取消勾选是撤回，放烟花等于庆祝用户改错。
+     *
+     * 烟花放在这里而不是各个按钮里，是为了让「所有打卡入口」行为一致：
+     * 列表行、详情页、我的片单、专题页点的是同一个 toggle，不必各自记得调一次
+     * （少写一处就是「这个页面的打卡没有烟花」，最难发现的那种不一致）。
+     * 位置交给调用方 hint（屏幕坐标）；给不出就用屏幕中心。 */
+    func toggle(_ listKey: String, _ itemId: String, at point: CGPoint? = nil) {
         var map = done[listKey] ?? [:]
-        if map[itemId] != nil { map.removeValue(forKey: itemId) } else { map[itemId] = ProgressStore.nowMs() }
+        let wasDone = map[itemId] != nil
+        if wasDone { map.removeValue(forKey: itemId) } else { map[itemId] = ProgressStore.nowMs() }
         done[listKey] = map
         save()
+        if !wasDone { FireworksCenter.shared.fire(at: point) }
     }
 
     /// 导出的存档要不要带这个键 —— 空清单不写，备份文件短一截（小程序 compact 模式同一取舍）。
