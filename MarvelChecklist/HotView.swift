@@ -1,0 +1,610 @@
+import SwiftUI
+import UIKit
+
+/* 「推荐」tab：豆瓣热门（两个板块各带小标题）+ 热评。
+ * 对应小程序 pages/hot（= 原「最近热门」+ 原「热评」tab 的短评块）。
+ *
+ * 失败兜底是硬要求，这里逐条对着小程序实现：
+ *   · 首次进页面：先读本地暂存（3 天）→ 有就立刻显示，同时后台刷新；
+ *   · 刷新失败但手上有内容 → **不清空**，只标「没拉到最新的」并给重试；
+ *   · 什么都没拉到 → 「没连上 · 点击重试」；
+ *   · 拉到了但一条都不过 7.5 → 「这个小标题下暂时没有 7.5 分以上的」（这才是真的空）。
+ * 三种状态必须能区分开 —— 把小程序的「静默失效」教训照搬过来。
+ *
+ * 与小程序的差别（PR 里写明）：
+ *   · 小程序把热门池挂在「我的追片清单」这个列表页里，原生端没有「添加影片」功能，
+ *     所以这里是独立 tab，卡片上的「加入片单」按钮不做（不摆假按钮）。
+ *   · 条目与本地清单**按片名对应**显示打卡状态、点了跳清单详情（第 0 步的 id 口径：
+ *     热门条目没有稳定的本地 id，只能按片名匹配，与小程序的 normKey 同一思路）。
+ */
+struct HotView: View {
+    @ObservedObject private var store = DataStore.shared
+    @ObservedObject private var progress = ProgressStore.shared
+
+    @State private var sections: [Section] = []
+    @State private var viewState: ViewState = .idle
+    @State private var atText = ""
+    @State private var reviews: [ReviewRow] = []
+    @State private var reviewSeq = 0
+    @State private var didBootstrap = false
+    @State private var lastPull = Date.distantPast
+
+    enum ViewState: Equatable {
+        case idle, loading, ok, failed
+    }
+
+    /// 一个板块（电影 / 电视剧）的当前状态：选中的小标题 + 条目 + 三连兜底标记
+    struct Section: Identifiable {
+        let key: String
+        let title: String
+        let tabs: [DoubanClient.Tab]
+        var tab: String
+        var items: [DoubanClient.HotItem]
+        var pool: [DoubanClient.HotItem]   // 洗过顺序的完整过线池子，「展开更多」切它
+        var more: Bool
+        var loading: Bool
+        var failed: Bool
+        var stale: Bool
+        var id: String { key }
+
+        var canMore: Bool { pool.count > HotView.shown }
+    }
+
+    struct ReviewRow: Identifiable {
+        let id: String
+        let title: String
+        let rate: String
+        let kind: String
+        var open: Bool
+        var state: LoadState
+        var comments: [DoubanClient.Comment]
+
+        enum LoadState { case idle, loading, ok, fail, none }
+
+        var preview: String { comments.first?.text ?? "" }
+    }
+
+    /// 收起状态露几条（3 列 × 2 行）—— 与小程序 HOT_SHOWN 一致
+    static let shown = 6
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        if viewState == .failed {
+                            failedBanner
+                        }
+                        ForEach($sections) { $sec in
+                            sectionCard($sec)
+                        }
+                        if !reviews.isEmpty {
+                            reviewsCard
+                        }
+                        footerNote
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 28)
+                }
+                .refreshable { await refresh(force: true) }
+            }
+            .navigationTitle("推荐")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbarBackground(Theme.bg, for: .navigationBar)
+            .task {
+                guard !didBootstrap else { return }
+                didBootstrap = true
+                bootstrap()
+            }
+        }
+    }
+
+    // MARK: - 首次进入
+
+    /// 先读缓存立刻显示，再拉网络。缓存里的池子直接铺满（不闪加载）。
+    private func bootstrap() {
+        sections = DoubanClient.rows.map { r in
+            Section(key: r.key, title: r.title, tabs: r.tabs,
+                    tab: r.tabs.first?.key ?? "hot", items: [], pool: [],
+                    more: false, loading: true, failed: false, stale: false)
+        }
+        if let cache = HotCache.load() {
+            for i in sections.indices {
+                let k = sections[i].key + ":" + sections[i].tab
+                if let pool = cache.pools[k], !pool.isEmpty {
+                    sections[i].pool = pool
+                    sections[i].items = Array(pool.prefix(Self.shown))
+                    sections[i].loading = false
+                }
+            }
+            viewState = .ok
+            atText = "上次 " + HotCache.hhmm(cache.at)
+        } else {
+            viewState = .loading
+        }
+        Task { await refresh(force: true) }
+    }
+
+    // MARK: - 拉取
+
+    private func refresh(force: Bool) async {
+        if viewState == .loading || sections.isEmpty {
+            viewState = sections.isEmpty ? .loading : viewState
+        }
+        lastPull = Date()
+        var anyOK = false
+        var anyItems = sections.contains { !$0.items.isEmpty }
+
+        await withTaskGroup(of: (String, Result<[DoubanClient.HotItem], Error>).self) { group in
+            for sec in sections {
+                let key = sec.key
+                let tab = sec.tab
+                group.addTask {
+                    do {
+                        let items = try await DoubanClient.shared.hotExplore(rowKey: key, tabKey: tab)
+                        return (key, .success(items))
+                    } catch {
+                        return (key, .failure(error))
+                    }
+                }
+            }
+            for await (key, result) in group {
+                guard let i = sections.firstIndex(where: { $0.key == key }) else { continue }
+                switch result {
+                case .success(let items):
+                    anyOK = true
+                    apply(items, to: i)
+                case .failure:
+                    if sections[i].items.isEmpty {
+                        sections[i].failed = true
+                        sections[i].stale = false
+                    } else {
+                        // 有旧内容就留着，只标 stale —— 一次网络抖动不该抹掉用户能看的东西
+                        sections[i].failed = false
+                        sections[i].stale = true
+                        anyItems = true
+                    }
+                }
+                sections[i].loading = false
+            }
+        }
+
+        // 成功的池子写缓存；失败的板块不进缓存（否则下次冷启动会把「没拉到」当「上次就是这些」）
+        var pools: [String: [DoubanClient.HotItem]] = [:]
+        for s in sections where !s.items.isEmpty {
+            pools[s.key + ":" + s.tab] = s.pool
+        }
+        if anyOK { HotCache.save(pools) }
+
+        viewState = (anyOK || anyItems) ? .ok : .failed
+        // 「更新于 HH:MM」只在**真拉到新数据**时写；否则会把「没拉到」演成「刚更新过」
+        if anyOK {
+            atText = "更新于 " + HotCache.hhmm(Date())
+        }
+        prefetchReviews()
+    }
+
+    /// 一个板块拿到新池子：过 7.5 → 洗牌 → 存展示顺序 → 露前 6 条
+    private func apply(_ raw: [DoubanClient.HotItem], to index: Int) {
+        let eligible = raw.filter { (Double($0.rate) ?? 0) >= 7.5 }
+        let shuffled = eligible.shuffled()
+        sections[index].pool = shuffled
+        sections[index].items = Array(shuffled.prefix(Self.shown))
+        sections[index].more = false
+        sections[index].failed = false
+        sections[index].stale = false
+        sections[index].loading = false
+    }
+
+    // MARK: - 板块卡
+
+    @ViewBuilder
+    private func sectionCard(_ sec: Binding<Section>) -> some View {
+        let s = sec.wrappedValue
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text(s.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Spacer()
+                if !atText.isEmpty {
+                    Button { Task { await refresh(force: true) } } label: {
+                        Text(atText)
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.dim)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(s.loading)
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(s.tabs, id: \.key) { t in
+                        Button {
+                            switchTab(section: s.key, tab: t.key)
+                        } label: {
+                            Text(t.label)
+                                .font(.system(size: 11, weight: t.key == s.tab ? .semibold : .regular))
+                                .foregroundColor(t.key == s.tab ? Color.white : Theme.sub)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(t.key == s.tab ? Theme.red : Theme.cardHi)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(s.loading)
+                    }
+                }
+            }
+
+            // 三连判断的顺序不能换：loading → failed → 真空
+            if s.loading && s.items.isEmpty {
+                hint("正在加载…", color: Theme.dim) {}
+            } else if s.failed {
+                hint("这个板块没拉到内容 · 点此重试", color: Theme.red) {
+                    Task { await retrySection(s.key) }
+                }
+            } else if s.items.isEmpty {
+                hint("这个小标题下暂时没有 7.5 分以上的", color: Theme.dim) {}
+            } else {
+                if s.stale {
+                    hint("没拉到最新的 · 显示上次结果（点此重试）", color: Theme.orange) {
+                        Task { await retrySection(s.key) }
+                    }
+                }
+                grid(s)
+            }
+        }
+        .padding(12)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func hint(_ text: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundColor(color)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func grid(_ s: Section) -> some View {
+        VStack(spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
+                ForEach(s.items) { it in
+                    let l = land(for: it)
+                    if let key = l.listKey, let list = store.list(key) {
+                        NavigationLink {
+                            ListDetailView(list: list)
+                        } label: {
+                            HotCard(item: it, land: l)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        HotCard(item: it, land: l)
+                    }
+                }
+            }
+            if s.canMore {
+                Button {
+                    toggleMore(s.key)
+                } label: {
+                    Text(s.more ? "收起" : "展开更多（\(s.pool.count) 部）")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.sub)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var failedBanner: some View {
+        Button {
+            Task { await refresh(force: true) }
+        } label: {
+            VStack(spacing: 5) {
+                Text("热门没连上")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Text("检查网络后点此重试。豆瓣接口可能限流，隔一两分钟再试也行。")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dim)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var footerNote: some View {
+        Text("热门与短评来自豆瓣公开接口，与豆瓣无官方关联；评分仅供参考。拉不到时会显示上次结果或重试入口。")
+            .font(.system(size: 10))
+            .foregroundColor(Theme.dim)
+            .padding(.top, 4)
+    }
+
+    // MARK: - 交互
+
+    private func switchTab(section key: String, tab: String) {
+        guard let i = sections.firstIndex(where: { $0.key == key }) else { return }
+        guard sections[i].tab != tab, !sections[i].loading else { return }
+        sections[i].tab = tab
+        sections[i].items = []
+        sections[i].pool = []
+        sections[i].failed = false
+        sections[i].stale = false
+        sections[i].more = false
+        sections[i].loading = true
+        Task { await retrySection(key) }
+    }
+
+    /// 单板块重拉（切小标题 / 点重试共用）
+    private func retrySection(_ key: String) async {
+        guard let i = sections.firstIndex(where: { $0.key == key }) else { return }
+        let tab = sections[i].tab
+        do {
+            let items = try await DoubanClient.shared.hotExplore(rowKey: key, tabKey: tab)
+            guard sections[i].tab == tab else { return }
+            apply(items, to: i)
+            var pools: [String: [DoubanClient.HotItem]] = [:]
+            for s in sections where !s.items.isEmpty { pools[s.key + ":" + s.tab] = s.pool }
+            HotCache.save(pools)
+            if viewState == .failed { viewState = .ok }
+        } catch {
+            guard sections[i].tab == tab else { return }
+            sections[i].loading = false
+            if sections[i].items.isEmpty {
+                sections[i].failed = true
+            } else {
+                sections[i].stale = true
+            }
+        }
+        prefetchReviews()
+    }
+
+    private func toggleMore(_ key: String) {
+        guard let i = sections.firstIndex(where: { $0.key == key }) else { return }
+        sections[i].more.toggle()
+        let n = sections[i].more ? sections[i].pool.count : Self.shown
+        sections[i].items = Array(sections[i].pool.prefix(n))
+    }
+
+    // MARK: - 与本地清单的对应
+
+    struct Landed {
+        let listKey: String?
+        let itemId: String?
+        let done: Bool
+    }
+
+    /// 热门条目 → 本地条目：按**片名**匹配（热门池没有本地 id）。
+    /// 匹配口径与小程序 Resolve.normKey 同一思路：去标点空格、去年份、小写。
+    func land(for hot: DoubanClient.HotItem) -> Landed {
+        let k = MatchKey.norm(hot.title)
+        for list in store.lists {
+            for item in list.items where item.matchKey == k {
+                return Landed(listKey: list.key, itemId: item.id, done: progress.isDone(list.key, item.id))
+            }
+        }
+        return Landed(listKey: nil, itemId: nil, done: false)
+    }
+
+    static func normKey(_ raw: String) -> String { MatchKey.norm(raw) }
+
+
+    // MARK: - 热评
+
+    private var reviewsCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("热评")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(Theme.text)
+            ForEach($reviews) { $r in
+                reviewRow($r)
+            }
+            Text("短评来自豆瓣公开接口；取不到的行会写明「短评没取到」，不会演成「这部片没有短评」。")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+        }
+        .padding(12)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func reviewRow(_ r: Binding<ReviewRow>) -> some View {
+        let row = r.wrappedValue
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text(row.title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Theme.text)
+                    .lineLimit(1)
+                Text("豆瓣 \(row.rate.isEmpty ? "—" : row.rate)")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.sub)
+                    .monospacedDigit()
+                Spacer()
+                if row.state != .loading {
+                    Button {
+                        r.wrappedValue.open.toggle()
+                    } label: {
+                        Text(row.open ? "收起" : "展开")
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.red)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            switch row.state {
+            case .loading, .idle:
+                Text("短评加载中…").font(.system(size: 10)).foregroundColor(Theme.dim)
+            case .fail:
+                Text("短评没取到").font(.system(size: 10)).foregroundColor(Theme.orange)
+            case .none:
+                Text("这部还没有短评").font(.system(size: 10)).foregroundColor(Theme.dim)
+            case .ok:
+                if row.open {
+                    ForEach(row.comments.prefix(10)) { c in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(c.text)
+                                .font(.system(size: 11))
+                                .foregroundColor(Theme.sub)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !c.author.isEmpty {
+                                Text("— " + c.author)
+                                    .font(.system(size: 9))
+                                    .foregroundColor(Theme.dim)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                } else {
+                    Text(row.preview)
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.sub)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .padding(.vertical, 5)
+        Divider().background(Theme.line)
+    }
+
+    /// 热评的影片列表取「电影板块当前池子」的前 6 条（同一批数据，0 额外请求）——
+    /// 与小程序 rebuildReviews 同一做法。
+    private func prefetchReviews() {
+        guard let movie = sections.first(where: { $0.key == "movie" }), !movie.pool.isEmpty else {
+            reviews = []
+            return
+        }
+        reviewSeq += 1
+        let seq = reviewSeq
+        let prev = Dictionary(uniqueKeysWithValues: reviews.map { ($0.id, $0) })
+        var rows: [ReviewRow] = movie.pool.prefix(6).map { it in
+            let keep = prev[it.id]
+            return ReviewRow(id: it.id, title: it.title, rate: it.rate, kind: it.kind,
+                             open: keep?.open ?? false,
+                             state: keep?.state ?? .idle,
+                             comments: keep?.comments ?? [])
+        }
+        reviews = rows
+
+        // 逐条顺序取（不是并发）：并发最容易撞限流，而第一行是用户最先看的
+        Task {
+            for idx in rows.indices where rows[idx].state == .idle {
+                if seq != reviewSeq { return }
+                rows[idx].state = .loading
+                reviews = rows
+                do {
+                    let list = try await DoubanClient.shared.comments(movieId: rows[idx].id, count: 20)
+                    guard seq == reviewSeq else { return }
+                    if let j = reviews.firstIndex(where: { $0.id == rows[idx].id }) {
+                        reviews[j].comments = list
+                        reviews[j].state = list.isEmpty ? .none : .ok
+                    }
+                    rows[idx].comments = list
+                    rows[idx].state = list.isEmpty ? .none : .ok
+                } catch {
+                    guard seq == reviewSeq else { return }
+                    if let j = reviews.firstIndex(where: { $0.id == rows[idx].id }) {
+                        reviews[j].state = .fail
+                    }
+                    rows[idx].state = .fail
+                }
+            }
+        }
+    }
+}
+
+/* 热门卡片：海报 + 片名 + 豆瓣分。
+ *
+ * 封面两级兜底（与小程序 onHotImgErr 同一策略）：主档 m_ratio_poster 失败 → 换
+ * s_ratio_poster 一次 → 再失败换首字块。豆瓣图片 CDN 在高频请求下会整站 418，
+ * 换个小档重试远比直接破图划算；只降一档，避免来回换 src 空转。
+ * 能对应到本地清单条目时右上角打勾，整张卡可点进清单详情。
+ */
+private struct HotCard: View {
+    let item: DoubanClient.HotItem
+    let land: HotView.Landed
+
+    @State private var phase: Int = 0        // 0 = 主档，1 = 小档，2 = 首字块
+    @State private var image: UIImage?
+
+    private var url: String { phase == 0 ? item.cover : item.coverSmall }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.cardHi)
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else if phase >= 2 || url.isEmpty {
+                    Text(String(item.title.prefix(1)))
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(Theme.dim)
+                }
+            }
+            .frame(height: 112)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                if land.done {
+                    Text("✓")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(3)
+                        .background(Theme.red)
+                        .clipShape(Circle())
+                        .padding(4)
+                }
+            }
+            .task(id: url) { await load() }
+
+            Text(item.title)
+                .font(.system(size: 10))
+                .foregroundColor(land.done ? Theme.dim : Theme.text)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+
+            Text(item.rate.isEmpty ? "—" : item.rate)
+                .font(.system(size: 9))
+                .foregroundColor(Theme.sub)
+                .monospacedDigit()
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func load() async {
+        guard !url.isEmpty else { phase = 2; return }
+        guard let u = URL(string: url) else { phase = 2; return }
+        var req = URLRequest(url: u)
+        // 豆瓣图床对空 Referer 会 418，带上来源站
+        req.setValue("https://movie.douban.com/", forHTTPHeaderField: "Referer")
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                     forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200,
+                  let img = UIImage(data: data) else { throw URLError(.cannotDecodeContentData) }
+            image = img
+        } catch {
+            // 主档失败 → 小档重试一次；小档也失败 → 首字块（不再空转）
+            if phase == 0 { phase = 1 } else { phase = 2; image = nil }
+        }
+    }
+}

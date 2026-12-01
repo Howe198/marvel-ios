@@ -11,4 +11,6 @@ enum Theme {
     static let text = Color.white
     static let sub = Color(white: 0.63)
     static let dim = Color(white: 0.45)
+    /// 「有旧内容但没拉到最新」这类提示色，取小程序里那支警示橙的低饱和版本
+    static let orange = Color(red: 0.86, green: 0.60, blue: 0.24)
 }

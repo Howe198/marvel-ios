@@ -138,4 +138,21 @@ struct Item: Codable, Identifiable {
     /// 剧集判定与小程序 Resolve.isSeriesType 同一条：type 里含「剧集」。
     /// 不要按 seasons 是否为空判 —— 有的电影也有「季」字段，会把电影算成剧集。
     var isSeries: Bool { type.contains("剧集") }
+
+    /// 片名匹配键：去标点空格、去年份、小写。
+    /// 热门条目没有本地 id，只能按片名对应 —— 与小程序 Resolve.normKey 同一套规则。
+    var matchKey: String { MatchKey.norm(title) }
+}
+
+enum MatchKey {
+    static func norm(_ raw: String) -> String {
+        // 去标点空格、去年份、小写。全角空格（U+3000）也算空白：片名里偶尔混进来。
+        var t = raw.replacingOccurrences(of: "\u{3000}", with: " ")
+        let junk = CharacterSet(charactersIn: " -_—–~～·・:：;；,，.。!！?？'\"“”‘’`()（）[]【】〈〉《》<>「」『』|/\\+*#@&")
+        t = t.components(separatedBy: junk).joined()
+        if let re = try? NSRegularExpression(pattern: "[（(]\\d{4}[)）]|\\d{4}年") {
+            t = re.stringByReplacingMatches(in: t, range: NSRange(location: 0, length: t.utf16.count), withTemplate: "")
+        }
+        return t.lowercased().trimmingCharacters(in: .whitespaces)
+    }
 }
