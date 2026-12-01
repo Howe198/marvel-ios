@@ -1,0 +1,308 @@
+import SwiftUI
+
+/* 「我的片单」tab —— 用户自己加入的待看影片。
+ *
+ * 数据就是第 1 步「加入我的片单」写进去的那批（复用小程序 mcu_movies_v1 的条目形状）。
+ * 本页提供三件事：
+ *   · 列表：只显示待看（未勾选）的在前，已勾的沉到底（与清单页「看完沉底」同一口径）；
+ *   · 移除：左滑或行尾的 ✕，二次确认后删除条目（连同它的打卡记录一起清掉，
+ *     否则下次同名再加回来会「一出生就是已看」）；
+ *   · 标记已看：写进 ProgressStore 的 mcu_movies_v1 —— 与其它清单同一条登记，
+ *     所以在「片单 / 专题」里看到同一条也是已看，统计与徽章立刻跟着变。
+ *
+ * 这里不复制 ItemRowView：那个组件是「随便点哪儿都打卡」，
+ * 而本页的主操作是移除与标记已看，误触代价高（删了就没），所以单独写一行。
+ */
+struct WatchlistView: View {
+    @ObservedObject private var progress = ProgressStore.shared
+    @ObservedObject private var watchlist = WatchlistStore.shared
+    @ObservedObject private var store = DataStore.shared
+
+    @State private var pendingDelete: WatchlistStore.Entry?
+    @State private var showDeleteConfirm = false
+
+    /// 搜索（从首页移过来）：加片的落点在这里，搜索就该在这儿。
+    @State private var query = ""
+    @State private var suggestions: [DoubanClient.Suggestion] = []
+    @State private var sugLoading = false
+    @State private var sugSeq = 0
+    @State private var debounce: Task<Void, Never>?
+    @FocusState private var searchFocused: Bool
+
+    private var rows: [(entry: WatchlistStore.Entry, done: Bool)] {
+        let all = watchlist.entries.map { e in
+            (e, progress.isDone(WatchlistStore.storageKey, e.id))
+        }
+        // 未看的在前、已看沉底；同组内按加入时间倒序（最近加的在上）
+        return all.sorted { a, b in
+            if a.done != b.done { return !a.done }
+            return a.entry.added > b.entry.added
+        }
+    }
+
+    private var doneCount: Int {
+        watchlist.entries.filter { progress.isDone(WatchlistStore.storageKey, $0.id) }.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        searchBar
+
+                        if !suggestions.isEmpty {
+                            suggestionList
+                        } else {
+                            header
+
+                            if rows.isEmpty {
+                                emptyState
+                            }
+
+                            ForEach(rows, id: \.entry.id) { row in
+                                WatchRow(
+                                    entry: row.entry,
+                                    done: row.done,
+                                    onToggle: { progress.toggle(WatchlistStore.storageKey, row.entry.id) },
+                                    onDelete: {
+                                        pendingDelete = row.entry
+                                        showDeleteConfirm = true
+                                    }
+                                )
+                            }
+
+                            if !watchlist.entries.isEmpty {
+                                Text("列表存在本机（键名与小程序一致：mcu_movies_v1），导出存档时会一并带走。")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(Theme.dim)
+                                    .padding(.top, 6)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 28)
+                }
+            }
+            .navigationTitle("我的片单")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbarBackground(Theme.bg, for: .navigationBar)
+            .alert("从我的片单移除？", isPresented: $showDeleteConfirm) {
+                Button("移除", role: .destructive) {
+                    if let e = pendingDelete {
+                        // 连打卡记录一起清：否则同名再加回来会「一出生就是已看」
+                        if let _ = progress.done[WatchlistStore.storageKey]?[e.id] {
+                            progress.toggle(WatchlistStore.storageKey, e.id)
+                        }
+                        watchlist.remove(id: e.id)
+                    }
+                    pendingDelete = nil
+                }
+                Button("取消", role: .cancel) { pendingDelete = nil }
+            } message: {
+                Text(pendingDelete.map { "《\($0.title)》会从待看列表里删掉，已看的记录也一并清除。" } ?? "")
+            }
+        }
+    }
+
+    // MARK: - 搜索（原先在首页，第 2 步移到这里）
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14))
+                .foregroundColor(Theme.dim)
+            TextField("搜片名，加入我的片单", text: $query)
+                .font(.system(size: 14))
+                .foregroundColor(Theme.text)
+                .focused($searchFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .onChange(of: query) { _, v in scheduleSuggest(v) }
+                .onSubmit { scheduleSuggest(query, immediate: true) }
+            if sugLoading {
+                ProgressView().scaleEffect(0.6).tint(Theme.dim)
+            } else if !query.isEmpty {
+                Button {
+                    query = ""
+                    suggestions = []
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(Theme.dim)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Theme.card)
+        .clipShape(Capsule())
+    }
+
+    /* 与网页版同一套触发条件：2–30 字、不是链接、不含「《」，停顿 380ms 才查。 */
+    private func scheduleSuggest(_ raw: String, immediate: Bool = false) {
+        debounce?.cancel()
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.count >= 2, t.count <= 30, !t.lowercased().hasPrefix("http"),
+              !t.contains("《") else {
+            suggestions = []
+            sugLoading = false
+            return
+        }
+        debounce = Task {
+            if !immediate {
+                try? await Task.sleep(nanoseconds: 380_000_000)
+                if Task.isCancelled { return }
+            }
+            await fetchSuggest(t)
+        }
+    }
+
+    private func fetchSuggest(_ q: String) async {
+        sugSeq += 1
+        let seq = sugSeq
+        await MainActor.run { sugLoading = true }
+        do {
+            let list = try await DoubanClient.shared.suggest(q)
+            guard seq == sugSeq else { return }
+            await MainActor.run { suggestions = list; sugLoading = false }
+        } catch {
+            guard seq == sugSeq else { return }
+            // 搜不到/没网就收起下拉，不演成「这部片不存在」
+            await MainActor.run { suggestions = []; sugLoading = false }
+        }
+    }
+
+    private var suggestionList: some View {
+        VStack(spacing: 0) {
+            ForEach(suggestions) { s in
+                NavigationLink {
+                    HomeDetailView(suggestion: s)
+                } label: {
+                    HStack(spacing: 10) {
+                        PosterView(path: s.cover, height: 54, corner: 5)
+                            .frame(width: 38)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.title)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(Theme.text)
+                                .lineLimit(1)
+                            Text([s.year, s.isSeries ? "剧集" : "电影"].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.dim)
+                        }
+                        Spacer()
+                        if watchlist.contains(doubanId: s.id) || watchlist.contains(title: s.title) {
+                            Text("已在片单").font(.system(size: 10)).foregroundColor(Theme.dim)
+                        } else {
+                            Text("＋ 加入").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.red)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if s.id != suggestions.last?.id { Divider().background(Theme.line) }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("待看 \(watchlist.entries.count - doneCount) 部")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Theme.text)
+            Spacer()
+            if doneCount > 0 {
+                Text("已看 \(doneCount)")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dim)
+            }
+        }
+        .padding(.bottom, 2)
+    }
+
+    /// 空态要给**下一步做什么**，不是一句「暂无数据」
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("还没有待看的片子")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(Theme.text)
+            Text("回「片单」页，顶部搜索框搜片名 → 点开详情 → 「加入我的片单」。")
+                .font(.system(size: 12))
+                .foregroundColor(Theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+private struct WatchRow: View {
+    let entry: WatchlistStore.Entry
+    let done: Bool
+    let onToggle: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 11) {
+            // 海报：远程豆瓣封面（我的片单没有本地图），完整比例显示
+            PosterView(path: entry.coverRemote, height: 68, corner: 6)
+                .frame(width: 48)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.title)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(done ? Theme.dim : Theme.text)
+                    .lineLimit(2)
+                let bits = [entry.year, entry.type, entry.d.isEmpty ? "" : "豆瓣 \(entry.d)"]
+                    .filter { !$0.isEmpty }
+                if !bits.isEmpty {
+                    Text(bits.joined(separator: " · "))
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.dim)
+                        .lineLimit(1)
+                }
+                if !entry.note.isEmpty {
+                    Text(entry.note)
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.sub)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            // 标记已看：与清单页的勾选是同一份记录
+            Button(action: onToggle) {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20))
+                    .foregroundColor(done ? Theme.red : Theme.dim)
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onDelete) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(Theme.dim)
+                    .padding(6)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}

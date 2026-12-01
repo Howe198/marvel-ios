@@ -5,8 +5,13 @@ import SwiftUI
  * 与上一版（WKWebView 壳）的区别：不再加载 www/index.html，界面由 SwiftUI 绘制，
  * 数据来自 AppData/native-data.json（由 tools/export-data.mjs 从小程序源码导出）。
  *
- * 四个模块都已移植：片单（8 清单 → 详情 → 打卡）、专题（5 个专题）、
- * 我的（统计 / 徽章 / 存档互通）、推荐（豆瓣热门 + 热评，带完整失败兜底）。
+ * 2026-12-01 第一批体验修复后的结构（四个 tab）：
+ *   推荐   豆瓣热门 + 热评
+ *   我的片单 用户自己加入的待看（来自「片单」tab 的搜索 → 详情 → 加入）
+ *   专题   5 个专题 + 8 个清单（清单从首页移到这里，与专题并列）
+ *   我的   统计 / 徽章 / 存档互通
+ * 首页（ShelfView）作为「片单」的入口不占 tab：从「专题」页的清单进入，
+ * 或从我的片单的空态提示走搜索。
  */
 @main
 struct MarvelChecklistApp: App {
@@ -24,8 +29,8 @@ struct RootView: View {
             HotView()
                 .tabItem { Label("推荐", systemImage: "sparkles") }
 
-            ShelfView()
-                .tabItem { Label("片单", systemImage: "list.bullet") }
+            WatchlistView()
+                .tabItem { Label("我的片单", systemImage: "bookmark") }
 
             TopicsView()
                 .tabItem { Label("专题", systemImage: "square.grid.2x2") }
