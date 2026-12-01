@@ -114,6 +114,10 @@ struct Item: Codable, Identifiable {
     let tierLabel: String
     let order: Int
     let why: String
+    /// 简介。源数据里绝大多数条目没有（小程序那批只有 why），为空时详情页不留空白段。
+    let intro: String?
+    /// 片尾彩蛋数：nil = 不知道（不显示），0 = 明确无彩蛋。与小程序 stinger 同一口径。
+    let stinger: Int?
     let d: String
     let r: String
     let i: String
@@ -122,6 +126,10 @@ struct Item: Codable, Identifiable {
     let cover: String
     /// 季集结构 [{n, eps}]，逐集进度与「在看」统计要用；电影为空数组
     let seasonList: [[String: Int]]
+    /// 豆瓣封面远程地址（只在「我的片单」里用：用户加的片没有本地图）。
+    /// 必须放在最后：Item 用的是合成的 memberwise init，参数顺序就是这里的声明顺序，
+    /// 而且 native-data.json 里没有这个键，Optional 让 decodeIfPresent 兜住。
+    let coverRemote: String?
 
     /// 卡片第二行：年份 · 形态 · 片长/季集。空字段直接跳过，不留「·  ·」。
     var meta: String {

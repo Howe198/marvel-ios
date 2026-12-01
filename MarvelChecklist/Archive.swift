@@ -32,6 +32,9 @@ enum Archive {
         let sting: [String: [String: Int]]
         let eps: [String: [String: [String: Int]]]
         let seasons: [String: [String: [[String: Int]]]]
+        /// mcu_movies_v1 的 items（我的片单）。空数组 + itemsPresent=false 表示这份存档没带片单。
+        let items: [[String: Any]]
+        let itemsPresent: Bool
         let exportedAt: String
         /// 备份时写的去重后已看数（只用于预览，不写进本机）
         let statDone: Int?
@@ -54,6 +57,16 @@ enum Archive {
         var listsOut: [String: Any] = [:]
         for list in lists {
             var one: [String: Any] = [:]
+            // 我的片单（mcu_movies_v1）的条目来自 WatchlistStore，不是 native-data.json：
+            // 小程序那边也是把 state.items 一起写进存档，这里必须同口径，否则互通会丢片单。
+            if list.storageKey == WatchlistStore.storageKey {
+                let items = WatchlistStore.shared.archiveItems()
+                if !items.isEmpty { one["items"] = items }
+                if let d = progress.done[list.key], !d.isEmpty { one["done"] = d }
+                if let s = progress.sting[list.key], !s.isEmpty { one["sting"] = s }
+                listsOut[list.storageKey] = one
+                continue
+            }
             // ★ 存档里的键是 storageKey（mcu_endgame_v1），不是清单短键（endgame）——
             //   两端靠这个键对齐，写错了小程序一个清单都认不出来。
             if let d = progress.done[list.key], !d.isEmpty { one["done"] = d }
@@ -110,6 +123,8 @@ enum Archive {
         var sting: [String: [String: Int]] = [:]
         var eps: [String: [String: [String: Int]]] = [:]
         var seasons: [String: [String: [[String: Int]]]] = [:]
+        var items: [[String: Any]] = []
+        var itemsPresent = false
         var known = 0
 
         for (key, value) in listsRaw {
@@ -125,6 +140,11 @@ enum Archive {
             sting[key] = s
             eps[key] = e
             seasons[key] = ss
+            // 自建片单的条目只在 mcu_movies_v1 里出现（archive.js 同样只在 movies 写 items）
+            if key == WatchlistStore.storageKey, let raw = one["items"] as? [[String: Any]] {
+                itemsPresent = true
+                items = cleanItems(raw)
+            }
         }
         guard known > 0 else { throw ImportError.noKnownList }
 
@@ -133,6 +153,7 @@ enum Archive {
             ?? Data()
 
         return Payload(done: done, sting: sting, eps: eps, seasons: seasons,
+                       items: items, itemsPresent: itemsPresent,
                        exportedAt: (obj["exportedAt"] as? String) ?? "",
                        statDone: (stats?["done"] as? NSNumber)?.intValue,
                        encoded: encoded)
@@ -148,7 +169,7 @@ enum Archive {
         }
         var lines: [String] = []
         if !p.exportedAt.isEmpty { lines.append("导出时间 " + fmt(p.exportedAt)) }
-        lines.append("勾选 \(doneN) 条 · 彩蛋 \(eggs) 条 · 清单 \(p.done.count) 份")
+        lines.append("勾选 \(doneN) 条 · 彩蛋 \(eggs) 条 · 自建片单 \(p.items.count) 条 · 清单 \(p.done.count) 份")
         if let d = p.statDone { lines.append("备份时去重后已看 \(d) 部") }
         return lines
     }
@@ -203,6 +224,24 @@ enum Archive {
         for (id, v) in m where safeKey(id) {
             let inner = cleanTsMap(v)
             if !inner.isEmpty { out[id] = inner }
+        }
+        return out
+    }
+
+    /// 自建单品条目：与 archive.js 的 cleanItems 同一套清洗 ——
+    /// 必须有 id / title，键名安全，单值长度有上限，数组不超过 2000 条。
+    static func cleanItems(_ raw: [[String: Any]]) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        for it in raw {
+            if out.count >= 2000 { break }
+            guard let id = it["id"] as? String, safeKey(id),
+                  let title = it["title"] as? String, !title.isEmpty, title.count <= 200 else { continue }
+            var copy: [String: Any] = [:]
+            for (k, v) in it where safeKey(k) {
+                if let str = v as? String, str.count > 4000 { continue }
+                copy[k] = v
+            }
+            out.append(copy)
         }
         return out
     }

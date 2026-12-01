@@ -123,6 +123,11 @@ const toItem = (x, i, labels) => {
     tierLabel: str(labels[tier]) || '',
     order: int(x.order) != null ? int(x.order) : i,
     why: str(x.why),
+    /* 简介：源数据里大部分条目没有 intro（漫威那批只有 why），有就导出，
+     * 详情页据此显示；没有时详情页不留空白段，只显示 why + 评分。 */
+    intro: str(x.intro),
+    /* 彩蛋数：null = 不知道（不显示），0 = 明确无彩蛋。详情页照小程序的口径显示。 */
+    stinger: typeof x.stinger === 'number' ? x.stinger : null,
     d: str((x.ratings || {}).d),
     r: str((x.ratings || {}).r),
     i: str((x.ratings || {}).i),

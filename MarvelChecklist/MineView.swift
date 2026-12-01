@@ -276,8 +276,11 @@ struct MineView: View {
                 ss[key] = p.seasons[key] ?? [:]
             }
             progress.replaceAll(done: d, sting: s, eps: e, seasons: ss)
+            if p.itemsPresent { WatchlistStore.shared.replaceAll(p.items) }
         } else {
             progress.merge(done: p.done, sting: p.sting, eps: p.eps, seasons: p.seasons)
+            // 我的片单：合并只补缺失（按 id 去重）；覆盖则整份替换
+            if p.itemsPresent { WatchlistStore.shared.ingest(p.items) }
         }
 
         // 落盘校验：写完读回来，勾选数与预期不符就整份回滚。UserDefaults 写失败是静默的，

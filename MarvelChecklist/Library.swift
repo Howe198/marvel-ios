@@ -55,6 +55,25 @@ final class DataStore: ObservableObject {
     func items(of topic: TopicDef) -> [Item] {
         topic.itemIds.compactMap { itemsById[$0] }
     }
+
+    /// 「我的片单」（mcu_movies_v1）的条目。它们不在 native-data.json 里（用户后加的），
+    /// 所以不进 itemsById，只有清单页直接渲染时按需转换。
+    /// 转换后与 Item 同形，详情/勾选/统计都走同一套代码，不用为它开分支。
+    func watchlistItems() -> [Item] {
+        WatchlistStore.shared.entries.map { e in
+            Item(id: e.id, title: e.title, en: e.en, year: e.year, type: e.type,
+                 tier: "opt", tierLabel: "待看", order: 0, why: e.note,
+                 intro: e.intro.isEmpty ? nil : e.intro, stinger: nil,
+                 d: e.d, r: "", i: "", min: e.min,
+                 seasonsText: e.isSeries ? "剧集" : "", cover: e.cover, seasonList: [],
+                 coverRemote: e.coverRemote)
+        }
+    }
+
+    /// 清单页真正要渲染的条目：静态清单直接给，movies 用用户自建的那批。
+    func displayItems(_ list: ListDef) -> [Item] {
+        list.storageKey == WatchlistStore.storageKey ? watchlistItems() : list.items
+    }
 }
 
 final class ProgressStore: ObservableObject {
