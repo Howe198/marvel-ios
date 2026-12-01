@@ -29,15 +29,22 @@ struct WatchlistView: View {
     @State private var debounce: Task<Void, Never>?
     @FocusState private var searchFocused: Bool
 
-    private var rows: [(entry: WatchlistStore.Entry, done: Bool)] {
-        let all = watchlist.entries.map { e in
-            (e, progress.isDone(WatchlistStore.storageKey, e.id))
-        }
-        // 未看的在前、已看沉底；同组内按加入时间倒序（最近加的在上）
-        return all.sorted { a, b in
-            if a.done != b.done { return !a.done }
-            return a.entry.added > b.entry.added
-        }
+    /// 行模型：用具名结构体而不是元组 —— 元组在 sort 闭包里取 .entry/.done 时
+    /// Swift 推不出成员名（CI 报 cannot infer type of closure parameter）。
+    private struct Row: Identifiable {
+        let entry: WatchlistStore.Entry
+        let done: Bool
+        var id: String { entry.id }
+    }
+
+    private var rows: [Row] {
+        watchlist.entries
+            .map { Row(entry: $0, done: progress.isDone(WatchlistStore.storageKey, $0.id)) }
+            // 未看的在前、已看沉底；同组内按加入时间倒序（最近加的在上）
+            .sorted { a, b in
+                if a.done != b.done { return !a.done }
+                return a.entry.added > b.entry.added
+            }
     }
 
     private var doneCount: Int {
@@ -62,7 +69,7 @@ struct WatchlistView: View {
                                 emptyState
                             }
 
-                            ForEach(rows, id: \.entry.id) { row in
+                            ForEach(rows) { row in
                                 WatchRow(
                                     entry: row.entry,
                                     done: row.done,
