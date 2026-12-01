@@ -183,7 +183,7 @@ final class ProgressStore: ObservableObject {
                     cur.series = true
                     // 逐集进度：原生端不编辑，但从小程序导入的要能算进「在看」
                     let e = eps[list.key]?[item.id] ?? [:]
-                    let total = item.seasonList.reduce(0) { $0 + $1.eps }
+                    let total = item.seasonList.reduce(0) { $0 + ($1["eps"] ?? 0) }
                     if e.count > cur.epsDone { cur.epsDone = e.count }
                     if total > cur.epsTotal { cur.epsTotal = total }
                 }
@@ -308,6 +308,7 @@ final class ProgressStore: ObservableObject {
             return (b.icon, b.name, got)
         }
     }
+}
 
 /* 封面读本地文件。501 张图随包发布，不走网络；
  * 用 NSCache 缓存已解码的图，避免长列表来回滚动时反复解码。
