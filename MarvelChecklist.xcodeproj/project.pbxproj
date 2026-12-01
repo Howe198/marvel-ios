@@ -14,6 +14,9 @@
 		A1B2C3D4E5F6000000000025 /* ShelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000024 /* ShelfView.swift */; };
 		A1B2C3D4E5F6000000000027 /* ListDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000026 /* ListDetailView.swift */; };
 		A1B2C3D4E5F6000000000029 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000028 /* Theme.swift */; };
+		A1B2C3D4E5F60000000002A1 /* ItemRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B1 /* ItemRowView.swift */; };
+		A1B2C3D4E5F60000000002A2 /* TopicsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B2 /* TopicsView.swift */; };
+		A1B2C3D4E5F60000000002A3 /* TopicDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B3 /* TopicDetailView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -25,6 +28,9 @@
 		A1B2C3D4E5F6000000000024 /* ShelfView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000026 /* ListDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListDetailView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000028 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002B1 /* ItemRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemRowView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002B2 /* TopicsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicsView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002B3 /* TopicDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicDetailView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -64,6 +70,9 @@
 				A1B2C3D4E5F6000000000024 /* ShelfView.swift */,
 				A1B2C3D4E5F6000000000026 /* ListDetailView.swift */,
 				A1B2C3D4E5F6000000000028 /* Theme.swift */,
+				A1B2C3D4E5F60000000002B1 /* ItemRowView.swift */,
+				A1B2C3D4E5F60000000002B2 /* TopicsView.swift */,
+				A1B2C3D4E5F60000000002B3 /* TopicDetailView.swift */,
 			);
 			path = MarvelChecklist;
 			sourceTree = "<group>";
@@ -144,6 +153,9 @@
 				A1B2C3D4E5F6000000000025 /* ShelfView.swift in Sources */,
 				A1B2C3D4E5F6000000000027 /* ListDetailView.swift in Sources */,
 				A1B2C3D4E5F6000000000029 /* Theme.swift in Sources */,
+		A1B2C3D4E5F60000000002A1 /* ItemRowView.swift in Sources */,
+		A1B2C3D4E5F60000000002A2 /* TopicsView.swift in Sources */,
+		A1B2C3D4E5F60000000002A3 /* TopicDetailView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,0 +1,170 @@
+import SwiftUI
+
+/* 专题二级页：一个专题下的若干子清单入口。
+ * 对应小程序 pages/topic（单数）。只有多子清单的专题会走到这里 ——
+ * 单子清单的专题在专题目录页就被直接送去清单了（判据见 TopicsView.destination）。
+ *
+ * 每个入口显示：图标（插画优先，次字符）+ 标题 + 「已看 N / M」+ 说明 + 进度条。
+ * 点进去是清单详情，不是专题自己的列表 —— 小程序 onEnter 同样是 navigateTo(list)。
+ */
+struct TopicDetailView: View {
+    let topic: TopicDef
+
+    @ObservedObject private var store = DataStore.shared
+    @ObservedObject private var progress = ProgressStore.shared
+
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    // tip 只有多子清单专题才有内容；空的就不占一块空白
+                    if !topic.tip.isEmpty {
+                        Text(topic.tip)
+                            .font(.system(size: 12))
+                            .foregroundColor(Theme.sub)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 2)
+                    }
+
+                    ForEach(rows) { row in
+                        NavigationLink {
+                            if let list = store.list(row.entry.list) {
+                                ListDetailView(list: list)
+                            }
+                        } label: {
+                            EntryCard(row: row)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Text("各清单进度独立记录，不会互相影响；数据都存在本机。")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.dim)
+                        .padding(.top, 8)
+                        .padding(.horizontal, 2)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 28)
+            }
+        }
+        .navigationTitle(topic.navTitle.isEmpty ? topic.title : topic.navTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Theme.bg, for: .navigationBar)
+    }
+
+    private struct Row: Identifiable {
+        let entry: TopicEntry
+        let done: Int
+        let total: Int
+        let mustDone: Int
+        let mustTotal: Int
+        var id: String { entry.list }
+    }
+
+    private var rows: [Row] {
+        topic.entries.map { entry in
+            let items = store.list(entry.list)?.items ?? []
+            let must = progress.mustStat(entry.storageKey, items)
+            return Row(entry: entry,
+                       done: progress.count(entry.storageKey),
+                       total: items.count,
+                       mustDone: must.done,
+                       mustTotal: must.total)
+        }
+    }
+
+    private struct EntryCard: View {
+        let row: Row
+
+        private var pct: Double {
+            row.total == 0 ? 0 : min(1, Double(row.done) / Double(row.total))
+        }
+
+        var body: some View {
+            HStack(spacing: 12) {
+                icon
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(row.entry.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    HStack(spacing: 4) {
+                        Text("\(row.done)")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(Theme.text)
+                            .monospacedDigit()
+                        Text("/ \(row.total) 已看")
+                            .font(.system(size: 12))
+                            .foregroundColor(Theme.sub)
+                    }
+
+                    metaText
+
+                    if row.total > 0 {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Theme.line)
+                                Capsule().fill(Theme.red)
+                                    .frame(width: max(0, geo.size.width * pct))
+                            }
+                        }
+                        .frame(height: 3)
+                        .padding(.top, 2)
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.dim)
+            }
+            .padding(14)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+
+        /// 「必看 12 / 30 · 62 部全部按上映时间穿插 · 距上映还有 15 天」——
+        /// 顺序与小程序 topic.js 一致：必看 → 配置里的 meta → 倒计时。
+        @ViewBuilder
+        private var metaText: some View {
+            let parts = [
+                row.mustTotal > 0 ? "必看 \(row.mustDone) / \(row.mustTotal)" : "",
+                row.entry.meta,
+                row.entry.countdown ? "距上映还有 \(ProgressStore.daysToRelease) 天" : ""
+            ].filter { !$0.isEmpty }
+            if !parts.isEmpty {
+                Text(parts.joined(separator: " · "))
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+
+        /* 有插画用插画（漫威两张抠好的 PNG），没有就用配置里的字符图标。
+         * 插画读不到就退回字符 —— 不留空块。 */
+        @ViewBuilder
+        private var icon: some View {
+            ZStack {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Tone.color(row.entry.tone).opacity(0.16))
+                    .frame(width: 44, height: 44)
+                if let img = PosterCache.shared.image(row.entry.img) {
+                    Image(uiImage: img)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 32, height: 32)
+                } else {
+                    Text(row.entry.icon.isEmpty ? "📄" : row.entry.icon)
+                        .font(.system(size: 20))
+                }
+            }
+        }
+    }
+}
