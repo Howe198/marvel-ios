@@ -11,7 +11,8 @@ struct ItemRowView: View {
     let item: Item
     /// 该条目所属清单的存储键（mcu_endgame_v1 等）。专题页传的是子清单的键，不是专题自己的。
     let storageKey: String
-    /// 清单本身有分档时，档位标签由分组标题表达，行内不重复显示。
+    /// 行内是否显示档位角标（必看 / 选看，星战是主线 / 衍生）。
+    /// 2026-12-01 第二批起清单详情改为平铺，分档也由行内角标表达，不再靠分组标题。
     /// 用 var 而不是 let：let + 默认值会被排除在 memberwise init 之外，调用方就传不进来了。
     var showsTierLabel: Bool = true
 
@@ -46,9 +47,7 @@ struct ItemRowView: View {
                             .foregroundColor(Theme.sub)
                             .monospacedDigit()
                         if showsTierLabel && !item.tierLabel.isEmpty {
-                            Text(item.tierLabel)
-                                .font(.system(size: 10))
-                                .foregroundColor(Theme.dim)
+                            tierBadge
                         }
                     }
                 }
@@ -76,6 +75,19 @@ struct ItemRowView: View {
         }
         .buttonStyle(.plain)
         .onPreferenceChange(RowFrameKey.self) { rowFrame = $0 }
+    }
+
+    /// 档位角标：必看 / 选看（星战是数据里的主线 / 衍生）。
+    /// must 用主色、其余用灰；扁平清单的「待看」也走这一套，不再是一行灰字。
+    private var tierBadge: some View {
+        let tint = item.tier == "must" ? Theme.red : Theme.sub
+        return Text(item.tierLabel)
+            .font(.system(size: 9, weight: .medium))
+            .foregroundColor(tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1.5)
+            .background(tint.opacity(0.14))
+            .clipShape(Capsule())
     }
 
     @ViewBuilder
