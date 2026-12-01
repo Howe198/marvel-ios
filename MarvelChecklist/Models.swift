@@ -147,11 +147,6 @@ struct Item: Codable, Identifiable {
     /// 不要按 seasons 是否为空判 —— 有的电影也有「季」字段，会把电影算成剧集。
     var isSeries: Bool { type.contains("剧集") }
 
-    /// 豆瓣封面远程地址（只在「我的片单」里用：用户加的片没有本地图）。
-    /// Optional 是必须的：native-data.json 里没有这个键，解码时靠 decodeIfPresent 兜住，
-    /// 老存档与旧数据都不会因此解析失败。
-    var coverRemote: String?
-
     /// 片名匹配键：去标点空格、去年份、小写。
     /// 热门条目没有本地 id，只能按片名对应 —— 与小程序 Resolve.normKey 同一套规则。
     var matchKey: String { MatchKey.norm(title) }
