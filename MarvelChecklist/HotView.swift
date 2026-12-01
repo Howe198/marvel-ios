@@ -14,12 +14,14 @@ import UIKit
  * 与小程序的差别（PR 里写明）：
  *   · 小程序把热门池挂在「我的追片清单」这个列表页里，原生端没有「添加影片」功能，
  *     所以这里是独立 tab，卡片上的「加入片单」按钮不做（不摆假按钮）。
- *   · 条目与本地清单**按片名对应**显示打卡状态、点了跳清单详情（第 0 步的 id 口径：
+ *   · 条目与本地清单**按片名对应**显示打卡状态、点了进影片详情（第 0 步的 id 口径：
  *     热门条目没有稳定的本地 id，只能按片名匹配，与小程序的 normKey 同一思路）。
+ *   · 首页搜索栏（第二批）与「我的片单」页同一套 suggest 口径，搜到直接进详情加入片单。
  */
 struct HotView: View {
     @ObservedObject private var store = DataStore.shared
     @ObservedObject private var progress = ProgressStore.shared
+    @ObservedObject private var watchlist = WatchlistStore.shared
 
     @State private var sections: [Section] = []
     @State private var viewState: ViewState = .idle
@@ -28,6 +30,16 @@ struct HotView: View {
     @State private var reviewSeq = 0
     @State private var didBootstrap = false
     @State private var lastPull = Date.distantPast
+
+    // 首页搜索（第二批：搜索栏回到首页）。首页 = 第一个 tab「推荐」，
+    // 与网页版 index.html 的首屏一致：搜索栏在热门海报之前。
+    // 口径与「我的片单」页那份完全相同：2–30 字、非链接、不含《》，停顿 380ms 才查。
+    @State private var query = ""
+    @State private var suggestions: [DoubanClient.Suggestion] = []
+    @State private var sugLoading = false
+    @State private var sugSeq = 0
+    @State private var debounce: Task<Void, Never>?
+    @FocusState private var searchFocused: Bool
 
     enum ViewState: Equatable {
         case idle, loading, ok, failed
@@ -73,16 +85,24 @@ struct HotView: View {
                 Theme.bg.ignoresSafeArea()
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        if viewState == .failed {
-                            failedBanner
+                        searchBar
+
+                        /* 有搜索候选时只显示候选：与「我的片单」页同一行为，
+                         * 避免热搜结果和热门海报同时占屏、用户不知道该点哪个。 */
+                        if !suggestions.isEmpty {
+                            suggestionList
+                        } else {
+                            if viewState == .failed {
+                                failedBanner
+                            }
+                            ForEach($sections) { $sec in
+                                sectionCard($sec)
+                            }
+                            if !reviews.isEmpty {
+                                reviewsCard
+                            }
+                            footerNote
                         }
-                        ForEach($sections) { $sec in
-                            sectionCard($sec)
-                        }
-                        if !reviews.isEmpty {
-                            reviewsCard
-                        }
-                        footerNote
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
@@ -99,6 +119,115 @@ struct HotView: View {
                 bootstrap()
             }
         }
+    }
+
+    // MARK: - 首页搜索
+
+    /// 与「我的片单」页同款搜索框：点推荐进详情，详情里可加入我的片单。
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14))
+                .foregroundColor(Theme.dim)
+            TextField("搜片名，加入我的片单", text: $query)
+                .font(.system(size: 14))
+                .foregroundColor(Theme.text)
+                .focused($searchFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .onChange(of: query) { _, v in scheduleSuggest(v) }
+                .onSubmit { scheduleSuggest(query, immediate: true) }
+            if sugLoading {
+                ProgressView().scaleEffect(0.6).tint(Theme.dim)
+            } else if !query.isEmpty {
+                Button {
+                    query = ""
+                    suggestions = []
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(Theme.dim)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Theme.card)
+        .clipShape(Capsule())
+    }
+
+    /* 触发条件与网页版 / 「我的片单」页一致：2–30 字、不是链接、不含「《」，停顿 380ms 才查。 */
+    private func scheduleSuggest(_ raw: String, immediate: Bool = false) {
+        debounce?.cancel()
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.count >= 2, t.count <= 30, !t.lowercased().hasPrefix("http"),
+              !t.contains("《") else {
+            suggestions = []
+            sugLoading = false
+            return
+        }
+        debounce = Task {
+            if !immediate {
+                try? await Task.sleep(nanoseconds: 380_000_000)
+                if Task.isCancelled { return }
+            }
+            await fetchSuggest(t)
+        }
+    }
+
+    private func fetchSuggest(_ q: String) async {
+        sugSeq += 1
+        let seq = sugSeq
+        await MainActor.run { sugLoading = true }
+        do {
+            let list = try await DoubanClient.shared.suggest(q)
+            guard seq == sugSeq else { return }
+            await MainActor.run { suggestions = list; sugLoading = false }
+        } catch {
+            guard seq == sugSeq else { return }
+            // 搜不到/没网就收起下拉，不演成「这部片不存在」
+            await MainActor.run { suggestions = []; sugLoading = false }
+        }
+    }
+
+    private var suggestionList: some View {
+        VStack(spacing: 0) {
+            ForEach(suggestions) { s in
+                NavigationLink {
+                    HomeDetailView(suggestion: s)
+                } label: {
+                    HStack(spacing: 10) {
+                        PosterView(path: s.cover, height: 54, corner: 5)
+                            .frame(width: 38)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.title)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(Theme.text)
+                                .lineLimit(1)
+                            Text([s.year, s.isSeries ? "剧集" : "电影"].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.dim)
+                        }
+                        Spacer()
+                        if watchlist.contains(doubanId: s.id) || watchlist.contains(title: s.title) {
+                            Text("已在片单").font(.system(size: 10)).foregroundColor(Theme.dim)
+                        } else {
+                            Text("＋ 加入").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.red)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if s.id != suggestions.last?.id { Divider().background(Theme.line) }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: - 首次进入
@@ -280,16 +409,15 @@ struct HotView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
                 ForEach(s.items) { it in
                     let l = land(for: it)
-                    if let key = l.listKey, let list = store.list(key) {
-                        NavigationLink {
-                            ListDetailView(list: list)
-                        } label: {
-                            HotCard(item: it, land: l)
-                        }
-                        .buttonStyle(.plain)
-                    } else {
+                    /* 每一张热片卡都必须可点：原来只有匹配到本地清单的条目才包
+                     * NavigationLink，其余直接渲染 HotCard —— 点剧照毫无反应，
+                     * 这正是 p2 真机反馈的那个 bug（详见 PR 正文的根因）。 */
+                    NavigationLink {
+                        detail(for: it, landed: l)
+                    } label: {
                         HotCard(item: it, land: l)
                     }
+                    .buttonStyle(.plain)
                 }
             }
             if s.canMore {
@@ -399,6 +527,31 @@ struct HotView: View {
             }
         }
         return Landed(listKey: nil, itemId: nil, done: false)
+    }
+
+    /// 热片卡的目的地：匹配到本地清单的走本地条目（可打卡、可加入我的片单），
+    /// 没匹配到的把 HotItem 包成 Suggestion 走豆瓣详情（同样可加入我的片单）。
+    /// 两条路都是 HomeDetailView，不再出现「点了没反应」的卡片。
+    @ViewBuilder
+    private func detail(for hot: DoubanClient.HotItem, landed: Landed) -> some View {
+        if let key = landed.listKey, let id = landed.itemId, let item = store.item(id) {
+            HomeDetailView(item: item, listKey: key)
+        } else {
+            HomeDetailView(suggestion: Self.suggestion(for: hot))
+        }
+    }
+
+    /// 热门池只给了 id / 片名 / 封面 / 形态；详情页需要的那几项按同一口径补空，
+    /// 真正的年份、简介、片长由详情页再向豆瓣取（取不到就不显示，不编）。
+    private static func suggestion(for hot: DoubanClient.HotItem) -> DoubanClient.Suggestion {
+        DoubanClient.Suggestion(
+            id: hot.id,
+            title: hot.title,
+            subTitle: "",
+            year: "",
+            type: hot.kind == "电影" ? "movie" : "tv",
+            cover: hot.cover,
+            episode: 0)
     }
 
     static func normKey(_ raw: String) -> String { MatchKey.norm(raw) }
@@ -534,7 +687,7 @@ struct HotView: View {
  * 封面两级兜底（与小程序 onHotImgErr 同一策略）：主档 m_ratio_poster 失败 → 换
  * s_ratio_poster 一次 → 再失败换首字块。豆瓣图片 CDN 在高频请求下会整站 418，
  * 换个小档重试远比直接破图划算；只降一档，避免来回换 src 空转。
- * 能对应到本地清单条目时右上角打勾，整张卡可点进清单详情。
+ * 能对应到本地清单条目时右上角打勾；整张卡都可点进影片详情（本地条目 / 豆瓣详情两条路）。
  */
 private struct HotCard: View {
     let item: DoubanClient.HotItem
@@ -550,9 +703,11 @@ private struct HotCard: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.cardHi)
                 if let image {
+                    // 整张剧照完整可见：固定高度、按比例 fit，左右留边也不裁任何一边
+                    // （原来是 fill + clipped，人物/片名会被裁掉，p2 真机反馈的重点之一）。
                     Image(uiImage: image)
                         .resizable()
-                        .aspectRatio(contentMode: .fill)
+                        .aspectRatio(contentMode: .fit)
                 } else if phase >= 2 || url.isEmpty {
                     Text(String(item.title.prefix(1)))
                         .font(.system(size: 20, weight: .semibold))

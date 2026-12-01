@@ -32,8 +32,8 @@ final class WatchlistStore: ObservableObject {
         var d: String             // 豆瓣分
         var intro: String
         var note: String          // 备注（原生端暂无编辑入口，导入的保留）
-        var cover: String         // 本地无图（热门条目是豆瓣 URL），详情页按 URL 显示；这里留空
-        var coverRemote: String   // 豆瓣封面地址（m 档）
+        var cover: String         // 本地封面文件名（从本地清单条目加入时带过来，AppData/img/ 下）
+        var coverRemote: String   // 豆瓣封面地址（m 档，搜索候选加入时用）
         var added: Int            // 加入时间戳(ms)
         var doubanId: String      // 豆瓣 subject id，便于以后补资料
 
@@ -60,14 +60,15 @@ final class WatchlistStore: ObservableObject {
     /// 返回 false 表示已存在。
     @discardableResult
     func add(title: String, type: String, year: String = "", d: String = "",
-             cover: String = "", doubanId: String = "", intro: String = "") -> Bool {
+             cover: String = "", doubanId: String = "", intro: String = "",
+             coverLocal: String = "") -> Bool {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return false }
         guard !contains(title: t) else { return false }
         let id = "mv" + String(Int(Date().timeIntervalSince1970 * 1000), radix: 36)
             + String(UUID().uuidString.prefix(3)).lowercased()
         let e = Entry(id: id, title: t, type: type, year: year, en: "", min: nil,
-                      d: d, intro: intro, note: "", cover: "", coverRemote: cover,
+                      d: d, intro: intro, note: "", cover: coverLocal, coverRemote: cover,
                       added: Int(Date().timeIntervalSince1970 * 1000), doubanId: doubanId)
         entries.append(e)
         save()
