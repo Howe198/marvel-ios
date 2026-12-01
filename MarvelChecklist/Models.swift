@@ -67,6 +67,22 @@ struct TierLabels: Codable {
     let opt: String
 }
 
+/// 清单上的一枚徽章（小程序 lists.js 的 badges，规则在 stats.js 的 evalBadges）。
+struct BadgeDef: Codable, Identifiable {
+    let icon: String
+    let name: String
+    let kind: String
+    let need: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case icon = "i"
+        case name = "n"
+        case kind
+        case need
+    }
+    var id: String { name }
+}
+
 struct ListDef: Codable, Identifiable {
     let key: String
     let storageKey: String
@@ -78,6 +94,10 @@ struct ListDef: Codable, Identifiable {
     let flatTitle: String
     let addable: Bool
     let hero: Hero
+    /// 底部那句来源说明（清单页脚），「我的」页不显示，留给清单详情
+    let foot: String?
+    /// 徽章（「我的」页成就墙用；清单详情暂不显示）
+    let badges: [BadgeDef]
     let count: Int
     let items: [Item]
 
@@ -100,6 +120,8 @@ struct Item: Codable, Identifiable {
     let min: Int?
     let seasonsText: String
     let cover: String
+    /// 季集结构 [{n, eps}]，逐集进度与「在看」统计要用；电影为空数组
+    let seasonList: [[String: Int]]
 
     /// 卡片第二行：年份 · 形态 · 片长/季集。空字段直接跳过，不留「·  ·」。
     var meta: String {
@@ -112,4 +134,8 @@ struct Item: Codable, Identifiable {
     }
 
     var douban: String { d.isEmpty ? "—" : d }
+
+    /// 剧集判定与小程序 Resolve.isSeriesType 同一条：type 里含「剧集」。
+    /// 不要按 seasons 是否为空判 —— 有的电影也有「季」字段，会把电影算成剧集。
+    var isSeries: Bool { type.contains("剧集") }
 }

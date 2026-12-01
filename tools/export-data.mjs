@@ -96,6 +96,19 @@ let missingCover = 0;
 
 /* 一条源数据 → 原生条目。清单与专题共用这一个函数，形状完全一致 ——
  * 同一部片在清单里和在专题里除了 id 之外没有区别，UI 才能复用同一套卡片。 */
+/* 季集结构归一化：源数据里 seasons 可能是 [{n,eps}]、[12] 或 {n,eps}，
+ * 原生端只认 [{n, eps}]，这里统一成一种形状（与 resolve.normSeasons 同一思路）。 */
+const seasonList = (raw) => {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  raw.forEach((s, i) => {
+    const n = int(s && typeof s === 'object' ? s.n : s);
+    const eps = int(s && typeof s === 'object' ? s.eps : 0);
+    out.push({ n: Number.isFinite(n) && n > 0 ? n : i + 1, eps: Number.isFinite(eps) && eps > 0 ? eps : 0 });
+  });
+  return out;
+};
+
 const toItem = (x, i, labels) => {
   const cover = localCover(x.cover || x.coverSmall);
   if (!cover) missingCover++;
@@ -115,6 +128,7 @@ const toItem = (x, i, labels) => {
     i: str((x.ratings || {}).i),
     min: int(x.min),
     seasonsText: seasonText(x),
+    seasonList: seasonList(x.seasons),
     cover,
   };
 };
@@ -137,6 +151,11 @@ for (const key of Object.keys(LISTS)) {
     tierLabels: { must: str(labels.must), opt: str(labels.opt) },
     flatTitle: str(cfg.flatTitle),
     addable: !!cfg.addable,
+    badges: (cfg.badges || []).map((b) => ({
+      i: str(b.i), n: str(b.n), kind: str(b.kind),
+      ...(b.need != null ? { need: int(b.need) } : {}),
+    })),
+    foot: str(cfg.foot),
     hero: { h1: str((cfg.heroTxt || {}).h1), sub: str((cfg.heroTxt || {}).sub), date: str((cfg.heroTxt || {}).date), note: str((cfg.heroTxt || {}).note) },
     count: items.length,
     items,

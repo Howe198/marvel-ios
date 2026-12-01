@@ -17,6 +17,9 @@
 		A1B2C3D4E5F60000000002A1 /* ItemRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B1 /* ItemRowView.swift */; };
 		A1B2C3D4E5F60000000002A2 /* TopicsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B2 /* TopicsView.swift */; };
 		A1B2C3D4E5F60000000002A3 /* TopicDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B3 /* TopicDetailView.swift */; };
+		A1B2C3D4E5F60000000002A4 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B4 /* MineView.swift */; };
+		A1B2C3D4E5F60000000002A5 /* Archive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B5 /* Archive.swift */; };
+		A1B2C3D4E5F60000000002A6 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B6 /* AboutView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -31,6 +34,9 @@
 		A1B2C3D4E5F60000000002B1 /* ItemRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemRowView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002B2 /* TopicsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002B3 /* TopicDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicDetailView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002B4 /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002B5 /* Archive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Archive.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002B6 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -73,6 +79,9 @@
 				A1B2C3D4E5F60000000002B1 /* ItemRowView.swift */,
 				A1B2C3D4E5F60000000002B2 /* TopicsView.swift */,
 				A1B2C3D4E5F60000000002B3 /* TopicDetailView.swift */,
+				A1B2C3D4E5F60000000002B4 /* MineView.swift */,
+				A1B2C3D4E5F60000000002B5 /* Archive.swift */,
+				A1B2C3D4E5F60000000002B6 /* AboutView.swift */,
 			);
 			path = MarvelChecklist;
 			sourceTree = "<group>";
@@ -156,6 +165,9 @@
 		A1B2C3D4E5F60000000002A1 /* ItemRowView.swift in Sources */,
 		A1B2C3D4E5F60000000002A2 /* TopicsView.swift in Sources */,
 		A1B2C3D4E5F60000000002A3 /* TopicDetailView.swift in Sources */,
+		A1B2C3D4E5F60000000002A4 /* MineView.swift in Sources */,
+		A1B2C3D4E5F60000000002A5 /* Archive.swift in Sources */,
+		A1B2C3D4E5F60000000002A6 /* AboutView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
