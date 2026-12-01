@@ -74,11 +74,20 @@ struct TopicsView: View {
                 NavigationLink {
                     ListDetailView(list: list)
                 } label: {
-                    ListCard(list: list, done: progress.count(list.storageKey))
+                    ListCard(list: list,
+                             done: progress.count(list.storageKey),
+                             total: totalOf(list))
                 }
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    /// 该清单实际有多少条：静态清单用数据里的 count，我的片单数用户自建的那批。
+    private func totalOf(_ list: ListDef) -> Int {
+        list.storageKey == WatchlistStore.storageKey
+            ? WatchlistStore.shared.entries.count
+            : list.count
     }
 
     private var header: some View {
@@ -248,9 +257,12 @@ enum Tone {
 private struct ListCard: View {
     let list: ListDef
     let done: Int
+    /// 条目总数。「我的片单」的条目是用户后加的，不在 list.count 里（那边恒为 0），
+    /// 所以由调用方算好传进来 —— 否则卡片会显示 0 / 0，看着像「这份清单空了」。
+    let total: Int
 
     private var pct: Double {
-        list.count == 0 ? 0 : min(1, Double(done) / Double(list.count))
+        total == 0 ? 0 : min(1, Double(done) / Double(total))
     }
 
     private var icon: String {
@@ -295,7 +307,7 @@ private struct ListCard: View {
                     .multilineTextAlignment(.leading)
 
                 HStack(spacing: 5) {
-                    Text("\(done) / \(list.count)")
+                    Text("\(done) / \(total)")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(Theme.text)
                         .monospacedDigit()
@@ -304,7 +316,7 @@ private struct ListCard: View {
                         .foregroundColor(Theme.sub)
                 }
 
-                if list.count > 0 {
+                if total > 0 {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Theme.line)
