@@ -20,6 +20,9 @@
 		A1B2C3D4E5F60000000002A4 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B4 /* MineView.swift */; };
 		A1B2C3D4E5F60000000002A5 /* Archive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B5 /* Archive.swift */; };
 		A1B2C3D4E5F60000000002A6 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B6 /* AboutView.swift */; };
+		A1B2C3D4E5F60000000002A7 /* HotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B7 /* HotView.swift */; };
+		A1B2C3D4E5F60000000002A8 /* DoubanClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B8 /* DoubanClient.swift */; };
+		A1B2C3D4E5F60000000002A9 /* HotCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B9 /* HotCache.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -37,6 +40,9 @@
 		A1B2C3D4E5F60000000002B4 /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002B5 /* Archive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Archive.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002B6 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002B7 /* HotView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002B8 /* DoubanClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoubanClient.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002B9 /* HotCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotCache.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +88,9 @@
 				A1B2C3D4E5F60000000002B4 /* MineView.swift */,
 				A1B2C3D4E5F60000000002B5 /* Archive.swift */,
 				A1B2C3D4E5F60000000002B6 /* AboutView.swift */,
+				A1B2C3D4E5F60000000002B7 /* HotView.swift */,
+				A1B2C3D4E5F60000000002B8 /* DoubanClient.swift */,
+				A1B2C3D4E5F60000000002B9 /* HotCache.swift */,
 			);
 			path = MarvelChecklist;
 			sourceTree = "<group>";
@@ -168,6 +177,9 @@
 		A1B2C3D4E5F60000000002A4 /* MineView.swift in Sources */,
 		A1B2C3D4E5F60000000002A5 /* Archive.swift in Sources */,
 		A1B2C3D4E5F60000000002A6 /* AboutView.swift in Sources */,
+		A1B2C3D4E5F60000000002A7 /* HotView.swift in Sources */,
+		A1B2C3D4E5F60000000002A8 /* DoubanClient.swift in Sources */,
+		A1B2C3D4E5F60000000002A9 /* HotCache.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

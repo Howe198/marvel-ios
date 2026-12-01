@@ -1,0 +1,221 @@
+import Foundation
+import UIKit
+
+/* 豆瓣直连客户端 —— 与小程序 utils/douban.js 同一条口径。
+ *
+ * 为什么直连而不是走中转：提示词的硬性约束是「网络请求只允许与小程序同口径的豆瓣直连」，
+ * 小程序自己就是直连这两个接口，原生端照搬，不加任何代理。
+ *
+ * 两个接口（都在小程序里实测放行）：
+ *   GET https://movie.douban.com/j/search_subjects?type=&tag=&sort=&page_limit=40&page_start=0
+ *   GET https://m.douban.com/rexxar/api/v2/movie/<id>/interests?count=20&status=done&order_by=hotness
+ *
+ * 三条必须照搬的行为（都是小程序踩出来的，不是随手加的）：
+ *   ① **空结果判失败**，不判「这个板块没内容」。豆瓣限流的特征正是「200 + 空 body」，
+ *      把空当成功还会缓存 30 分钟，一次限流就被钉成「暂时没有 7.5 分以上的」。
+ *   ② **封面用 m_ratio_poster 档**（`/view/photo/m_ratio_poster/`）：光杆档 /s/ /m/ 有结构性缺档
+ *      （实测 /m/ 综艺 1/8），带 `_ratio_poster` 的才是全量可用。
+ *   ③ **串行 + 最小间隔 400ms**：并发请求最容易撞豆瓣限流。
+ * 失败一律如实回报，不演成「没有」—— 界面上要能看见「没连上 · 重试」。
+ */
+final class DoubanClient {
+    static let shared = DoubanClient()
+
+    /// 相邻两次请求的最小间隔（douban.js 的 GAP）
+    private let gap: TimeInterval = 0.4
+    private let timeout: TimeInterval = 8
+
+    private let session: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 8
+        cfg.timeoutIntervalForResource = 12
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: cfg)
+    }()
+
+    /// 串行闸：保证全局节奏，不并发放大请求
+    private var lastAt = Date.distantPast
+    private let lock = NSLock()
+
+    private func slot() async {
+        lock.lock()
+        let now = Date()
+        let wait = max(0, gap - now.timeIntervalSince(lastAt))
+        lastAt = now.addingTimeInterval(wait)
+        lock.unlock()
+        if wait > 0 {
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+        }
+    }
+
+    private func get(_ url: String, referer: String) async throws -> Data {
+        await slot()
+        guard let u = URL(string: url) else { throw DBError.badURL }
+        var req = URLRequest(url: u)
+        req.httpMethod = "GET"
+        // 小程序那边必须把 Content-Type 覆盖成 text/plain，否则豆瓣边缘网关直接 400。
+        // 这里多带一个正常 UA：URLSession 默认的 CFNetwork UA 会被 m 站判成爬虫。
+        req.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                     forHTTPHeaderField: "User-Agent")
+        // ★ Referer 是 m.douban.com 那边必需的一道，缺了直接 400（实测）
+        req.setValue(referer, forHTTPHeaderField: "Referer")
+        req.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
+
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            throw DBError.http((resp as? HTTPURLResponse)?.statusCode ?? -1)
+        }
+        return data
+    }
+
+    enum DBError: LocalizedError {
+        case badURL, http(Int), empty, decoding
+
+        var errorDescription: String? {
+            switch self {
+            case .badURL: return "地址不合法"
+            case .http(let code): return "豆瓣返回 HTTP \(code)"
+            case .empty: return "豆瓣返回了空内容（通常是限流）"
+            case .decoding: return "返回格式看不懂"
+            }
+        }
+    }
+
+    // MARK: - 热门板块
+
+    /// 板块与小标题：逐条照搬 douban.js 的 HOT_ROWS（tag / sort 一个字都不能改，
+    /// 豆瓣是按 tag 值精确匹配分类的）
+    struct Tab { let key: String; let label: String; let tag: String; let sort: String }
+    struct Row {
+        let key: String
+        let title: String
+        let type: String     // movie / tv
+        let kind: String     // 入库形态：电影 / 剧集 / 综艺 / 纪录片
+        let tabs: [Tab]
+    }
+
+    static let rows: [Row] = [
+        Row(key: "movie", title: "最近热门电影", type: "movie", kind: "电影", tabs: [
+            Tab(key: "hot", label: "热门", tag: "热门", sort: "recommend"),
+            Tab(key: "new", label: "最新", tag: "热门", sort: "time"),
+            Tab(key: "high", label: "豆瓣高分", tag: "豆瓣高分", sort: "recommend"),
+            Tab(key: "niche", label: "冷门佳片", tag: "冷门佳片", sort: "recommend"),
+            Tab(key: "cn", label: "华语", tag: "华语", sort: "recommend"),
+            Tab(key: "us", label: "欧美", tag: "欧美", sort: "recommend"),
+            Tab(key: "kr", label: "韩国", tag: "韩国", sort: "recommend"),
+            Tab(key: "jp", label: "日本", tag: "日本", sort: "recommend"),
+        ]),
+        Row(key: "tv", title: "最近热门电视剧", type: "tv", kind: "剧集", tabs: [
+            Tab(key: "hot", label: "热门", tag: "热门", sort: "recommend"),
+            Tab(key: "new", label: "最新", tag: "热门", sort: "time"),
+            Tab(key: "cn", label: "国产剧", tag: "国产剧", sort: "recommend"),
+            Tab(key: "show", label: "综艺", tag: "综艺", sort: "recommend"),
+            Tab(key: "jp", label: "日剧", tag: "日剧", sort: "recommend"),
+            Tab(key: "kr", label: "韩剧", tag: "韩剧", sort: "recommend"),
+            Tab(key: "us", label: "美剧", tag: "美剧", sort: "recommend"),
+            Tab(key: "uk", label: "英剧", tag: "英剧", sort: "recommend"),
+            Tab(key: "anime", label: "日本动画", tag: "日本动画", sort: "recommend"),
+            Tab(key: "doc", label: "纪录片", tag: "纪录片", sort: "recommend"),
+        ]),
+    ]
+
+    struct HotItem: Codable, Identifiable, Equatable {
+        let id: String
+        let title: String
+        let rate: String
+        let cover: String
+        let coverSmall: String
+        let kind: String
+        let type: String
+    }
+
+    /// 拉一个板块的一个小标题。空结果 → .empty（判失败，不缓存）。
+    func hotExplore(rowKey: String, tabKey: String) async throws -> [HotItem] {
+        guard let row = Self.rows.first(where: { $0.key == rowKey }),
+              let tab = row.tabs.first(where: { $0.key == tabKey }) else { throw DBError.badURL }
+
+        var comps = URLComponents(string: "https://movie.douban.com/j/search_subjects")!
+        comps.queryItems = [
+            URLQueryItem(name: "type", value: row.type),
+            URLQueryItem(name: "tag", value: tab.tag),
+            URLQueryItem(name: "sort", value: tab.sort),
+            URLQueryItem(name: "page_limit", value: "40"),
+            URLQueryItem(name: "page_start", value: "0"),
+        ]
+        let data = try await get(comps.url!.absoluteString, referer: "https://movie.douban.com/")
+
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let subjects = obj["subjects"] as? [[String: Any]] else {
+            throw DBError.empty
+        }
+        let items: [HotItem] = subjects.compactMap { s in
+            guard let title = s["title"] as? String, !title.isEmpty else { return nil }
+            let rawCover = (s["cover"] as? String) ?? ""
+            let kind = (tab.key == "show") ? "综艺" : (tab.key == "doc" ? "纪录片" : row.kind)
+            return HotItem(
+                id: String(describing: s["id"] ?? ""),
+                title: title,
+                rate: String(describing: s["rate"] ?? ""),
+                cover: Self.poster(rawCover, size: "m"),
+                coverSmall: Self.poster(rawCover, size: "s"),
+                kind: kind,
+                type: row.kind
+            )
+        }
+        // 实测 18 个小标题个个有 40 条、过 7.5 线的也都有 3~40 条 —— 空 ⟹ 限流
+        if items.isEmpty { throw DBError.empty }
+        return items
+    }
+
+    /// 封面地址换档：光杆档有结构性缺档，统一换成 `_ratio_poster` 档（全量可用）
+    static func poster(_ url: String, size: String) -> String {
+        guard !url.isEmpty else { return "" }
+        guard let re = try? NSRegularExpression(pattern: "/view/photo/[^/]+/") else { return url }
+        let range = NSRange(location: 0, length: url.utf16.count)
+        return re.stringByReplacingMatches(in: url, range: range, withTemplate: "/view/photo/\(size)_ratio_poster/")
+    }
+
+    // MARK: - 短评
+
+    struct Comment: Identifiable {
+        let id = UUID()
+        let text: String
+        let author: String
+        let useful: Int?
+        let rating: String
+    }
+
+    /// 某部片的短评（热评块用）。与 commentsFor 同一套：取不到就抛错，
+    /// 由界面显示「短评没取到」—— 绝不演成「这部片没有短评」。
+    func comments(movieId: String, count: Int = 20) async throws -> [Comment] {
+        guard !movieId.isEmpty else { throw DBError.badURL }
+        let url = "https://m.douban.com/rexxar/api/v2/movie/\(movieId)/interests"
+            + "?count=\(count)&status=done&order_by=hotness"
+        let data = try await get(url, referer: "https://m.douban.com/")
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw DBError.decoding
+        }
+        let arr = (obj["interests"] as? [[String: Any]])
+            ?? (obj["comments"] as? [[String: Any]])
+            ?? (obj["reviews"] as? [[String: Any]])
+            ?? []
+        let list: [Comment] = arr.compactMap { it in
+            let text = ((it["comment"] as? String) ?? (it["text"] as? String) ?? (it["content"] as? String) ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            let user = it["user"] as? [String: Any]
+            let useful = (it["useful_count"] as? NSNumber)?.intValue
+                ?? (it["vote_count"] as? NSNumber)?.intValue
+                ?? (it["useful"] as? NSNumber)?.intValue
+            let rating = ((it["rating"] as? [String: Any])?["value"]).map { String(describing: $0) } ?? ""
+            return Comment(
+                text: String(text.prefix(200)),
+                author: ((user?["name"] as? String) ?? (it["author"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+                useful: useful,
+                rating: rating
+            )
+        }
+        return list
+    }
+}
