@@ -26,3 +26,6 @@
 2. 产物上传 Howe198/marvel-ios-dist 发新 Release：tag p3，标题「片单 iOS 版 p3（第二批修复）」。
 3. 直链：https://github.com/Howe198/marvel-ios-dist/releases/download/p3/MarvelChecklist-unsigned.ipa
 4. README 验收清单按本批更新（点卡片进详情、本地详情有加入按钮、剧照整图可见、首页顶部搜索、观影顺序交错+三档筛选各至少一条）。
+
+## 补充：图标以新 logo 为准（2026-12-01 21:09 用户指示）
+master 上 commit 9dc1ef70 已把 AppIcon 换成用户提交的新 logo（能量核心 + 红色闪电，AppIcon1024.png 已在原位替换）。本批任何 PR 不得把图标回退到 docs/appicon-1024.png 那张旧图；p3 发布时主屏幕图标应为新 logo，README 验收清单的图标项按新 logo 更新。
