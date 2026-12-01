@@ -83,50 +83,55 @@ struct ShelfView: View {
     /// 点卡片进详情，点右下角的圆圈直接打卡。
     private func card(_ item: Item, listKey: String) -> some View {
         let done = progress.isDone(listKey, item.id)
-        return NavigationLink {
-            HomeDetailView(item: item, listKey: listKey)
-        } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                ZStack(alignment: .topTrailing) {
+        return ZStack(alignment: .topTrailing) {
+            /* NavigationLink 只包卡片内容；打卡按钮是它的**兄弟节点**。
+             * 为什么不能把 Button 放进 NavigationLink 的 label：两个按钮叠在一起时
+             * 手势会互相抢，点击可能既不打卡也不进详情（真机上表现为「点卡片没反应」）。
+             * 拆成兄弟节点后，按钮区域归按钮，其余任意区域都归详情链接。 */
+            NavigationLink {
+                HomeDetailView(item: item, listKey: listKey)
+            } label: {
+                VStack(alignment: .leading, spacing: 7) {
                     PosterView(path: item.cover.isEmpty ? (item.coverRemote ?? "") : item.cover,
                                height: 190, corner: 10, fit: true)
-                    Button {
-                        progress.toggle(listKey, item.id)
-                    } label: {
-                        Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 20))
-                            .foregroundColor(done ? Theme.red : Color.white.opacity(0.85))
-                            .padding(7)
-                            .background(Color.black.opacity(0.35))
-                            .clipShape(Circle())
-                            .padding(8)
-                    }
-                    .buttonStyle(.plain)
-                }
 
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(item.title)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(done ? Theme.dim : Theme.text)
-                        .lineLimit(2)
-                    Spacer(minLength: 6)
-                    Text(item.douban)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Theme.sub)
-                        .monospacedDigit()
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(item.title)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(done ? Theme.dim : Theme.text)
+                            .lineLimit(2)
+                        Spacer(minLength: 6)
+                        Text(item.douban)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(Theme.sub)
+                            .monospacedDigit()
+                    }
+                    if !item.meta.isEmpty {
+                        Text(item.meta)
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.dim)
+                            .lineLimit(1)
+                    }
                 }
-                if !item.meta.isEmpty {
-                    Text(item.meta)
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.dim)
-                        .lineLimit(1)
-                }
+                .padding(10)
+                .background(Theme.card)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .padding(10)
-            .background(Theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .buttonStyle(.plain)
+
+            Button {
+                progress.toggle(listKey, item.id)
+            } label: {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20))
+                    .foregroundColor(done ? Theme.red : Color.white.opacity(0.85))
+                    .padding(7)
+                    .background(Color.black.opacity(0.35))
+                    .clipShape(Circle())
+                    .padding(8)
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -159,17 +164,19 @@ struct PosterView: View {
             }
         }
         .frame(height: height)
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .task(id: path) { await loadRemote() }
     }
 
     @ViewBuilder
     private func image(_ img: UIImage) -> some View {
         if fit {
-            // 完整显示：高度吃满、宽度按比例，超出部分由外层裁掉横向（竖向一定完整）
+            // 整图可见：在高度确定的容器里按比例 fit，左右/上下留边，不裁任何一边。
+            // 旧实现只给了 maxWidth，宽图在高容器里会向上溢出（表现为「被横向裁切」）。
             Image(uiImage: img)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Image(uiImage: img)
                 .resizable()

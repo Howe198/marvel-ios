@@ -241,49 +241,73 @@ struct HomeDetailView: View {
     @ViewBuilder
     private var actionArea: some View {
         if let i = item, let key = listKey {
-            // 本地条目：打卡（与列表上的圆圈同一条记录）
-            let done = progress.isDone(key, i.id)
-            Button {
-                progress.toggle(key, i.id)
-            } label: {
-                Text(done ? "取消已看" : "标记已看")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(done ? Theme.sub : .white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(done ? Theme.cardHi : Theme.red)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(spacing: 10) {
+                // 本地条目：打卡（与列表上的圆圈同一条记录）
+                let done = progress.isDone(key, i.id)
+                Button {
+                    progress.toggle(key, i.id)
+                } label: {
+                    Text(done ? "取消已看" : "标记已看")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(done ? Theme.sub : .white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(done ? Theme.cardHi : Theme.red)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                // 本地条目也补「加入我的片单」：与搜索候选分支走同一个 WatchlistStore，
+                // 不另写一套判断/存储逻辑（第二批第 1 步第 2 条）。
+                watchlistButton(title: i.title,
+                                type: i.isSeries ? "剧集" : "电影",
+                                year: i.year,
+                                d: i.d,
+                                coverRemote: i.coverRemote ?? "",
+                                coverLocal: i.cover,
+                                doubanId: "",
+                                intro: i.intro ?? "")
             }
-            .buttonStyle(.plain)
         } else if let s = suggestion {
             // 搜索候选：加入 / 取消加入「我的片单」
-            let added = watchlist.contains(doubanId: s.id) || watchlist.contains(title: s.title)
-            Button {
-                if added {
-                    watchlist.remove(title: s.title)
-                } else {
-                    watchlist.add(title: s.title,
-                                  type: s.isSeries ? "剧集" : "电影",
-                                  year: ((detail?.year).flatMap { $0.isEmpty ? nil : $0 } ?? s.year),
-                                  d: detail?.rating ?? "",
-                                  cover: detail?.cover ?? s.cover,
-                                  doubanId: s.id,
-                                  intro: detail?.intro ?? "")
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: added ? "checkmark" : "plus")
-                        .font(.system(size: 13, weight: .bold))
-                    Text(added ? "已加入我的片单 · 点此移除" : "加入我的片单")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                .foregroundColor(added ? Theme.sub : .white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(added ? Theme.cardHi : Theme.red)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            .buttonStyle(.plain)
+            watchlistButton(title: s.title,
+                            type: s.isSeries ? "剧集" : "电影",
+                            year: ((detail?.year).flatMap { $0.isEmpty ? nil : $0 } ?? s.year),
+                            d: detail?.rating ?? "",
+                            coverRemote: detail?.cover ?? s.cover,
+                            coverLocal: "",
+                            doubanId: s.id,
+                            intro: detail?.intro ?? "")
         }
+    }
+
+    /// 「加入我的片单 / 已加入 · 点此移除」的唯一实现，本地条目与搜索候选共用。
+    private func watchlistButton(title: String, type: String, year: String, d: String,
+                                 coverRemote: String, coverLocal: String,
+                                 doubanId: String, intro: String) -> some View {
+        let added = watchlist.contains(title: title)
+            || (!doubanId.isEmpty && watchlist.contains(doubanId: doubanId))
+        return Button {
+            if added {
+                watchlist.remove(title: title)
+            } else {
+                watchlist.add(title: title, type: type, year: year, d: d,
+                              cover: coverRemote, doubanId: doubanId, intro: intro,
+                              coverLocal: coverLocal)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: added ? "checkmark" : "plus")
+                    .font(.system(size: 13, weight: .bold))
+                Text(added ? "已加入我的片单 · 点此移除" : "加入我的片单")
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .foregroundColor(added ? Theme.sub : .white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(added ? Theme.cardHi : Theme.red)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 }

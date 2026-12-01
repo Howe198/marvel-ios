@@ -244,7 +244,7 @@ struct WatchlistView: View {
             Text("还没有待看的片子")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(Theme.text)
-            Text("回「片单」页，顶部搜索框搜片名 → 点开详情 → 「加入我的片单」。")
+            Text("用本页顶部的搜索框搜片名 → 点开详情 → 「加入我的片单」。")
                 .font(.system(size: 12))
                 .foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
@@ -264,8 +264,8 @@ private struct WatchRow: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            // 海报：远程豆瓣封面（我的片单没有本地图），完整比例显示
-            PosterView(path: entry.coverRemote, height: 68, corner: 6)
+            // 海报：本地清单条目带过来的本地图优先，其次远程豆瓣封面
+            PosterView(path: entry.cover.isEmpty ? entry.coverRemote : entry.cover, height: 68, corner: 6)
                 .frame(width: 48)
 
             VStack(alignment: .leading, spacing: 3) {
