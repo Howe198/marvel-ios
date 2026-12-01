@@ -66,6 +66,17 @@ const localCover = (raw) => {
   return fs.existsSync(path.join(IMG_DIR, name)) ? 'img/' + name : '';
 };
 
+/* 专题用的插画图标（漫威那两张抠好的 PNG）。小程序里是 /images/xxx.png 的绝对路径，
+ * 原生端拷进 AppData/images/，路径相对 AppData（与封面同一个根）。找不到就退回字符图标。 */
+const localTopicImg = (raw) => {
+  const name = path.basename(String(raw || ''));
+  if (!name) return '';
+  const dst = path.join(ROOT, 'AppData', 'images', name);
+  const src = path.join(MP, 'images', name);
+  if (!fs.existsSync(dst) && fs.existsSync(src)) fs.copyFileSync(src, dst);
+  return fs.existsSync(dst) ? 'images/' + name : '';
+};
+
 const str = (v) => (v == null ? '' : String(v));
 const int = (v) => {
   const n = parseInt(String(v), 10);
@@ -148,7 +159,7 @@ const topics = TOPIC_ORDER.map((key) => {
       sub: str((list || {}).sub),
       tone: str(e.tone) || 'blue',
       icon: str(e.icon),
-      img: str(e.img),
+      img: localTopicImg(e.img),
       must: !!e.must,
       countdown: !!e.countdown,
       meta: str(e.meta),

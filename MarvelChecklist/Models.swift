@@ -10,6 +10,49 @@ struct NativeData: Codable {
     let listCount: Int
     let itemCount: Int
     let lists: [ListDef]
+    /// 专题（2026-12-01 起导出）。为空说明数据是旧版导出的，专题 tab 会提示重新导出。
+    let topics: [TopicDef]?
+    let topicCount: Int?
+    let topicItemCount: Int?
+}
+
+/// 一个专题 = 专题目录页的一张卡 + （多子清单时）二级页上的若干入口。
+/// 对应小程序 utils/topics.js 的 TOPICS[key]，数据来自 tools/export-data.mjs。
+struct TopicDef: Codable, Identifiable {
+    let key: String
+    let navTitle: String
+    /// 二级页顶部那句说明。单子清单的专题为空 —— 那一层根本不会渲染（见 TopicListView）。
+    let tip: String
+    let icon: String
+    let title: String
+    let cls: String
+    /// 该专题的全部条目 id，**与清单条目是同一批 id**（专题不重复拥有条目）。
+    let itemIds: [String]
+    let itemCount: Int
+    let entries: [TopicEntry]
+
+    var id: String { key }
+
+    /// 单子清单专题不做二级页：目录页点卡片直接进那份清单（小程序 topics.onGo 同一判据）。
+    var singleEntry: TopicEntry? { entries.count == 1 ? entries[0] : nil }
+}
+
+/// 专题下的一个子清单入口。
+struct TopicEntry: Codable, Identifiable {
+    let list: String
+    let title: String
+    let sub: String
+    let tone: String
+    let icon: String
+    /// 插画图标（漫威那两张抠好的 PNG 仍在用），优先于 icon 字符。
+    let img: String
+    let must: Bool
+    let countdown: Bool
+    let meta: String
+    let storageKey: String
+    let count: Int
+
+    var id: String { list }
 }
 
 struct Hero: Codable {
