@@ -1,37 +1,49 @@
 import SwiftUI
 
-/* 清单详情：按 tier 分组（必看 / 选看），勾选即打卡。
+/* 清单详情：按源数据的观影顺序平铺，必看 / 选看用档位角标区分，顶部可按档位筛选。
+ *
+ * 2026-12-01 第二批（p2 真机反馈）：
+ *   · 不再「必看一段 → 选看一段」分组渲染 —— 分组会打乱源数据里交错的观影顺序；
+ *     现在按 item.order 平铺，必看 / 选看自然交错（星战沿用数据里的「主线 / 衍生」）。
+ *   · 顶部筛选：全部 / 必看 / 选看（星战是 全部 / 主线 / 衍生，文案取 tierLabels）。
+ *   · 这一页从首版起就没有「已看沉底」；顺序优先，看完的条目仍留在原位。
+ *     打卡记录、烟花、专题进度与统计口径全部不变（同一份 ProgressStore）。
  * 对应小程序 pages/list（2697 行）里「看 + 勾」这一层；
- * 筛选、搜索建议、烟花、备注、彩蛋计时都还没移植。 */
+ * 搜索建议、备注、彩蛋计时都还没移植。 */
 struct ListDetailView: View {
     let list: ListDef
 
     @ObservedObject private var progress = ProgressStore.shared
 
-    private struct Group: Identifiable {
-        let id: String
-        let title: String
-        let items: [Item]
+    /// 档位筛选：只对分档清单出现；默认「全部」。
+    private enum TierFilter: String, CaseIterable, Identifiable {
+        case all, must, opt
+        var id: String { rawValue }
     }
 
-    /// 分档清单按「必看 → 选看」固定顺序；扁平清单不硬造分组，用源数据里的 flatTitle 当说明。
-    /// 渲染用的条目：静态清单直接用，movies 换成用户自建那批（见 DataStore.displayItems）
-    private var rows: [Item] { DataStore.shared.displayItems(list) }
+    @State private var filter: TierFilter = .all
 
-    private var groups: [Group] {
-        if list.tiers {
-            let must = rows.filter { $0.tier == "must" }
-            let opt = rows.filter { $0.tier != "must" }
-            var out: [Group] = []
-            if !must.isEmpty {
-                out.append(Group(id: "must", title: list.tierLabels.must.isEmpty ? "必看" : list.tierLabels.must, items: must))
+    /// 渲染用的条目：静态清单直接用，movies 换成用户自建那批（见 DataStore.displayItems）。
+    /// 分档清单按 order 平铺 —— 导出的数组本来就是观影顺序，order 是同序的显式字段，
+    /// 这里再按 (order, 原下标) 排一次，避免以后导出顺序变化时静默错位。
+    private var rows: [Item] {
+        let base = DataStore.shared.displayItems(list)
+        guard list.tiers else { return base }
+        return base.enumerated()
+            .sorted { a, b in
+                if a.element.order != b.element.order { return a.element.order < b.element.order }
+                return a.offset < b.offset
             }
-            if !opt.isEmpty {
-                out.append(Group(id: "opt", title: list.tierLabels.opt.isEmpty ? "选看" : list.tierLabels.opt, items: opt))
-            }
-            return out
+            .map { $0.element }
+    }
+
+    private var visibleRows: [Item] {
+        guard list.tiers else { return rows }
+        switch filter {
+        case .all: return rows
+        case .must: return rows.filter { $0.tier == "must" }
+        case .opt: return rows.filter { $0.tier != "must" }
         }
-        return [Group(id: "all", title: list.flatTitle, items: rows)]
     }
 
     private var doneCount: Int {
@@ -41,6 +53,10 @@ struct ListDetailView: View {
             : progress.count(list.storageKey)
     }
 
+    /// 档位文案只从数据里的 tierLabels 取，不在这里另写一份「必看 / 选看」。
+    private var mustLabel: String { list.tierLabels.must.isEmpty ? "必看" : list.tierLabels.must }
+    private var optLabel: String { list.tierLabels.opt.isEmpty ? "选看" : list.tierLabels.opt }
+
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
@@ -49,9 +65,17 @@ struct ListDetailView: View {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     header
 
+                    if list.tiers {
+                        filterBar
+                    }
+
+                    if !list.tiers {
+                        sectionHeader(title: list.flatTitle, count: rows.count)
+                    }
+
                     if rows.isEmpty {
                         Text(list.storageKey == WatchlistStore.storageKey
-                             ? "还没有添加影片 —— 回片单页的搜索框搜片名，进详情页点「加入我的片单」。"
+                             ? "还没有添加影片 —— 回首页或「我的片单」页顶部的搜索框搜片名，进详情页点「加入我的片单」。"
                              : "这个清单还没有条目。")
                             .font(.system(size: 12))
                             .foregroundColor(Theme.dim)
@@ -59,12 +83,8 @@ struct ListDetailView: View {
                             .padding(.top, 12)
                     }
 
-                    ForEach(groups) { group in
-                        sectionHeader(group)
-
-                        ForEach(group.items) { item in
-                            row(item)
-                        }
+                    ForEach(visibleRows) { item in
+                        row(item)
                     }
                 }
                 .padding(.bottom, 28)
@@ -103,24 +123,54 @@ struct ListDetailView: View {
         .padding(.top, 6)
     }
 
-    private func sectionHeader(_ group: Group) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(group.title.isEmpty ? "全部" : group.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(Theme.text)
-                Spacer()
-                Text("\(group.items.count) 部")
-                    .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
-                    .monospacedDigit()
-            }
+    /// 全部 / 必看 / 选看（星战是 主线 / 衍生）。标签取 tierLabels，不改数据。
+    private var filterBar: some View {
+        HStack(spacing: 8) {
+            chip("全部", .all)
+            chip(mustLabel, .must)
+            chip(optLabel, .opt)
+            Spacer(minLength: 6)
+            Text("\(visibleRows.count) 部")
+                .font(.system(size: 11))
+                .foregroundColor(Theme.dim)
+                .monospacedDigit()
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 2)
+    }
+
+    private func chip(_ title: String, _ value: TierFilter) -> some View {
+        let on = filter == value
+        return Button {
+            filter = value
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: on ? .semibold : .regular))
+                .foregroundColor(on ? .white : Theme.sub)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(on ? Theme.red : Theme.cardHi)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func sectionHeader(title: String, count: Int) -> some View {
+        HStack {
+            Text(title.isEmpty ? "全部" : title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Theme.text)
+            Spacer()
+            Text("\(count) 部")
+                .font(.system(size: 11))
+                .foregroundColor(Theme.dim)
+                .monospacedDigit()
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
     }
 
     private func row(_ item: Item) -> some View {
-        ItemRowView(item: item, storageKey: list.storageKey, showsTierLabel: !list.tiers)
+        ItemRowView(item: item, storageKey: list.storageKey, showsTierLabel: true)
     }
 }
