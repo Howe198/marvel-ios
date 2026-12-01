@@ -50,6 +50,8 @@ function swiftExport(done, sting, eps, seasons) {
     if (sting[l.key] && Object.keys(sting[l.key]).length) one.sting = sting[l.key];
     if (eps[l.key] && Object.keys(eps[l.key]).length) one.eps = eps[l.key];
     if (seasons[l.key] && Object.keys(seasons[l.key]).length) one.seasons = seasons[l.key];
+    // 我的片单：条目来自用户自建（不是 native-data.json），第 2 步起打进存档
+    if (l.storageKey === 'mcu_movies_v1' && WATCH_ITEMS.length) one.items = WATCH_ITEMS;
     listsOut[l.storageKey] = one;   // 空清单也留键，覆盖导入靠它决定清不清
   });
   return {
@@ -139,6 +141,12 @@ function swiftParse(obj) {
   return { done, sting, eps, seasons };
 }
 
+/* 自建片单条目（形状与 WatchlistStore.archiveItems 一致） */
+const WATCH_ITEMS = [{
+  id: 'mvdemo1', title: '沙丘', type: '电影', added: Date.UTC(2026, 11, 1), year: '2021', en: 'Dune',
+  note: '', intro: '测试简介', ratings: { d: '7.7' }, cover: 'https://img9.doubanio.com/view/photo/m_ratio_poster/public/p1.jpg',
+}];
+
 /* ---------- 造一份真实形态的进度 ---------- */
 const endgame = data.lists.find((l) => l.key === 'endgame');
 const tv = data.lists.find((l) => l.key === 'annualTv');
@@ -178,6 +186,10 @@ if (miniRead) {
   check('空清单也留键（覆盖导入语义）', 'mcu_movies_v1' in fromIos.lists);
   // 存档的键必须是 storageKey 而不是清单短键：写短键小程序一个清单都认不出（这次真踩到过）
   check('键是 storageKey 不是短键', 'mcu_endgame_v1' in fromIos.lists && !('endgame' in fromIos.lists));
+  // 第 2 步：自建片单的 items 必须能过小程序 validateArchive 并被认出来
+  const mv = map['mcu_movies_v1'] || {};
+  check('我的片单条目随存档带过去', Array.isArray(mv.items) && mv.items.length === 1,
+    JSON.stringify((mv.items || []).map((x) => x.title)));
 }
 
 /* ---------- 方向 2：小程序导出 → iOS 导入 ---------- */
