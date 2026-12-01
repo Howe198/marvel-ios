@@ -1,0 +1,391 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/* 「我的」tab：统计 / 本月小结 / 徽章 / 存档导入导出 / 关于。
+ * 对应小程序 pages/mine（+ utils/stats.js + utils/archive.js，关于页并入本页）。
+ *
+ * 两条纪律，都是从小程序那边带过来的：
+ *   · 「看片时长」是按官方片长累加的**估算**，界面上必须写明 —— 不许让它看起来像真数据。
+ *   · 统计全部按 id 去重：endgame 与 beginner 重叠 40 部，直接相加会算出「看了 400 部」这种假数。
+ */
+struct MineView: View {
+    @ObservedObject private var store = DataStore.shared
+    @ObservedObject private var progress = ProgressStore.shared
+
+    @State private var exporting = false
+    @State private var showImporter = false
+    @State private var pending: Archive.Payload?
+    @State private var pendingName = ""
+    @State private var showConfirm = false
+    @State private var importMode = "merge"
+    @State private var alert: AlertText?
+    @State private var showAbout = false
+    @State private var showPrivacy = false
+    @State private var exportFile: URL?
+
+    private struct AlertText: Identifiable {
+        let id = UUID()
+        let title: String
+        let message: String
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        statsCard
+                        monthCard
+                        archiveCard
+                        badgesCard
+                        aboutCard
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 28)
+                }
+            }
+            .navigationTitle("我的")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbarBackground(Theme.bg, for: .navigationBar)
+            .sheet(isPresented: $showAbout) {
+                NavigationStack { AboutView() }
+            }
+            .sheet(isPresented: $showPrivacy) {
+                NavigationStack { PrivacyView() }
+            }
+            .fileImporter(isPresented: $showImporter,
+                          allowedContentTypes: [.json, .plainText],
+                          allowsMultipleSelection: false) { result in
+                handlePick(result)
+            }
+            .confirmationDialog(confirmTitle, isPresented: $showConfirm, titleVisibility: .visible) {
+                Button("合并到本机") { apply("merge") }
+                Button("覆盖本机", role: .destructive) { apply("replace") }
+                Button("取消", role: .cancel) { pending = nil }
+            } message: {
+                Text(confirmMessage)
+            }
+            .alert(item: $alert) { a in
+                Alert(title: Text(a.title), message: Text(a.message), dismissButton: .default(Text("好")))
+            }
+        }
+    }
+
+    // MARK: - 统计
+
+    private var statsCard: some View {
+        let s = progress.summarize(store.lists)
+        let streak = progress.streakAll(store.lists)
+        return Card(title: "我的记录", sub: "连续打卡 \(streak) 天") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
+                cell("\(s.films)", "影片")
+                cell("\(s.done)", "看完")
+                cell("\(s.watching)", "在看")
+                cell("—", "笔记")
+                cell(durationText(s.minutes), "看片时长", small: true)
+                cell("\(s.lists)", "片单")
+            }
+            Text("看片时长 = 已看影片的官方片长相加（估算），App 并不记录你的实际观看时间。")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+        }
+    }
+
+    private func cell(_ value: String, _ label: String, small: Bool = false) -> some View {
+        VStack(spacing: 3) {
+            Text(value)
+                .font(.system(size: small ? 13 : 19, weight: .bold))
+                .foregroundColor(Theme.text)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// 分钟 → 「N 小时 M 分」；0 分钟给「—」（不摆一个看着像数据的 0）
+    private func durationText(_ min: Int) -> String {
+        guard min > 0 else { return "—" }
+        let h = min / 60, m = min % 60
+        if h == 0 { return "\(m) 分" }
+        return m == 0 ? "\(h) 小时" : "\(h) 小时 \(m) 分"
+    }
+
+    // MARK: - 本月小结
+
+    private var monthCard: some View {
+        let r = progress.monthly(store.lists)
+        return Card(title: "📊 本月小结", sub: "\(r.month) 月") {
+            if r.n > 0 {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
+                    cell("\(r.n)", "看完")
+                    cell(durationText(r.minutes), "片长合计", small: true)
+                    cell("电影 \(r.movies) · 剧集 \(r.series)", "分布", small: true)
+                }
+            } else {
+                Text("这个月还没看完任何一部。勾掉一部，这里就有数了。")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dim)
+            }
+        }
+    }
+
+    // MARK: - 存档
+
+    private var archiveCard: some View {
+        Card(title: "🧳 数据与存档", sub: "与小程序互通") {
+            Button {
+                export()
+            } label: {
+                row(icon: "square.and.arrow.up", title: "导出存档", value: exporting ? "准备中…" : "JSON 文件")
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                showImporter = true
+            } label: {
+                row(icon: "square.and.arrow.down", title: "导入存档", value: "合并 / 覆盖")
+            }
+            .buttonStyle(.plain)
+
+            Text("格式与小程序「备份与迁移」完全相同：这里导出的 JSON 能在小程序里导入，小程序导出的也能在这里导入。导出走系统分享，导入走文件选择；只装勾选、彩蛋、季集与自建片单，不装缓存与设置。")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+        }
+    }
+
+    private func row(icon: String, title: String, value: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 13))
+                .foregroundColor(Theme.sub)
+                .frame(width: 18)
+            Text(title)
+                .font(.system(size: 13))
+                .foregroundColor(Theme.text)
+            Spacer()
+            Text(value)
+                .font(.system(size: 11))
+                .foregroundColor(Theme.dim)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Theme.dim)
+        }
+        .padding(.vertical, 7)
+        .contentShape(Rectangle())
+    }
+
+    private var confirmTitle: String {
+        importMode == "replace" ? "覆盖本机记录？" : "合并到本机？"
+    }
+
+    private var confirmMessage: String {
+        guard let p = pending else { return "" }
+        let lines = Archive.preview(p).joined(separator: "\n")
+        return importMode == "replace"
+            ? "会把本机现有记录全部替换成备份里的内容。\n\n\(lines)"
+            : "只补缺失记录，不删本机已有的；同一作品保留较晚的完成时间。\n\n\(lines)"
+    }
+
+    private func export() {
+        guard let data = Archive.export(progress, lists: store.lists) else {
+            alert = AlertText(title: "导出失败", message: "存档序列化失败")
+            return
+        }
+        exporting = true
+        let dir = FileManager.default.temporaryDirectory
+        let url = dir.appendingPathComponent(Archive.fileName())
+        do {
+            try data.write(to: url, options: .atomic)
+            exportFile = url
+            exporting = false
+            presentShare(url)
+        } catch {
+            exporting = false
+            alert = AlertText(title: "导出失败", message: error.localizedDescription)
+        }
+    }
+
+    /// 走系统分享面板（存到「文件」、发微信、AirDrop 都行）—— 对应小程序的 shareFileMessage。
+    private func presentShare(_ url: URL) {
+        let av = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }
+        guard let root = window?.rootViewController else {
+            alert = AlertText(title: "无法打开分享", message: "请稍后再试")
+            return
+        }
+        if let pop = av.popoverPresentationController {
+            pop.sourceView = root.view
+            pop.sourceRect = CGRect(x: root.view.bounds.midX, y: root.view.bounds.midY, width: 0, height: 0)
+        }
+        root.present(av, animated: true)
+    }
+
+    private func handlePick(_ result: Result<[URL], Error>) {
+        switch result {
+        case .failure(let e):
+            alert = AlertText(title: "读不了这个文件", message: e.localizedDescription)
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            // 安全作用域：文件来自「文件」App，不申请就 read 不到
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let data = try Data(contentsOf: url)
+                let p = try Archive.parse(data)
+                pending = p
+                pendingName = url.lastPathComponent
+                importMode = "merge"
+                showConfirm = true
+            } catch {
+                alert = AlertText(title: "读不了这份存档", message: error.localizedDescription)
+            }
+        }
+    }
+
+    private func apply(_ mode: String) {
+        guard let p = pending else { return }
+        importMode = mode
+        // 先拍快照，写完没落盘就整份恢复 —— 半份存档比导入失败更糟（archive.js 同一处理）
+        let snapDone = progress.done, snapSting = progress.sting
+        let snapEps = progress.eps, snapSeasons = progress.seasons
+
+        if mode == "replace" {
+            // 覆盖：备份里没有的清单要清空（与 applyArchive('replace') 的语义一致）
+            var d: [String: [String: Int]] = [:]
+            var s: [String: [String: Int]] = [:]
+            var e: [String: [String: [String: Int]]] = [:]
+            var ss: [String: [String: [[String: Int]]]] = [:]
+            for key in Archive.knownKeys {
+                d[key] = p.done[key] ?? [:]
+                s[key] = p.sting[key] ?? [:]
+                e[key] = p.eps[key] ?? [:]
+                ss[key] = p.seasons[key] ?? [:]
+            }
+            progress.replaceAll(done: d, sting: s, eps: e, seasons: ss)
+        } else {
+            progress.merge(done: p.done, sting: p.sting, eps: p.eps, seasons: p.seasons)
+        }
+
+        // 落盘校验：写完读回来，勾选数与预期不符就整份回滚。UserDefaults 写失败是静默的，
+        // 不主动核对的话表现就是「点了导入、界面没变、也没报错」。
+        let expect = mode == "replace"
+            ? p.done.values.reduce(0) { $0 + $1.count }
+            : progress.done.values.reduce(0) { $0 + $1.count }
+        let actual = progress.done.values.reduce(0) { $0 + $1.count }
+        if mode == "replace" && expect != actual {
+            progress.replaceAll(done: snapDone, sting: snapSting, eps: snapEps, seasons: snapSeasons)
+            alert = AlertText(title: "导入失败", message: "本机记录已恢复，未受影响。")
+            return
+        }
+
+        let name = pendingName
+        pending = nil
+        alert = AlertText(title: mode == "replace" ? "已覆盖" : "已合并",
+                          message: name + "\n" + Archive.preview(p).joined(separator: " · "))
+    }
+
+    // MARK: - 徽章
+
+    private var badgesCard: some View {
+        let all = store.lists.flatMap { list in progress.badges(for: list) }
+        // 各清单徽章按名字取并集：同名只留一枚，任一清单达成即点亮（mine.js 同一口径）
+        var order: [String] = []
+        var byName: [String: (icon: String, name: String, got: Bool)] = [:]
+        for b in all {
+            if var cur = byName[b.name] {
+                cur.got = cur.got || b.got
+                byName[b.name] = cur
+            } else {
+                byName[b.name] = b
+                order.append(b.name)
+            }
+        }
+        let rows = order.compactMap { byName[$0] }
+        let lit = rows.filter { $0.got }.count
+
+        return Card(title: "🏅 成就", sub: "已点亮 \(lit) / \(rows.count)") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 10) {
+                ForEach(rows, id: \.name) { b in
+                    VStack(spacing: 3) {
+                        Text(b.icon).font(.system(size: 20)).opacity(b.got ? 1 : 0.28)
+                        Text(b.name)
+                            .font(.system(size: 9))
+                            .foregroundColor(b.got ? Theme.text : Theme.dim)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background(b.got ? Theme.cardHi : Theme.cardHi.opacity(0.35))
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+            }
+            Text("灰的是还没拿到的。同一枚徽章在任一片单里达成即点亮，规则与小程序 utils/stats.js 一致。")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+        }
+    }
+
+    // MARK: - 关于
+
+    private var aboutCard: some View {
+        Card(title: "关于", sub: "") {
+            Button { showAbout = true } label: {
+                row(icon: "info.circle", title: "关于本 App", value: BuildInfo.id)
+            }
+            .buttonStyle(.plain)
+            Button { showPrivacy = true } label: {
+                row(icon: "hand.raised", title: "隐私说明", value: "")
+            }
+            .buttonStyle(.plain)
+            Text("所有数据都存在本机（UserDefaults），不上传服务器；卸载即丢失，换机请先导出存档。本 App 与漫威、迪士尼、豆瓣等平台均无官方关联。")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+        }
+    }
+}
+
+/* 通用卡片容器：标题 + 右上角副标题 + 内容，视觉与片单/专题卡片一致。 */
+struct Card<Content: View>: View {
+    let title: String
+    let sub: String
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Spacer()
+                if !sub.isEmpty {
+                    Text(sub)
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.dim)
+                }
+            }
+            content()
+        }
+        .padding(14)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}

@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-01T08:36:40.048Z",
+ "generatedAt": "2026-12-01T08:54:44.740Z",
  "source": "marvel-checklist-miniprogram",
  "release": "2026-12-16",
  "listCount": 8,
@@ -20,6 +20,29 @@
    },
    "flatTitle": "按 MCU 上线时间排列 · 标「必看」的是主线，「选看」可自行决定看或跳过",
    "addable": false,
+   "badges": [
+    {
+     "i": "🏆",
+     "n": "主线通关",
+     "kind": "must"
+    },
+    {
+     "i": "🌌",
+     "n": "多元宇宙学者",
+     "kind": "all"
+    },
+    {
+     "i": "🥚",
+     "n": "彩蛋猎人",
+     "kind": "stinger"
+    },
+    {
+     "i": "🔥",
+     "n": "七日连击",
+     "kind": "streak7"
+    }
+   ],
+   "foot": "覆盖 Phase 4 上半场（2021）到 Phase 5 收官（2026 上映中），按北美/Disney+ 首映时间排。必看与选看同在一条时间线上，顺序即上映顺序。",
    "hero": {
     "h1": "漫威补片清单",
     "sub": "《复联4》→《复仇者联盟5：毁灭之日》追赶进度",
@@ -43,6 +66,7 @@
      "i": "8.4",
      "min": 183,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2936595686.jpg"
     },
     {
@@ -60,6 +84,12 @@
      "i": "7.9",
      "min": 363,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2628036511.jpg"
     },
     {
@@ -77,6 +107,12 @@
      "i": "7.3",
      "min": 330,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2632487996.jpg"
     },
     {
@@ -94,6 +130,12 @@
      "i": "8.2",
      "min": 302,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2646859929.jpg"
     },
     {
@@ -111,6 +153,7 @@
      "i": "6.6",
      "min": 134,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2590026183.jpg"
     },
     {
@@ -128,6 +171,20 @@
      "i": "7.3",
      "min": 854,
      "seasonsText": "3 季 · 26 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      },
+      {
+       "n": 2,
+       "eps": 9
+      },
+      {
+       "n": 3,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2669066997.jpg"
     },
     {
@@ -145,6 +202,7 @@
      "i": "7.3",
      "min": 132,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2674321872.jpg"
     },
     {
@@ -162,6 +220,7 @@
      "i": "6.2",
      "min": 156,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2677303737.jpg"
     },
     {
@@ -179,6 +238,12 @@
      "i": "7.4",
      "min": 297,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2705941803.jpg"
     },
     {
@@ -196,6 +261,7 @@
      "i": "8.2",
      "min": 148,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2730024046.jpg"
     },
     {
@@ -213,6 +279,12 @@
      "i": "7.3",
      "min": 303,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2872584772.jpg"
     },
     {
@@ -230,6 +302,7 @@
      "i": "6.9",
      "min": 126,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2872533452.jpg"
     },
     {
@@ -247,6 +320,12 @@
      "i": "6.2",
      "min": 289,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2871775116.jpg"
     },
     {
@@ -264,6 +343,7 @@
      "i": "6.1",
      "min": 119,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2873504366.jpg"
     },
     {
@@ -281,6 +361,7 @@
      "i": "6.7",
      "min": 60,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2876627994.jpg"
     },
     {
@@ -298,6 +379,12 @@
      "i": "5.2",
      "min": 309,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2876679133.jpg"
     },
     {
@@ -315,6 +402,7 @@
      "i": "7.1",
      "min": 53,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2880361090.jpg"
     },
     {
@@ -332,6 +420,7 @@
      "i": "6.6",
      "min": 161,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2888100744.jpg"
     },
     {
@@ -349,6 +438,7 @@
      "i": "6.9",
      "min": 42,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2882398484.jpg"
     },
     {
@@ -366,6 +456,7 @@
      "i": "6.0",
      "min": 125,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2888100566.jpg"
     },
     {
@@ -383,6 +474,7 @@
      "i": "7.9",
      "min": 149,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2887888463.jpg"
     },
     {
@@ -400,6 +492,12 @@
      "i": "8.2",
      "min": 313,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2896254228.jpg"
     },
     {
@@ -417,6 +515,12 @@
      "i": "5.8",
      "min": 272,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2896096773.jpg"
     },
     {
@@ -434,6 +538,7 @@
      "i": "5.5",
      "min": 105,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2898638736.jpg"
     },
     {
@@ -451,6 +556,12 @@
      "i": "5.9",
      "min": 215,
      "seasonsText": "1 季 · 5 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 5
+      }
+     ],
      "cover": "img/p2900243629.jpg"
     },
     {
@@ -468,6 +579,16 @@
      "i": "8.3",
      "min": 634,
      "seasonsText": "2 季 · 19 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2904562869.jpg"
     },
     {
@@ -485,6 +606,7 @@
      "i": "7.5",
      "min": 128,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2908440764.jpg"
     },
     {
@@ -502,6 +624,12 @@
      "i": "7.2",
      "min": 379,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2912648378.jpg"
     },
     {
@@ -519,6 +647,7 @@
      "i": "5.6",
      "min": 118,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2915154169.jpg"
     },
     {
@@ -536,6 +665,16 @@
      "i": "8.1",
      "min": 843,
      "seasonsText": "2 季 · 17 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      },
+      {
+       "n": 2,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2917464924.jpg"
     },
     {
@@ -553,6 +692,12 @@
      "i": "6.6",
      "min": 300,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2916886764.jpg"
     },
     {
@@ -570,6 +715,7 @@
      "i": "7.2",
      "min": 126,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2920193988.jpg"
     },
     {
@@ -587,6 +733,12 @@
      "i": "4.4",
      "min": 300,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2921525430.jpg"
     },
     {
@@ -604,6 +756,7 @@
      "i": "7.3",
      "min": 115,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2922951571.jpg"
     },
     {
@@ -621,6 +774,12 @@
      "i": "6.3",
      "min": 125,
      "seasonsText": "1 季 · 4 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 4
+      }
+     ],
      "cover": "img/p2924279487.jpg"
     },
     {
@@ -638,6 +797,12 @@
      "i": "7.0",
      "min": 125,
      "seasonsText": "1 季 · 4 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 4
+      }
+     ],
      "cover": "img/p2925279355.jpg"
     },
     {
@@ -655,6 +820,12 @@
      "i": "7.5",
      "min": 320,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2928619495.jpg"
     },
     {
@@ -672,6 +843,7 @@
      "i": "7.1",
      "min": 50,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2931453005.jpg"
     },
     {
@@ -689,6 +861,7 @@
      "i": "8.1",
      "min": 144,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2934276912.jpg"
     },
     {
@@ -706,6 +879,12 @@
      "i": "",
      "min": 440,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2936506433.jpg"
     }
    ]
@@ -723,6 +902,29 @@
    },
    "flatTitle": "按 MCU 上线时间排列 · 标「必看」的是主线，「选看」可自行决定看或跳过",
    "addable": false,
+   "badges": [
+    {
+     "i": "🏆",
+     "n": "主线通关",
+     "kind": "must"
+    },
+    {
+     "i": "🌌",
+     "n": "多元宇宙学者",
+     "kind": "all"
+    },
+    {
+     "i": "🥚",
+     "n": "彩蛋猎人",
+     "kind": "stinger"
+    },
+    {
+     "i": "🔥",
+     "n": "七日连击",
+     "kind": "streak7"
+    }
+   ],
+   "foot": "62 部按上映时间首尾相连：主线必看 35 部、支线与动画选看 27 部，两类混在同一条时间线上，看或跳过逐条自己定。",
    "hero": {
     "h1": "漫威补片清单",
     "sub": "《复联4》→《复仇者联盟5：毁灭之日》追赶进度",
@@ -746,6 +948,7 @@
      "i": "7.9",
      "min": 126,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2196695849.jpg"
     },
     {
@@ -763,6 +966,7 @@
      "i": "6.6",
      "min": 112,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p916263375.jpg"
     },
     {
@@ -780,6 +984,7 @@
      "i": "6.9",
      "min": 124,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p1441141314.jpg"
     },
     {
@@ -797,6 +1002,7 @@
      "i": "7.0",
      "min": 115,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2159068249.jpg"
     },
     {
@@ -814,6 +1020,7 @@
      "i": "6.9",
      "min": 124,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p1182659238.jpg"
     },
     {
@@ -831,6 +1038,7 @@
      "i": "8.0",
      "min": 143,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p1469137689.jpg"
     },
     {
@@ -848,6 +1056,7 @@
      "i": "7.1",
      "min": 130,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p1955027201.jpg"
     },
     {
@@ -865,6 +1074,7 @@
      "i": "6.7",
      "min": 112,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2109235216.jpg"
     },
     {
@@ -882,6 +1092,7 @@
      "i": "7.7",
      "min": 136,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2169912867.jpg"
     },
     {
@@ -899,6 +1110,7 @@
      "i": "8.0",
      "min": 121,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2183582386.jpg"
     },
     {
@@ -916,6 +1128,7 @@
      "i": "7.3",
      "min": 141,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2229594647.jpg"
     },
     {
@@ -933,6 +1146,7 @@
      "i": "7.2",
      "min": 117,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2242302551.jpg"
     },
     {
@@ -950,6 +1164,7 @@
      "i": "7.8",
      "min": 147,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2324472359.jpg"
     },
     {
@@ -967,6 +1182,7 @@
      "i": "7.5",
      "min": 115,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2368783674.jpg"
     },
     {
@@ -984,6 +1200,7 @@
      "i": "7.6",
      "min": 137,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2440935591.jpg"
     },
     {
@@ -1001,6 +1218,7 @@
      "i": "7.4",
      "min": 133,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2497756471.jpg"
     },
     {
@@ -1018,6 +1236,7 @@
      "i": "7.9",
      "min": 130,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2493777430.jpg"
     },
     {
@@ -1035,6 +1254,7 @@
      "i": "7.3",
      "min": 134,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2512123434.jpg"
     },
     {
@@ -1052,6 +1272,7 @@
      "i": "8.4",
      "min": 149,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2516481762.jpg"
     },
     {
@@ -1069,6 +1290,7 @@
      "i": "7.0",
      "min": 118,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2529389608.jpg"
     },
     {
@@ -1086,6 +1308,7 @@
      "i": "6.7",
      "min": 123,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2546360443.jpg"
     },
     {
@@ -1103,6 +1326,7 @@
      "i": "8.4",
      "min": 181,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2935257489.jpg"
     },
     {
@@ -1120,6 +1344,7 @@
      "i": "8.4",
      "min": 183,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2936595686.jpg"
     },
     {
@@ -1137,6 +1362,12 @@
      "i": "7.9",
      "min": 363,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2628036511.jpg"
     },
     {
@@ -1154,6 +1385,12 @@
      "i": "7.3",
      "min": 330,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2632487996.jpg"
     },
     {
@@ -1171,6 +1408,12 @@
      "i": "8.2",
      "min": 302,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2646859929.jpg"
     },
     {
@@ -1188,6 +1431,7 @@
      "i": "6.6",
      "min": 134,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2590026183.jpg"
     },
     {
@@ -1205,6 +1449,20 @@
      "i": "7.3",
      "min": 854,
      "seasonsText": "3 季 · 26 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      },
+      {
+       "n": 2,
+       "eps": 9
+      },
+      {
+       "n": 3,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2669066997.jpg"
     },
     {
@@ -1222,6 +1480,7 @@
      "i": "7.3",
      "min": 132,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2674321872.jpg"
     },
     {
@@ -1239,6 +1498,7 @@
      "i": "6.2",
      "min": 156,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2677303737.jpg"
     },
     {
@@ -1256,6 +1516,12 @@
      "i": "7.4",
      "min": 297,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2705941803.jpg"
     },
     {
@@ -1273,6 +1539,7 @@
      "i": "8.2",
      "min": 148,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2730024046.jpg"
     },
     {
@@ -1290,6 +1557,12 @@
      "i": "7.3",
      "min": 303,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2872584772.jpg"
     },
     {
@@ -1307,6 +1580,7 @@
      "i": "6.9",
      "min": 126,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2872533452.jpg"
     },
     {
@@ -1324,6 +1598,12 @@
      "i": "6.2",
      "min": 289,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2871775116.jpg"
     },
     {
@@ -1341,6 +1621,7 @@
      "i": "6.1",
      "min": 119,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2873504366.jpg"
     },
     {
@@ -1358,6 +1639,7 @@
      "i": "6.7",
      "min": 60,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2876627994.jpg"
     },
     {
@@ -1375,6 +1657,12 @@
      "i": "5.2",
      "min": 309,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2876679133.jpg"
     },
     {
@@ -1392,6 +1680,7 @@
      "i": "7.1",
      "min": 53,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2880361090.jpg"
     },
     {
@@ -1409,6 +1698,7 @@
      "i": "6.6",
      "min": 161,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2888100744.jpg"
     },
     {
@@ -1426,6 +1716,7 @@
      "i": "6.9",
      "min": 42,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2882398484.jpg"
     },
     {
@@ -1443,6 +1734,7 @@
      "i": "6.0",
      "min": 125,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2888100566.jpg"
     },
     {
@@ -1460,6 +1752,7 @@
      "i": "7.9",
      "min": 149,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2887888463.jpg"
     },
     {
@@ -1477,6 +1770,12 @@
      "i": "8.2",
      "min": 313,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2896254228.jpg"
     },
     {
@@ -1494,6 +1793,12 @@
      "i": "5.8",
      "min": 272,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2896096773.jpg"
     },
     {
@@ -1511,6 +1816,7 @@
      "i": "5.5",
      "min": 105,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2898638736.jpg"
     },
     {
@@ -1528,6 +1834,12 @@
      "i": "5.9",
      "min": 215,
      "seasonsText": "1 季 · 5 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 5
+      }
+     ],
      "cover": "img/p2900243629.jpg"
     },
     {
@@ -1545,6 +1857,16 @@
      "i": "8.3",
      "min": 634,
      "seasonsText": "2 季 · 19 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2904562869.jpg"
     },
     {
@@ -1562,6 +1884,7 @@
      "i": "7.5",
      "min": 128,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2908440764.jpg"
     },
     {
@@ -1579,6 +1902,12 @@
      "i": "7.2",
      "min": 379,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2912648378.jpg"
     },
     {
@@ -1596,6 +1925,7 @@
      "i": "5.6",
      "min": 118,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2915154169.jpg"
     },
     {
@@ -1613,6 +1943,16 @@
      "i": "8.1",
      "min": 843,
      "seasonsText": "2 季 · 17 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      },
+      {
+       "n": 2,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2917464924.jpg"
     },
     {
@@ -1630,6 +1970,12 @@
      "i": "6.6",
      "min": 300,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2916886764.jpg"
     },
     {
@@ -1647,6 +1993,7 @@
      "i": "7.2",
      "min": 126,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2920193988.jpg"
     },
     {
@@ -1664,6 +2011,12 @@
      "i": "4.4",
      "min": 300,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2921525430.jpg"
     },
     {
@@ -1681,6 +2034,7 @@
      "i": "7.3",
      "min": 115,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2922951571.jpg"
     },
     {
@@ -1698,6 +2052,12 @@
      "i": "6.3",
      "min": 125,
      "seasonsText": "1 季 · 4 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 4
+      }
+     ],
      "cover": "img/p2924279487.jpg"
     },
     {
@@ -1715,6 +2075,12 @@
      "i": "7.0",
      "min": 125,
      "seasonsText": "1 季 · 4 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 4
+      }
+     ],
      "cover": "img/p2925279355.jpg"
     },
     {
@@ -1732,6 +2098,12 @@
      "i": "7.5",
      "min": 320,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2928619495.jpg"
     },
     {
@@ -1749,6 +2121,7 @@
      "i": "7.1",
      "min": 50,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2931453005.jpg"
     },
     {
@@ -1766,6 +2139,7 @@
      "i": "8.1",
      "min": 144,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2934276912.jpg"
     },
     {
@@ -1783,6 +2157,12 @@
      "i": "",
      "min": 440,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2936506433.jpg"
     }
    ]
@@ -1800,6 +2180,30 @@
    },
    "flatTitle": "",
    "addable": true,
+   "badges": [
+    {
+     "i": "🔥",
+     "n": "七日连击",
+     "kind": "streak7"
+    },
+    {
+     "i": "🎬",
+     "n": "看完 10 部",
+     "kind": "done",
+     "need": 10
+    },
+    {
+     "i": "🥚",
+     "n": "彩蛋猎人",
+     "kind": "stinger"
+    },
+    {
+     "i": "✅",
+     "n": "片单清空",
+     "kind": "all"
+    }
+   ],
+   "foot": "片单存在本机（wx.setStorageSync），与漫威清单分开记录。",
    "hero": {
     "h1": "",
     "sub": "",
@@ -1822,6 +2226,29 @@
    },
    "flatTitle": "按宇宙内时间线（BBY / ABY）排列 · 标「主线」的是天行者传奇九部",
    "addable": false,
+   "badges": [
+    {
+     "i": "⚔️",
+     "n": "天行者传奇",
+     "kind": "must"
+    },
+    {
+     "i": "🌌",
+     "n": "银河漫游者",
+     "kind": "all"
+    },
+    {
+     "i": "🚀",
+     "n": "衍生全通",
+     "kind": "opt"
+    },
+    {
+     "i": "🔥",
+     "n": "七日连击",
+     "kind": "streak7"
+    }
+   ],
+   "foot": "星战没有「集数固定」这件事：曼达洛人 3 季、克隆人战争 7 季、义军崛起 4 季，一部剧就是一个条目，季数写在条目里。未收《幻境》(非正史)、《重建银河之回忆碎片》(多时段短篇集) 与 2026 年的《曼达洛人与古古》《摩尔：暗影之王》(官方时间线未定稿)。",
    "hero": {
     "h1": "星球大战补片清单",
     "sub": "从 232 BBY《小小绝地历险记》到 35 ABY《天行者崛起》，按宇宙内时间线一路补",
@@ -1845,6 +2272,12 @@
      "i": "5.5",
      "min": null,
      "seasonsText": "1 季 · 26 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 26
+      }
+     ],
      "cover": "img/p2907571018.jpg"
     },
     {
@@ -1862,6 +2295,12 @@
      "i": "4.3",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2907778056.jpg"
     },
     {
@@ -1879,6 +2318,7 @@
      "i": "6.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2308392633.jpg"
     },
     {
@@ -1896,6 +2336,7 @@
      "i": "6.6",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2308393297.jpg"
     },
     {
@@ -1913,6 +2354,36 @@
      "i": "8.5",
      "min": null,
      "seasonsText": "7 季 · 133 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 22
+      },
+      {
+       "n": 2,
+       "eps": 22
+      },
+      {
+       "n": 3,
+       "eps": 22
+      },
+      {
+       "n": 4,
+       "eps": 22
+      },
+      {
+       "n": 5,
+       "eps": 20
+      },
+      {
+       "n": 6,
+       "eps": 13
+      },
+      {
+       "n": 7,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2511005903.jpg"
     },
     {
@@ -1930,6 +2401,12 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2881399369.jpg"
     },
     {
@@ -1947,6 +2424,7 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p533908031.jpg"
     },
     {
@@ -1964,6 +2442,20 @@
      "i": "7.8",
      "min": null,
      "seasonsText": "3 季 · 47 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 16
+      },
+      {
+       "n": 2,
+       "eps": 16
+      },
+      {
+       "n": 3,
+       "eps": 15
+      }
+     ],
      "cover": "img/p2637713071.jpg"
     },
     {
@@ -1981,6 +2473,7 @@
      "i": "6.9",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2521436880.jpg"
     },
     {
@@ -1998,6 +2491,12 @@
      "i": "7.0",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2872516470.jpg"
     },
     {
@@ -2015,6 +2514,16 @@
      "i": "8.6",
      "min": null,
      "seasonsText": "2 季 · 24 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 12
+      },
+      {
+       "n": 2,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2877106534.jpg"
     },
     {
@@ -2032,6 +2541,24 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "4 季 · 75 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 15
+      },
+      {
+       "n": 2,
+       "eps": 22
+      },
+      {
+       "n": 3,
+       "eps": 22
+      },
+      {
+       "n": 4,
+       "eps": 16
+      }
+     ],
      "cover": "img/p2204060782.jpg"
     },
     {
@@ -2049,6 +2576,7 @@
      "i": "7.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2403049086.jpg"
     },
     {
@@ -2066,6 +2594,7 @@
      "i": "8.6",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2500865872.jpg"
     },
     {
@@ -2083,6 +2612,7 @@
      "i": "8.7",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p732937546.jpg"
     },
     {
@@ -2100,6 +2630,7 @@
      "i": "8.3",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p847596881.jpg"
     },
     {
@@ -2117,6 +2648,20 @@
      "i": "8.6",
      "min": null,
      "seasonsText": "3 季 · 24 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      },
+      {
+       "n": 2,
+       "eps": 8
+      },
+      {
+       "n": 3,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2566627804.jpg"
     },
     {
@@ -2134,6 +2679,12 @@
      "i": "7.1",
      "min": null,
      "seasonsText": "1 季 · 7 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 7
+      }
+     ],
      "cover": "img/p2713401318.jpg"
     },
     {
@@ -2151,6 +2702,12 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2895455883.jpg"
     },
     {
@@ -2168,6 +2725,12 @@
      "i": "7.0",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2911620844.jpg"
     },
     {
@@ -2185,6 +2748,16 @@
      "i": "5.3",
      "min": null,
      "seasonsText": "2 季 · 40 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 21
+      },
+      {
+       "n": 2,
+       "eps": 19
+      }
+     ],
      "cover": "img/p2913707692.jpg"
     },
     {
@@ -2202,6 +2775,7 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2293954118.jpg"
     },
     {
@@ -2219,6 +2793,7 @@
      "i": "6.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2506694509.jpg"
     },
     {
@@ -2236,6 +2811,7 @@
      "i": "6.3",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2575456458.jpg"
     }
    ]
@@ -2253,6 +2829,30 @@
    },
    "flatTitle": "按豆瓣官方分档顺序排列（华语 / 外语 / 冷门佳片 / 喜剧 / 爱情 / 恐怖 / 动画 / 纪录片）· 名次见卡片小字",
    "addable": false,
+   "badges": [
+    {
+     "i": "🏅",
+     "n": "电影榜通关",
+     "kind": "all"
+    },
+    {
+     "i": "🎬",
+     "n": "看完 10 部",
+     "kind": "done",
+     "need": 10
+    },
+    {
+     "i": "⭐",
+     "n": "高分收割",
+     "kind": "high"
+    },
+    {
+     "i": "🔥",
+     "n": "七日连击",
+     "kind": "streak7"
+    }
+   ],
+   "foot": "榜单主题「显影的重量」，2025-12-23 发布；分档与名次照抄官方，跨档重复的只列一次。《复仇者联盟5》在官方的「2026 最值得期待外语电影」里 —— 那是期待榜，不在本榜，故未收录。",
    "hero": {
     "h1": "2025 豆瓣年度电影榜",
     "sub": "豆瓣官方 8 个分档 · 去重后 39 部 · 按榜单名次一路补",
@@ -2276,6 +2876,7 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2924276740.jpg"
     },
     {
@@ -2293,6 +2894,7 @@
      "i": "7.9",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2916323291.jpg"
     },
     {
@@ -2310,6 +2912,7 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2923537864.jpg"
     },
     {
@@ -2327,6 +2930,7 @@
      "i": "7.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2923770138.jpg"
     },
     {
@@ -2344,6 +2948,7 @@
      "i": "7.0",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2924069675.jpg"
     },
     {
@@ -2361,6 +2966,7 @@
      "i": "7.2",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2923749086.jpg"
     },
     {
@@ -2378,6 +2984,7 @@
      "i": "6.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2926288464.jpg"
     },
     {
@@ -2395,6 +3002,7 @@
      "i": "6.9",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2917676972.jpg"
     },
     {
@@ -2412,6 +3020,7 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2922238175.jpg"
     },
     {
@@ -2429,6 +3038,7 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2926605350.jpg"
     },
     {
@@ -2446,6 +3056,7 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2922512455.jpg"
     },
     {
@@ -2463,6 +3074,7 @@
      "i": "7.0",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2927586493.jpg"
     },
     {
@@ -2480,6 +3092,7 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2925146362.jpg"
     },
     {
@@ -2497,6 +3110,7 @@
      "i": "6.9",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2924636647.jpg"
     },
     {
@@ -2514,6 +3128,7 @@
      "i": "7.1",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2921570919.jpg"
     },
     {
@@ -2531,6 +3146,7 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2920268831.jpg"
     },
     {
@@ -2548,6 +3164,7 @@
      "i": "7.0",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2923073504.jpg"
     },
     {
@@ -2565,6 +3182,7 @@
      "i": "7.2",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2924862475.jpg"
     },
     {
@@ -2582,6 +3200,7 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2924388657.jpg"
     },
     {
@@ -2599,6 +3218,7 @@
      "i": "7.2",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2922967026.jpg"
     },
     {
@@ -2616,6 +3236,7 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2917688288.jpg"
     },
     {
@@ -2633,6 +3254,7 @@
      "i": "6.9",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2914011396.jpg"
     },
     {
@@ -2650,6 +3272,7 @@
      "i": "6.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2919689159.jpg"
     },
     {
@@ -2667,6 +3290,7 @@
      "i": "6.7",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2911534490.jpg"
     },
     {
@@ -2684,6 +3308,7 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2921338462.jpg"
     },
     {
@@ -2701,6 +3326,7 @@
      "i": "7.0",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2927087156.jpg"
     },
     {
@@ -2718,6 +3344,7 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2921714294.jpg"
     },
     {
@@ -2735,6 +3362,7 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2922436399.jpg"
     },
     {
@@ -2752,6 +3380,7 @@
      "i": "6.6",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2924619440.jpg"
     },
     {
@@ -2769,6 +3398,7 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2924646194.jpg"
     },
     {
@@ -2786,6 +3416,7 @@
      "i": "6.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2922832626.jpg"
     },
     {
@@ -2803,6 +3434,7 @@
      "i": "7.0",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2919977751.jpg"
     },
     {
@@ -2820,6 +3452,7 @@
      "i": "6.2",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2925307214.jpg"
     },
     {
@@ -2837,6 +3470,7 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2921605940.jpg"
     },
     {
@@ -2854,6 +3488,7 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2906032559.jpg"
     },
     {
@@ -2871,6 +3506,7 @@
      "i": "8.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2926242363.jpg"
     },
     {
@@ -2888,6 +3524,7 @@
      "i": "",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2919062489.jpg"
     },
     {
@@ -2905,6 +3542,7 @@
      "i": "8.4",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2924929880.jpg"
     },
     {
@@ -2922,6 +3560,7 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2924758250.jpg"
     }
    ]
@@ -2939,6 +3578,30 @@
    },
    "flatTitle": "按豆瓣官方分档顺序排列（华语 / 英美剧 / 英美续订剧 / 动画剧 / 综艺 / 微短剧 / 纪录剧集）",
    "addable": false,
+   "badges": [
+    {
+     "i": "🏅",
+     "n": "剧集榜通关",
+     "kind": "all"
+    },
+    {
+     "i": "📺",
+     "n": "看完 5 部",
+     "kind": "done",
+     "need": 5
+    },
+    {
+     "i": "⭐",
+     "n": "高分收割",
+     "kind": "high"
+    },
+    {
+     "i": "🔥",
+     "n": "七日连击",
+     "kind": "streak7"
+    }
+   ],
+   "foot": "综艺与微短剧按豆瓣的归类放在剧集榜下，没有单列成第三个清单。榜单只收 2025 年度获评的作品，不是 2025 全部高分剧。",
    "hero": {
     "h1": "2025 豆瓣年度剧集榜",
     "sub": "豆瓣官方 7 个分档 · 60 条 · 含综艺与微短剧",
@@ -2962,6 +3625,12 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "1 季 · 24 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 24
+      }
+     ],
      "cover": "img/p2920542088.jpg"
     },
     {
@@ -2979,6 +3648,12 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "1 季 · 13 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 13
+      }
+     ],
      "cover": "img/p2917410188.jpg"
     },
     {
@@ -2996,6 +3671,12 @@
      "i": "8.0",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2921024298.jpg"
     },
     {
@@ -3013,6 +3694,12 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2919563442.jpg"
     },
     {
@@ -3030,6 +3717,12 @@
      "i": "7.2",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2919690721.jpg"
     },
     {
@@ -3047,6 +3740,12 @@
      "i": "7.0",
      "min": null,
      "seasonsText": "1 季 · 40 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 40
+      }
+     ],
      "cover": "img/p2917653751.jpg"
     },
     {
@@ -3064,6 +3763,12 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "1 季 · 40 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 40
+      }
+     ],
      "cover": "img/p2911439080.jpg"
     },
     {
@@ -3081,6 +3786,12 @@
      "i": "5.6",
      "min": null,
      "seasonsText": "1 季 · 32 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 32
+      }
+     ],
      "cover": "img/p2917205606.jpg"
     },
     {
@@ -3098,6 +3809,12 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "1 季 · 39 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 39
+      }
+     ],
      "cover": "img/p2925525277.jpg"
     },
     {
@@ -3115,6 +3832,12 @@
      "i": "7.9",
      "min": null,
      "seasonsText": "1 季 · 34 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 34
+      }
+     ],
      "cover": "img/p2917713095.jpg"
     },
     {
@@ -3132,6 +3855,12 @@
      "i": "8.9",
      "min": null,
      "seasonsText": "1 季 · 15 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 15
+      }
+     ],
      "cover": "img/p2920601490.jpg"
     },
     {
@@ -3149,6 +3878,12 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2926850313.jpg"
     },
     {
@@ -3166,6 +3901,12 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "1 季 · 4 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 4
+      }
+     ],
      "cover": "img/p2922177671.jpg"
     },
     {
@@ -3183,6 +3924,12 @@
      "i": "8.0",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2919141958.jpg"
     },
     {
@@ -3200,6 +3947,12 @@
      "i": "7.9",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2925484384.jpg"
     },
     {
@@ -3217,6 +3970,12 @@
      "i": "9.0",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2922085112.jpg"
     },
     {
@@ -3234,6 +3993,12 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2918873218.jpg"
     },
     {
@@ -3251,6 +4016,12 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2921261378.jpg"
     },
     {
@@ -3268,6 +4039,12 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2920817917.jpg"
     },
     {
@@ -3285,6 +4062,12 @@
      "i": "7.9",
      "min": null,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2926012363.jpg"
     },
     {
@@ -3302,6 +4085,12 @@
      "i": "7.8",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 5,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2927467335.jpg"
     },
     {
@@ -3319,6 +4108,12 @@
      "i": "8.4",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 6,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2926214816.jpg"
     },
     {
@@ -3336,6 +4131,12 @@
      "i": "8.4",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 5,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2924888795.jpg"
     },
     {
@@ -3353,6 +4154,12 @@
      "i": "8.4",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 4,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2919270400.jpg"
     },
     {
@@ -3370,6 +4177,12 @@
      "i": "7.8",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2919086768.jpg"
     },
     {
@@ -3387,6 +4200,12 @@
      "i": "8.7",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2920143154.jpg"
     },
     {
@@ -3404,6 +4223,12 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 7,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2920242376.jpg"
     },
     {
@@ -3421,6 +4246,12 @@
      "i": "8.0",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 3,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2922174952.jpg"
     },
     {
@@ -3438,6 +4269,12 @@
      "i": "7.9",
      "min": null,
      "seasonsText": "1 季 · 7 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 7
+      }
+     ],
      "cover": "img/p2918020941.jpg"
     },
     {
@@ -3455,6 +4292,12 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2924118236.jpg"
     },
     {
@@ -3472,6 +4315,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 28 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 28
+      }
+     ],
      "cover": "img/p2918922518.jpg"
     },
     {
@@ -3489,6 +4338,12 @@
      "i": "8.0",
      "min": null,
      "seasonsText": "1 季 · 13 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 13
+      }
+     ],
      "cover": "img/p2916087867.jpg"
     },
     {
@@ -3506,6 +4361,12 @@
      "i": "9.0",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2921805655.jpg"
     },
     {
@@ -3523,6 +4384,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 4,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2924680606.jpg"
     },
     {
@@ -3540,6 +4407,12 @@
      "i": "8.3",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 8,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2923877827.jpg"
     },
     {
@@ -3557,6 +4430,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 52 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 52
+      }
+     ],
      "cover": "img/p2926462310.jpg"
     },
     {
@@ -3574,6 +4453,12 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "1 季 · 13 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 13
+      }
+     ],
      "cover": "img/p2923030500.jpg"
     },
     {
@@ -3591,6 +4476,12 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "1 季 · 4 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 4
+      }
+     ],
      "cover": "img/p2915568509.jpg"
     },
     {
@@ -3608,6 +4499,12 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2921116938.jpg"
     },
     {
@@ -3625,6 +4522,12 @@
      "i": "9.0",
      "min": null,
      "seasonsText": "1 季 · 13 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 13
+      }
+     ],
      "cover": "img/p2917604260.jpg"
     },
     {
@@ -3642,6 +4545,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 13 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 13
+      }
+     ],
      "cover": "img/p2924183269.jpg"
     },
     {
@@ -3659,6 +4568,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2911437243.jpg"
     },
     {
@@ -3676,6 +4591,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2925438389.jpg"
     },
     {
@@ -3693,6 +4614,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2917117404.jpg"
     },
     {
@@ -3710,6 +4637,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 3,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2921719108.jpg"
     },
     {
@@ -3727,6 +4660,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2925461462.jpg"
     },
     {
@@ -3744,6 +4683,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2923653260.jpg"
     },
     {
@@ -3761,6 +4706,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 25 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 25
+      }
+     ],
      "cover": "img/p2923244404.jpg"
     },
     {
@@ -3778,6 +4729,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 13 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 13
+      }
+     ],
      "cover": "img/p2917709127.jpg"
     },
     {
@@ -3795,6 +4752,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 9,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2919493672.jpg"
     },
     {
@@ -3812,6 +4775,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 79 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 79
+      }
+     ],
      "cover": "img/p2919448950.jpg"
     },
     {
@@ -3829,6 +4798,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 15 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 15
+      }
+     ],
      "cover": "img/p2917808413.jpg"
     },
     {
@@ -3846,6 +4821,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 80 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 80
+      }
+     ],
      "cover": "img/p2926811719.jpg"
     },
     {
@@ -3863,6 +4844,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 82 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 82
+      }
+     ],
      "cover": "img/p2926420251.jpg"
     },
     {
@@ -3880,6 +4867,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 24 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 24
+      }
+     ],
      "cover": "img/p2929644853.jpg"
     },
     {
@@ -3897,6 +4890,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2926462168.jpg"
     },
     {
@@ -3914,6 +4913,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 11 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 11
+      }
+     ],
      "cover": "img/p2923246008.jpg"
     },
     {
@@ -3931,6 +4936,12 @@
      "i": "8.8",
      "min": null,
      "seasonsText": "1 季 · 5 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 5
+      }
+     ],
      "cover": "img/p2916464376.jpg"
     },
     {
@@ -3948,6 +4959,12 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "1 季 · 5 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 5
+      }
+     ],
      "cover": "img/p2922583476.jpg"
     },
     {
@@ -3965,6 +4982,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2923978349.jpg"
     }
    ]
@@ -3982,6 +5005,30 @@
    },
    "flatTitle": "按奖项分档排列（剧情类 → 喜剧类 → 限定剧 → 电视电影），档内近的届在前 · 名次见卡片小字",
    "addable": false,
+   "badges": [
+    {
+     "i": "🎭",
+     "n": "艾美通关",
+     "kind": "all"
+    },
+    {
+     "i": "📺",
+     "n": "看完 5 部",
+     "kind": "done",
+     "need": 5
+    },
+    {
+     "i": "⭐",
+     "n": "高分收割",
+     "kind": "high"
+    },
+    {
+     "i": "🔥",
+     "n": "七日连击",
+     "kind": "streak7"
+    }
+   ],
+   "foot": "只收「最佳剧集」三个大类与「最佳电视电影」，表演、导演、编剧奖不收 —— 那些是人的奖，同一部剧会因为不同演员获奖重复出现。艾美奖是电视奖，没有院线电影；「最佳电视电影」奖的是电视首播的单本剧。★ 卡片上的年份是**颁奖年**（第N届举办的那一年），不是这部剧的首播年。",
    "hero": {
     "h1": "黄金时段艾美奖 · 获奖作品",
     "sub": "第 73–77 届 · 剧情 / 喜剧 / 限定剧 / 电视电影 · 20 部",
@@ -4005,6 +5052,12 @@
      "i": "8.7",
      "min": null,
      "seasonsText": "1 季 · 15 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 15
+      }
+     ],
      "cover": "img/p2920601490.jpg"
     },
     {
@@ -4022,6 +5075,12 @@
      "i": "8.6",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2903967561.jpg"
     },
     {
@@ -4039,6 +5098,12 @@
      "i": "9.1",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 4,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2888728568.jpg"
     },
     {
@@ -4056,6 +5121,12 @@
      "i": "8.8",
      "min": null,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 3,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2700979039.jpg"
     },
     {
@@ -4073,6 +5144,12 @@
      "i": "8.5",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 4,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2882006765.jpg"
     },
     {
@@ -4090,6 +5167,12 @@
      "i": "8.3",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2919141958.jpg"
     },
     {
@@ -4107,6 +5190,12 @@
      "i": "8.4",
      "min": null,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 3,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2907023485.jpg"
     },
     {
@@ -4124,6 +5213,12 @@
      "i": "8.2",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2891768874.jpg"
     },
     {
@@ -4141,6 +5236,12 @@
      "i": "8.3",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 2,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2888728873.jpg"
     },
     {
@@ -4158,6 +5259,12 @@
      "i": "8.5",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2669383537.jpg"
     },
     {
@@ -4175,6 +5282,12 @@
      "i": "8.6",
      "min": null,
      "seasonsText": "1 季 · 4 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 4
+      }
+     ],
      "cover": "img/p2922177671.jpg"
     },
     {
@@ -4192,6 +5305,12 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "1 季 · 7 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 7
+      }
+     ],
      "cover": "img/p2906769501.jpg"
     },
     {
@@ -4209,6 +5328,12 @@
      "i": "8.0",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2890296057.jpg"
     },
     {
@@ -4226,6 +5351,12 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2669993942.jpg"
     },
     {
@@ -4243,6 +5374,12 @@
      "i": "8.5",
      "min": null,
      "seasonsText": "1 季 · 7 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 7
+      }
+     ],
      "cover": "img/p2621201524.jpg"
     },
     {
@@ -4260,6 +5397,7 @@
      "i": "6.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2912707310.jpg"
     },
     {
@@ -4277,6 +5415,7 @@
      "i": "6.7",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2897822741.jpg"
     },
     {
@@ -4294,6 +5433,7 @@
      "i": "6.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2879092785.jpg"
     },
     {
@@ -4311,6 +5451,7 @@
      "i": "6.9",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2873311324.jpg"
     },
     {
@@ -4328,6 +5469,7 @@
      "i": "5.2",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2624135601.jpg"
     }
    ]
@@ -4345,6 +5487,30 @@
    },
    "flatTitle": "",
    "addable": false,
+   "badges": [
+    {
+     "i": "🍎",
+     "n": "全部通关",
+     "kind": "all"
+    },
+    {
+     "i": "🎬",
+     "n": "看完 10 部",
+     "kind": "done",
+     "need": 10
+    },
+    {
+     "i": "⭐",
+     "n": "高分收割",
+     "kind": "high"
+    },
+    {
+     "i": "🔥",
+     "n": "七日连击",
+     "kind": "streak7"
+    }
+   ],
+   "foot": "收录 Apple Originals 全部原创影视（豆瓣评分 7 分以上；未上映 / 豆瓣暂无评分的也保留），按年份分，各年再分 电影 / 剧集 / 纪录片 / 其他，档内按首播时间排；未上线的归入「即将上线 / 待播」。仅收 Apple 自制原创，不含 Apple TV app 里的第三方片库。",
    "hero": {
     "h1": "Apple TV+ 原创清单",
     "sub": "Apple Originals 全部原创 · 按年份分，各年再分 电影 / 剧集 / 纪录片 / 其他",
@@ -4368,6 +5534,7 @@
      "i": "7.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2574122652.jpg"
     },
     {
@@ -4385,6 +5552,24 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "4 季 · 40 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 10
+      },
+      {
+       "n": 3,
+       "eps": 10
+      },
+      {
+       "n": 4,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2575288133.jpg"
     },
     {
@@ -4402,6 +5587,20 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "3 季 · 30 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 10
+      },
+      {
+       "n": 3,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2569210674.jpg"
     },
     {
@@ -4419,6 +5618,20 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "3 季 · 24 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      },
+      {
+       "n": 2,
+       "eps": 8
+      },
+      {
+       "n": 3,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2568403743.jpg"
     },
     {
@@ -4436,6 +5649,28 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "5 季 · 50 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 10
+      },
+      {
+       "n": 3,
+       "eps": 10
+      },
+      {
+       "n": 4,
+       "eps": 10
+      },
+      {
+       "n": 5,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2574373441.jpg"
     },
     {
@@ -4453,6 +5688,16 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "2 季 · 16 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      },
+      {
+       "n": 2,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2580655370.jpg"
     },
     {
@@ -4470,6 +5715,24 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "4 季 · 41 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 11
+      },
+      {
+       "n": 2,
+       "eps": 9
+      },
+      {
+       "n": 3,
+       "eps": 10
+      },
+      {
+       "n": 4,
+       "eps": 11
+      }
+     ],
      "cover": "img/p2580209813.jpg"
     },
     {
@@ -4487,6 +5750,16 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "2 季 · 20 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2592901740.jpg"
     },
     {
@@ -4504,6 +5777,7 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2590785400.jpg"
     },
     {
@@ -4521,6 +5795,12 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2601020665.jpg"
     },
     {
@@ -4538,6 +5818,28 @@
      "i": "8.0",
      "min": null,
      "seasonsText": "5 季 · 40 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      },
+      {
+       "n": 2,
+       "eps": 8
+      },
+      {
+       "n": 3,
+       "eps": 8
+      },
+      {
+       "n": 4,
+       "eps": 8
+      },
+      {
+       "n": 5,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2599610199.jpg"
     },
     {
@@ -4555,6 +5857,20 @@
      "i": "6.9",
      "min": null,
      "seasonsText": "3 季 · 39 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 16
+      },
+      {
+       "n": 3,
+       "eps": 13
+      }
+     ],
      "cover": "img/p2602414611.jpg"
     },
     {
@@ -4572,6 +5888,20 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "3 季 · 24 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      },
+      {
+       "n": 2,
+       "eps": 8
+      },
+      {
+       "n": 3,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2619984685.jpg"
     },
     {
@@ -4589,6 +5919,7 @@
      "i": "7.0",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2591289975.jpg"
     },
     {
@@ -4606,6 +5937,12 @@
      "i": "7.2",
      "min": null,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2613737637.jpg"
     },
     {
@@ -4623,6 +5960,7 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2610783009.jpg"
     },
     {
@@ -4640,6 +5978,24 @@
      "i": "8.7",
      "min": null,
      "seasonsText": "4 季 · 44 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 12
+      },
+      {
+       "n": 3,
+       "eps": 12
+      },
+      {
+       "n": 4,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2934476845.jpg"
     },
     {
@@ -4657,6 +6013,12 @@
      "i": "8.2",
      "min": null,
      "seasonsText": "1 季 · 11 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 11
+      }
+     ],
      "cover": "img/p2619115560.jpg"
     },
     {
@@ -4674,6 +6036,16 @@
      "i": "8.8",
      "min": null,
      "seasonsText": "2 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      },
+      {
+       "n": 2,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2619929897.jpg"
     },
     {
@@ -4691,6 +6063,7 @@
      "i": "8.0",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2654733189.jpg"
     },
     {
@@ -4708,6 +6081,12 @@
      "i": "6.5",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2631157631.jpg"
     },
     {
@@ -4725,6 +6104,7 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2628557937.jpg"
     },
     {
@@ -4742,6 +6122,12 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2634460351.jpg"
     },
     {
@@ -4759,6 +6145,7 @@
      "i": "8.2",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2638827823.jpg"
     },
     {
@@ -4776,6 +6163,12 @@
      "i": "5.5",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2646450160.jpg"
     },
     {
@@ -4793,6 +6186,12 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2659721058.jpg"
     },
     {
@@ -4810,6 +6209,20 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "3 季 · 30 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 10
+      },
+      {
+       "n": 3,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2660272054.jpg"
     },
     {
@@ -4827,6 +6240,16 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "2 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      },
+      {
+       "n": 2,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2671772744.jpg"
     },
     {
@@ -4844,6 +6267,12 @@
      "i": "6.5",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2670135457.jpg"
     },
     {
@@ -4861,6 +6290,7 @@
      "i": "8.0",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2870510534.jpg"
     },
     {
@@ -4878,6 +6308,7 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2912909619.jpg"
     },
     {
@@ -4895,6 +6326,7 @@
      "i": "8.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2678455893.jpg"
     },
     {
@@ -4912,6 +6344,16 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "2 季 · 20 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      },
+      {
+       "n": 2,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2679443827.jpg"
     },
     {
@@ -4929,6 +6371,7 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2875414141.jpg"
     },
     {
@@ -4946,6 +6389,24 @@
      "i": "7.8",
      "min": null,
      "seasonsText": "4 季 · 40 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 10
+      },
+      {
+       "n": 3,
+       "eps": 10
+      },
+      {
+       "n": 4,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2686033708.jpg"
     },
     {
@@ -4963,6 +6424,7 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2767231875.jpg"
     },
     {
@@ -4980,6 +6442,16 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "2 季 · 18 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2697456103.jpg"
     },
     {
@@ -4997,6 +6469,7 @@
      "i": "6.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2717809625.jpg"
     },
     {
@@ -5014,6 +6487,16 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "2 季 · 18 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      },
+      {
+       "n": 2,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2783488538.jpg"
     },
     {
@@ -5031,6 +6514,20 @@
      "i": "8.6",
      "min": null,
      "seasonsText": "3 季 · 25 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      },
+      {
+       "n": 2,
+       "eps": 10
+      },
+      {
+       "n": 3,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2870952920.jpg"
     },
     {
@@ -5048,6 +6545,12 @@
      "i": "7.8",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2867752702.jpg"
     },
     {
@@ -5065,6 +6568,12 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2868818855.jpg"
     },
     {
@@ -5082,6 +6591,16 @@
      "i": "8.4",
      "min": null,
      "seasonsText": "2 季 · 16 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      },
+      {
+       "n": 2,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2868773347.jpg"
     },
     {
@@ -5099,6 +6618,32 @@
      "i": "8.4",
      "min": null,
      "seasonsText": "6 季 · 36 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      },
+      {
+       "n": 2,
+       "eps": 6
+      },
+      {
+       "n": 3,
+       "eps": 6
+      },
+      {
+       "n": 4,
+       "eps": 6
+      },
+      {
+       "n": 5,
+       "eps": 6
+      },
+      {
+       "n": 6,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2935061677.jpg"
     },
     {
@@ -5116,6 +6661,12 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2871842144.jpg"
     },
     {
@@ -5133,6 +6684,20 @@
      "i": "8.4",
      "min": null,
      "seasonsText": "3 季 · 15 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 5
+      },
+      {
+       "n": 2,
+       "eps": 5
+      },
+      {
+       "n": 3,
+       "eps": 5
+      }
+     ],
      "cover": "img/p2871828348.jpg"
     },
     {
@@ -5150,6 +6715,12 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2874949721.jpg"
     },
     {
@@ -5167,6 +6738,12 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2877850429.jpg"
     },
     {
@@ -5184,6 +6761,16 @@
      "i": "8.2",
      "min": null,
      "seasonsText": "2 季 · 18 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2877146897.jpg"
     },
     {
@@ -5201,6 +6788,7 @@
      "i": "6.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2878186222.jpg"
     },
     {
@@ -5218,6 +6806,12 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "1 季 · 12 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 12
+      }
+     ],
      "cover": "img/p2880371163.jpg"
     },
     {
@@ -5235,6 +6829,7 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2881635141.jpg"
     },
     {
@@ -5252,6 +6847,7 @@
      "i": "7.8",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2885525832.jpg"
     },
     {
@@ -5269,6 +6865,20 @@
      "i": "8.2",
      "min": null,
      "seasonsText": "3 季 · 33 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 12
+      },
+      {
+       "n": 3,
+       "eps": 11
+      }
+     ],
      "cover": "img/p2886356351.jpg"
     },
     {
@@ -5286,6 +6896,12 @@
      "i": "8.6",
      "min": null,
      "seasonsText": "1 季 · 3 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 3
+      }
+     ],
      "cover": "img/p2892387718.jpg"
     },
     {
@@ -5303,6 +6919,7 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2888730530.jpg"
     },
     {
@@ -5320,6 +6937,20 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "3 季 · 30 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 10
+      },
+      {
+       "n": 3,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2931788188.jpg"
     },
     {
@@ -5337,6 +6968,7 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2890966063.jpg"
     },
     {
@@ -5354,6 +6986,16 @@
      "i": "7.2",
      "min": null,
      "seasonsText": "2 季 · 20 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2891203676.jpg"
     },
     {
@@ -5371,6 +7013,12 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2892798374.jpg"
     },
     {
@@ -5388,6 +7036,7 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2893931982.jpg"
     },
     {
@@ -5405,6 +7054,12 @@
      "i": "8.2",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2898087478.jpg"
     },
     {
@@ -5422,6 +7077,12 @@
      "i": "7.8",
      "min": null,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2903403191.jpg"
     },
     {
@@ -5439,6 +7100,12 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2904456818.jpg"
     },
     {
@@ -5456,6 +7123,12 @@
      "i": "8.3",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2903059614.jpg"
     },
     {
@@ -5473,6 +7146,12 @@
      "i": "6.7",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2903599479.jpg"
     },
     {
@@ -5490,6 +7169,12 @@
      "i": "7.0",
      "min": null,
      "seasonsText": "1 季 · 7 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 7
+      }
+     ],
      "cover": "img/p2904157055.jpg"
     },
     {
@@ -5507,6 +7192,7 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2905777334.jpg"
     },
     {
@@ -5524,6 +7210,16 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "2 季 · 19 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      },
+      {
+       "n": 2,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2934394070.jpg"
     },
     {
@@ -5541,6 +7237,16 @@
      "i": "7.7",
      "min": null,
      "seasonsText": "2 季 · 16 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      },
+      {
+       "n": 2,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2908534568.jpg"
     },
     {
@@ -5558,6 +7264,16 @@
      "i": "7.3",
      "min": null,
      "seasonsText": "2 季 · 18 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2909575766.jpg"
     },
     {
@@ -5575,6 +7291,12 @@
      "i": "7.5",
      "min": null,
      "seasonsText": "1 季 · 7 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 7
+      }
+     ],
      "cover": "img/p2912669604.jpg"
     },
     {
@@ -5592,6 +7314,16 @@
      "i": "8.0",
      "min": null,
      "seasonsText": "2 季 · 20 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2919141958.jpg"
     },
     {
@@ -5609,6 +7341,20 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "3 季 · 20 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      },
+      {
+       "n": 2,
+       "eps": 10
+      },
+      {
+       "n": 3,
+       "eps": 1
+      }
+     ],
      "cover": "img/p2919302033.jpg"
     },
     {
@@ -5626,6 +7372,12 @@
      "i": "8.0",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2920239165.jpg"
     },
     {
@@ -5643,6 +7395,12 @@
      "i": "7.4",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2920241413.jpg"
     },
     {
@@ -5660,6 +7418,16 @@
      "i": "7.2",
      "min": null,
      "seasonsText": "2 季 · 20 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      },
+      {
+       "n": 2,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2921332069.jpg"
     },
     {
@@ -5677,6 +7445,7 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2922238175.jpg"
     },
     {
@@ -5694,6 +7463,7 @@
      "i": "8.5",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2935653235.jpg"
     },
     {
@@ -5711,6 +7481,12 @@
      "i": "7.9",
      "min": null,
      "seasonsText": "1 季 · 9 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 9
+      }
+     ],
      "cover": "img/p2926012363.jpg"
     },
     {
@@ -5728,6 +7504,12 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "1 季 · 10 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 10
+      }
+     ],
      "cover": "img/p2931976030.jpg"
     },
     {
@@ -5745,6 +7527,12 @@
      "i": "7.6",
      "min": null,
      "seasonsText": "1 季 · 8 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 8
+      }
+     ],
      "cover": "img/p2931843898.jpg"
     },
     {
@@ -5762,6 +7550,12 @@
      "i": "8.1",
      "min": null,
      "seasonsText": "1 季 · 6 集",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 6
+      }
+     ],
      "cover": "img/p2929760790.jpg"
     },
     {
@@ -5779,6 +7573,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 0
+      }
+     ],
      "cover": "img/p2936243002.jpg"
     },
     {
@@ -5796,6 +7596,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 0
+      }
+     ],
      "cover": "img/p2927324098.jpg"
     },
     {
@@ -5813,6 +7619,7 @@
      "i": "",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2936011991.jpg"
     },
     {
@@ -5830,6 +7637,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 0
+      }
+     ],
      "cover": "img/p2935279152.jpg"
     },
     {
@@ -5847,6 +7660,7 @@
      "i": "",
      "min": null,
      "seasonsText": "",
+     "seasonList": [],
      "cover": "img/p2933749695.jpg"
     },
     {
@@ -5864,6 +7678,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 0
+      }
+     ],
      "cover": "img/p2924653019.jpg"
     },
     {
@@ -5881,6 +7701,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 0
+      }
+     ],
      "cover": "img/p2936107599.jpg"
     },
     {
@@ -5898,6 +7724,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 0
+      }
+     ],
      "cover": "img/p2934398837.jpg"
     },
     {
@@ -5915,6 +7747,12 @@
      "i": "",
      "min": null,
      "seasonsText": "1 季",
+     "seasonList": [
+      {
+       "n": 1,
+       "eps": 0
+      }
+     ],
      "cover": "img/p2936524532.jpg"
     }
    ]

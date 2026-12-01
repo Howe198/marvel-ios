@@ -60,15 +60,23 @@ final class DataStore: ObservableObject {
 final class ProgressStore: ObservableObject {
     static let shared = ProgressStore()
 
-    /// storageKey -> 已勾选的条目 id
-    @Published private(set) var done: [String: Set<String>] = [:]
+    /// storageKey -> { 条目 id: 完成时间戳(ms) }。
+    /// 存时间戳而不是 Bool，是为了和小程序存档同一个形状（done 里那个值就是「哪天看完」），
+    /// 连续打卡、本月小结都靠它；0 表示「勾了但没记时间」（老数据迁移过来的）。
+    @Published private(set) var done: [String: [String: Int]] = [:]
+
+    /// 季集进度与彩蛋标记：原生端暂时没有编辑入口，但存档互通要求原样搬运，
+    /// 否则「iOS 导出 → 小程序导入」会把用户的逐集记录抹掉。
+    @Published private(set) var eps: [String: [String: [String: Int]]] = [:]
+    @Published private(set) var sting: [String: [String: Int]] = [:]
+    @Published private(set) var seasons: [String: [String: [[String: Int]]]] = [:]
 
     private let defaultsKey = "native_progress_v1"
 
     private init() { load() }
 
     func isDone(_ listKey: String, _ itemId: String) -> Bool {
-        done[listKey]?.contains(itemId) ?? false
+        done[listKey]?[itemId] != nil
     }
 
     func count(_ listKey: String) -> Int {
@@ -76,10 +84,119 @@ final class ProgressStore: ObservableObject {
     }
 
     func toggle(_ listKey: String, _ itemId: String) {
-        var set = done[listKey] ?? []
-        if set.contains(itemId) { set.remove(itemId) } else { set.insert(itemId) }
-        done[listKey] = set
+        var map = done[listKey] ?? [:]
+        if map[itemId] != nil { map.removeValue(forKey: itemId) } else { map[itemId] = ProgressStore.nowMs() }
+        done[listKey] = map
         save()
+    }
+
+    /// 导出的存档要不要带这个键 —— 空清单不写，备份文件短一截（小程序 compact 模式同一取舍）。
+    static func nowMs() -> Int { Int(Date().timeIntervalSince1970 * 1000) }
+
+    // MARK: - 统计（口径见小程序 utils/stats.js）
+
+    /// 连续打卡天数：从今天（今天没打卡就从昨天）往回数，数到第一个断档为止。
+    /// 与 stats.js 的 streakFromDays 同一条规则：今天还没看不该显示成 0 天。
+    func streak(for keys: [String]) -> Int {
+        var days = Set<String>()
+        for key in keys {
+            for (_, ts) in done[key] ?? [:] where ts > 0 {
+                days.insert(Self.dayKey(ts))
+            }
+        }
+        return Self.streakFrom(days)
+    }
+
+    /// 全部清单合计的连续打卡（「我的」页用）：只算 movies 的话，只用专题的人永远是 0 天。
+    func streakAll(_ lists: [ListDef]) -> Int {
+        streak(for: lists.map { $0.key })
+    }
+
+    static func dayKey(_ ts: Int) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyy-M-d"   // 与 stats.js 的 dayKey 一致：不补零
+        return f.string(from: Date(timeIntervalSince1970: Double(ts) / 1000))
+    }
+
+    static func streakFrom(_ days: Set<String>) -> Int {
+        guard !days.isEmpty else { return 0 }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        var cursor = cal.startOfDay(for: Date())
+        if !days.contains(dayKey(Int(cursor.timeIntervalSince1970 * 1000))) {
+            guard let prev = cal.date(byAdding: .day, value: -1, to: cursor) else { return 0 }
+            cursor = prev
+        }
+        var n = 0
+        while days.contains(dayKey(Int(cursor.timeIntervalSince1970 * 1000))) {
+            n += 1
+            guard let prev = cal.date(byAdding: .day, value: -1, to: cursor) else { break }
+            cursor = prev
+        }
+        return n
+    }
+
+    /// 本月小结（stats.js 的 monthlyReport）：done 里的时间戳落在本月就算「本月看完」，
+    /// 同一部片挂多个清单按 id 去重、取最晚那次。是「看完的日期」，不是「添加的日期」。
+    func monthly(_ lists: [ListDef], now: Date = Date()) -> (month: Int, n: Int, minutes: Int, series: Int, movies: Int) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let y = cal.component(.year, from: now)
+        let m = cal.component(.month, from: now)
+
+        var byId: [String: (ts: Int, min: Int?, series: Bool)] = [:]
+        for list in lists {
+            let map = done[list.key] ?? [:]
+            for item in list.items {
+                guard let ts = map[item.id], ts > 0 else { continue }
+                var cur = byId[item.id] ?? (0, nil, false)
+                if ts > cur.ts { cur.ts = ts }
+                if cur.min == nil, let mn = item.min { cur.min = mn }
+                if item.isSeries { cur.series = true }
+                byId[item.id] = cur
+            }
+        }
+        var n = 0, minutes = 0, series = 0
+        for (_, r) in byId {
+            let d = Date(timeIntervalSince1970: Double(r.ts) / 1000)
+            guard cal.component(.year, from: d) == y, cal.component(.month, from: d) == m else { continue }
+            n += 1
+            minutes += r.min ?? 0
+            if r.series { series += 1 }
+        }
+        return (m, n, minutes, series, n - series)
+    }
+
+    /// 全清单合计（stats.js 的 summarizeAll）：**按 id 去重**，任一处勾了就算已看。
+    /// 直接相加会把同一部片算好几遍（endgame 与 beginner 重叠 40 部）。
+    func summarize(_ lists: [ListDef]) -> (films: Int, done: Int, watching: Int, notes: Int, minutes: Int, lists: Int) {
+        var byId: [String: (min: Int?, series: Bool, done: Bool, epsDone: Int, epsTotal: Int)] = [:]
+        for list in lists {
+            let map = done[list.key] ?? [:]
+            for item in list.items {
+                var cur = byId[item.id] ?? (nil, false, false, 0, 0)
+                if cur.min == nil, let mn = item.min { cur.min = mn }
+                if item.isSeries {
+                    cur.series = true
+                    // 逐集进度：原生端不编辑，但从小程序导入的要能算进「在看」
+                    let e = eps[list.key]?[item.id] ?? [:]
+                    let total = item.seasonList.reduce(0) { $0 + ($1["eps"] ?? 0) }
+                    if e.count > cur.epsDone { cur.epsDone = e.count }
+                    if total > cur.epsTotal { cur.epsTotal = total }
+                }
+                if map[item.id] != nil { cur.done = true }
+                byId[item.id] = cur
+            }
+        }
+        var doneN = 0, watching = 0, minutes = 0
+        for (_, r) in byId {
+            if r.done { doneN += 1; minutes += r.min ?? 0 }
+            if r.series && r.epsTotal > 0 && r.epsDone > 0 && r.epsDone < r.epsTotal { watching += 1 }
+        }
+        return (byId.count, doneN, watching, 0, minutes, lists.filter { !$0.items.isEmpty }.count)
     }
 
     /// 倒计时天数（漫威主线卡片用）：目标日按**本机日历**算，与小程序同一公式
@@ -113,16 +230,114 @@ final class ProgressStore: ObservableObject {
         return (doneIds.count, seen.count)
     }
 
+    // MARK: - 持久化
+
+    /* 存储形状：
+     *   v2 = { "done": {key: {id: ts}}, "sting": {...}, "eps": {...}, "seasons": {...} }
+     *   v1 = { key: [id, id] }（首版只存 id 集合）
+     * 读到 v1 就迁成 v2，时间戳给 0（「勾了但不知道哪天」——连续打卡与本月小结不把它算进任何一天，
+     * 与小程序老扁平格式迁移时 d[k] = 0 的取舍一致）。迁移只做一次，写完即落 v2。 */
+    private struct Snapshot: Codable {
+        var done: [String: [String: Int]]?
+        var sting: [String: [String: Int]]?
+        var eps: [String: [String: [String: Int]]]?
+        var seasons: [String: [String: [[String: Int]]]]?
+    }
+
     private func load() {
         guard let raw = UserDefaults.standard.data(forKey: defaultsKey) else { return }
-        guard let decoded = try? JSONDecoder().decode([String: [String]].self, from: raw) else { return }
-        done = decoded.mapValues { Set($0) }
+        let dec = JSONDecoder()
+        if let snap = try? dec.decode(Snapshot.self, from: raw),
+           snap.done != nil || snap.sting != nil || snap.eps != nil || snap.seasons != nil {
+            done = snap.done ?? [:]
+            sting = snap.sting ?? [:]
+            eps = snap.eps ?? [:]
+            seasons = snap.seasons ?? [:]
+            return
+        }
+        // v1：{ storageKey: [id] }
+        if let legacy = try? dec.decode([String: [String]].self, from: raw) {
+            done = legacy.mapValues { ids in ids.reduce(into: [String: Int]()) { $0[$1] = 0 } }
+            save()
+        }
     }
 
     private func save() {
-        let plain = done.mapValues { Array($0) }
-        guard let raw = try? JSONEncoder().encode(plain) else { return }
+        let snap = Snapshot(done: done, sting: sting, eps: eps, seasons: seasons)
+        guard let raw = try? JSONEncoder().encode(snap) else { return }
         UserDefaults.standard.set(raw, forKey: defaultsKey)
+    }
+
+    // MARK: - 存档互通（utils/archive.js 的格式）
+
+    func replaceAll(done: [String: [String: Int]], sting: [String: [String: Int]],
+                    eps: [String: [String: [String: Int]]], seasons: [String: [String: [[String: Int]]]]) {
+        self.done = done
+        self.sting = sting
+        self.eps = eps
+        self.seasons = seasons
+        save()
+    }
+
+    /// 合并（archive.js 的 mergeArchiveState）：只补缺失记录，不删本机已有的；
+    /// 同一作品保留较晚的完成时间。导入失败时调用方负责回滚 —— 这里只在内存里改，成功后才 save。
+    func merge(done addDone: [String: [String: Int]], sting addSting: [String: [String: Int]],
+               eps addEps: [String: [String: [String: Int]]], seasons addSeasons: [String: [String: [[String: Int]]]]) {
+        for (key, map) in addDone {
+            var cur = done[key] ?? [:]
+            for (id, ts) in map { cur[id] = max(cur[id] ?? 0, ts) }
+            done[key] = cur
+        }
+        for (key, map) in addSting {
+            var cur = sting[key] ?? [:]
+            for (id, v) in map { cur[id] = v }
+            sting[key] = cur
+        }
+        for (key, byItem) in addEps {
+            var cur = eps[key] ?? [:]
+            for (id, m) in byItem {
+                var inner = cur[id] ?? [:]
+                for (ep, ts) in m { inner[ep] = max(inner[ep] ?? 0, ts) }
+                cur[id] = inner
+            }
+            eps[key] = cur
+        }
+        // 季集没有时间戳，无法判断谁新，以本机为准（archive.js 同一取舍）
+        for (key, map) in addSeasons {
+            var cur = seasons[key] ?? [:]
+            for (id, ss) in map where cur[id] == nil { cur[id] = ss }
+            seasons[key] = cur
+        }
+        save()
+    }
+
+    // MARK: - 徽章（stats.js 的 evalBadges，同一批规则）
+
+    func badges(for list: ListDef) -> [(icon: String, name: String, got: Bool)] {
+        let rows = list.items
+        let doneN = rows.filter { isDone(list.key, $0.id) }.count
+        let allDone = !rows.isEmpty && doneN == rows.count
+        let mustRows = rows.filter { $0.tier == "must" }
+        let optRows = rows.filter { $0.tier == "opt" }
+        let highRows = rows.filter { (Double($0.d) ?? 0) >= 8.5 }
+        let s = streak(for: [list.key])
+
+        return list.badges.map { b in
+            var got = false
+            switch b.kind {
+            case "streak7": got = s >= 7
+            case "all": got = allDone
+            case "must": got = !mustRows.isEmpty && mustRows.allSatisfy { isDone(list.key, $0.id) }
+            case "opt": got = !optRows.isEmpty && optRows.allSatisfy { isDone(list.key, $0.id) }
+            case "done": got = doneN >= (b.need ?? 10)
+            case "high": got = !highRows.isEmpty && highRows.allSatisfy { isDone(list.key, $0.id) }
+            case "stinger":
+                // 彩蛋：原生端没有彩蛋编辑入口，只能看导入的存档；没有标记就判未获得（不猜）
+                got = false
+            default: got = false
+            }
+            return (b.icon, b.name, got)
+        }
     }
 }
 
