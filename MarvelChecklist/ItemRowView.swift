@@ -16,12 +16,14 @@ struct ItemRowView: View {
     var showsTierLabel: Bool = true
 
     @ObservedObject private var progress = ProgressStore.shared
+    @State private var rowFrame: CGRect = .zero
 
     private var done: Bool { progress.isDone(storageKey, item.id) }
 
     var body: some View {
         Button {
-            progress.toggle(storageKey, item.id)
+            let p: CGPoint? = rowFrame == .zero ? nil : CGPoint(x: rowFrame.midX, y: rowFrame.midY)
+            progress.toggle(storageKey, item.id, at: p)
         } label: {
             HStack(spacing: 11) {
                 poster
@@ -56,6 +58,15 @@ struct ItemRowView: View {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 19))
                     .foregroundColor(done ? Theme.red : Theme.dim)
+                    /* 记下这一行的屏幕坐标：勾选时烟花从这一行炸开，
+                     * 而不是永远从屏幕正中（小程序用鼠标点坐标，这里取行的位置）。 */
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.preference(
+                                key: RowFrameKey.self,
+                                value: geo.frame(in: .global))
+                        }
+                    )
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -64,6 +75,7 @@ struct ItemRowView: View {
             .padding(.horizontal, 16)
         }
         .buttonStyle(.plain)
+        .onPreferenceChange(RowFrameKey.self) { rowFrame = $0 }
     }
 
     @ViewBuilder
@@ -85,5 +97,15 @@ struct ItemRowView: View {
                         .foregroundColor(Theme.dim)
                 )
         }
+    }
+}
+
+
+/// 取某一行的屏幕坐标（烟花从这一行炸开）
+struct RowFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let n = nextValue()
+        if n != .zero { value = n }
     }
 }

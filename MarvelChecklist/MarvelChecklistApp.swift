@@ -25,7 +25,8 @@ struct MarvelChecklistApp: App {
 
 struct RootView: View {
     var body: some View {
-        TabView {
+        ZStack {
+            TabView {
             HotView()
                 .tabItem { Label("推荐", systemImage: "sparkles") }
 
@@ -37,8 +38,15 @@ struct RootView: View {
 
             MineView()
                 .tabItem { Label("我的", systemImage: "person") }
+            }
+            .tint(Theme.red)
+
+            /* 烟花层：盖住整个屏幕（小程序是 fixed 定位），不接手势。
+             * 挂在根视图而不是各列表里 —— 挂在 ScrollView 里会被裁掉，
+             * 而且切页面时应该继续放完。 */
+            FireworksHost()
+                .zIndex(999)
         }
-        .tint(Theme.red)
     }
 }
 
