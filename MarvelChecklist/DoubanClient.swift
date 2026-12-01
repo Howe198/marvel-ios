@@ -207,8 +207,7 @@ final class DoubanClient {
                 ?? ""
             let rating = ((d["rating"] as? [String: Any])?["value"]).map { String(describing: $0) } ?? ""
             let intro = String(describing: d["intro"] ?? "")
-                .replacingOccurrences(of: "
-", with: " ")
+                .replacingOccurrences(of: "\n", with: " ")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             var minutes: Int? = nil
             if let durations = d["durations"] as? [String], let first = durations.first {
