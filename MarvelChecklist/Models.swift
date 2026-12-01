@@ -114,6 +114,10 @@ struct Item: Codable, Identifiable {
     let tierLabel: String
     let order: Int
     let why: String
+    /// 简介。源数据里绝大多数条目没有（小程序那批只有 why），为空时详情页不留空白段。
+    let intro: String?
+    /// 片尾彩蛋数：nil = 不知道（不显示），0 = 明确无彩蛋。与小程序 stinger 同一口径。
+    let stinger: Int?
     let d: String
     let r: String
     let i: String
@@ -138,6 +142,11 @@ struct Item: Codable, Identifiable {
     /// 剧集判定与小程序 Resolve.isSeriesType 同一条：type 里含「剧集」。
     /// 不要按 seasons 是否为空判 —— 有的电影也有「季」字段，会把电影算成剧集。
     var isSeries: Bool { type.contains("剧集") }
+
+    /// 豆瓣封面远程地址（只在「我的片单」里用：用户加的片没有本地图）。
+    /// Optional 是必须的：native-data.json 里没有这个键，解码时靠 decodeIfPresent 兜住，
+    /// 老存档与旧数据都不会因此解析失败。
+    var coverRemote: String?
 
     /// 片名匹配键：去标点空格、去年份、小写。
     /// 热门条目没有本地 id，只能按片名对应 —— 与小程序 Resolve.normKey 同一套规则。

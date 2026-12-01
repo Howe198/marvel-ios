@@ -176,6 +176,51 @@ final class DoubanClient {
         return re.stringByReplacingMatches(in: url, range: range, withTemplate: "/view/photo/\(size)_ratio_poster/")
     }
 
+    // MARK: - 搜索候选
+
+    /// 一条 suggest 候选。网页版的 /api/suggest 背后就是豆瓣的 j/subject_suggest，
+    /// 字段名（title / sub_title / year / type / id / pic / episode）已经在小程序
+    /// douban.js 的 suggest() 里验证过，这里直接解析同一份返回。
+    struct Suggestion: Identifiable, Equatable {
+        let id: String          // 豆瓣 subject id
+        let title: String
+        let subTitle: String    // 「(2021)」这类，网页版显示在片名后面
+        let year: String
+        let type: String        // movie / tv
+        let cover: String       // 已换成 m_ratio_poster 档
+        let episode: Int        // 总集数；>0 说明是剧集（suggest 对剧集也会标 movie，只能看这个）
+
+        var isSeries: Bool { episode > 0 || type == "tv" }
+    }
+
+    /// 搜索候选：与网页版 sugFetch 同一条接口、同一处 380ms 防抖（防抖在视图里）。
+    /// 返回空数组 = 真的没有候选，调用方据此收起下拉（网页版 sugClose 同义）。
+    func suggest(_ q: String) async throws -> [Suggestion] {
+        let term = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term.count >= 2 else { return [] }
+        var comps = URLComponents(string: "https://movie.douban.com/j/subject_suggest")!
+        comps.queryItems = [URLQueryItem(name: "q", value: term)]
+        let data = try await get(comps.url!.absoluteString, referer: "https://movie.douban.com/")
+        guard let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw DBError.decoding
+        }
+        let out: [Suggestion] = arr.compactMap { s in
+            guard let title = s["title"] as? String, !title.isEmpty else { return nil }
+            let rawCover = (s["pic"] as? String) ?? ""
+            let ep = (s["episode"] as? NSNumber)?.intValue ?? 0
+            return Suggestion(
+                id: String(describing: s["id"] ?? ""),
+                title: title,
+                subTitle: (s["sub_title"] as? String) ?? "",
+                year: (s["year"] as? String) ?? "",
+                type: (s["type"] as? String) ?? "",
+                cover: Self.poster(rawCover, size: "m"),
+                episode: ep
+            )
+        }
+        return Array(out.prefix(6))   // 网页版 _sugItems.slice(0, 6)
+    }
+
     // MARK: - 短评
 
     struct Comment: Identifiable {

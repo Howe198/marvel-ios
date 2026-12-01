@@ -24,6 +24,8 @@
 		A1B2C3D4E5F60000000002A8 /* DoubanClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B8 /* DoubanClient.swift */; };
 		A1B2C3D4E5F60000000002A9 /* HotCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B9 /* HotCache.swift */; };
 		A1B2C3D4E5F60000000002AA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BA /* Assets.xcassets */; };
+		A1B2C3D4E5F60000000002AB /* WatchlistStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BB /* WatchlistStore.swift */; };
+		A1B2C3D4E5F60000000002AC /* HomeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BC /* HomeDetailView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -45,6 +47,8 @@
 		A1B2C3D4E5F60000000002B8 /* DoubanClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoubanClient.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002B9 /* HotCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotCache.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002BA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002BB /* WatchlistStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlistStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002BC /* HomeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeDetailView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -84,6 +88,8 @@
 				A1B2C3D4E5F6000000000024 /* ShelfView.swift */,
 				A1B2C3D4E5F6000000000026 /* ListDetailView.swift */,
 				A1B2C3D4E5F60000000002BA /* Assets.xcassets */,
+				A1B2C3D4E5F60000000002BB /* WatchlistStore.swift */,
+				A1B2C3D4E5F60000000002BC /* HomeDetailView.swift */,
 				A1B2C3D4E5F6000000000028 /* Theme.swift */,
 				A1B2C3D4E5F60000000002B1 /* ItemRowView.swift */,
 				A1B2C3D4E5F60000000002B2 /* TopicsView.swift */,
@@ -159,6 +165,8 @@
 			files = (
 				A1B2C3D4E5F6000000000010 /* AppData in Resources */,
 				A1B2C3D4E5F60000000002AA /* Assets.xcassets in Resources */,
+		A1B2C3D4E5F60000000002AB /* WatchlistStore.swift in Sources */,
+		A1B2C3D4E5F60000000002AC /* HomeDetailView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

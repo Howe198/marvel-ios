@@ -15,10 +15,13 @@ struct ListDetailView: View {
     }
 
     /// 分档清单按「必看 → 选看」固定顺序；扁平清单不硬造分组，用源数据里的 flatTitle 当说明。
+    /// 渲染用的条目：静态清单直接用，movies 换成用户自建那批（见 DataStore.displayItems）
+    private var rows: [Item] { DataStore.shared.displayItems(list) }
+
     private var groups: [Group] {
         if list.tiers {
-            let must = list.items.filter { $0.tier == "must" }
-            let opt = list.items.filter { $0.tier != "must" }
+            let must = rows.filter { $0.tier == "must" }
+            let opt = rows.filter { $0.tier != "must" }
             var out: [Group] = []
             if !must.isEmpty {
                 out.append(Group(id: "must", title: list.tierLabels.must.isEmpty ? "必看" : list.tierLabels.must, items: must))
@@ -28,7 +31,7 @@ struct ListDetailView: View {
             }
             return out
         }
-        return [Group(id: "all", title: list.flatTitle, items: list.items)]
+        return [Group(id: "all", title: list.flatTitle, items: rows)]
     }
 
     private var doneCount: Int { progress.count(list.storageKey) }
@@ -41,8 +44,10 @@ struct ListDetailView: View {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     header
 
-                    if list.items.isEmpty {
-                        Text("这个清单还没有条目。原生端的新建 / 添加功能尚未移植。")
+                    if rows.isEmpty {
+                        Text(list.storageKey == WatchlistStore.storageKey
+                             ? "还没有添加影片 —— 回片单页的搜索框搜片名，进详情页点「加入我的片单」。"
+                             : "这个清单还没有条目。")
                             .font(.system(size: 12))
                             .foregroundColor(Theme.dim)
                             .padding(.horizontal, 16)
@@ -82,7 +87,7 @@ struct ListDetailView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(Theme.red)
                 }
-                Text("已看 \(doneCount) / \(list.count)")
+                Text("已看 \(doneCount) / \(rows.count)")
                     .font(.system(size: 11))
                     .foregroundColor(Theme.dim)
                     .monospacedDigit()
