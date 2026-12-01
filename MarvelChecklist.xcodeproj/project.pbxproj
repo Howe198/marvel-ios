@@ -23,6 +23,7 @@
 		A1B2C3D4E5F60000000002A7 /* HotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B7 /* HotView.swift */; };
 		A1B2C3D4E5F60000000002A8 /* DoubanClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B8 /* DoubanClient.swift */; };
 		A1B2C3D4E5F60000000002A9 /* HotCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002B9 /* HotCache.swift */; };
+		A1B2C3D4E5F60000000002AA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BA /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -43,6 +44,7 @@
 		A1B2C3D4E5F60000000002B7 /* HotView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002B8 /* DoubanClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoubanClient.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002B9 /* HotCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotCache.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000000002BA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -81,6 +83,7 @@
 				A1B2C3D4E5F6000000000022 /* Library.swift */,
 				A1B2C3D4E5F6000000000024 /* ShelfView.swift */,
 				A1B2C3D4E5F6000000000026 /* ListDetailView.swift */,
+				A1B2C3D4E5F60000000002BA /* Assets.xcassets */,
 				A1B2C3D4E5F6000000000028 /* Theme.swift */,
 				A1B2C3D4E5F60000000002B1 /* ItemRowView.swift */,
 				A1B2C3D4E5F60000000002B2 /* TopicsView.swift */,
@@ -155,6 +158,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F6000000000010 /* AppData in Resources */,
+				A1B2C3D4E5F60000000002AA /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -239,6 +243,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "我的片单";
@@ -261,6 +266,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "我的片单";
