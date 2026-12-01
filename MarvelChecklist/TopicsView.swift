@@ -34,6 +34,14 @@ struct TopicsView: View {
                             }
                             .buttonStyle(.plain)
                         }
+
+                        /* 8 个清单从首页移到这里（2026-12-01 第 2 步）：与 5 个专题并列。
+                         * 专题卡在上、清单卡在下，是因为专题是对外的「入口」（漫威/星战这些，
+                         * 点进去是二级页），而清单是具体的待看进度。
+                         * 结构上不推翻现有实现：还是这一个 ScrollView + 同一套卡片样式。 */
+                        if !store.lists.isEmpty {
+                            listSection
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
@@ -44,6 +52,42 @@ struct TopicsView: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbarBackground(Theme.bg, for: .navigationBar)
         }
+    }
+
+    /// 清单区块：与专题卡同样的视觉，只是图标用清单自己的 emoji 语义（按清单键映射）。
+    /// 点进去是清单详情（不是专题二级页）—— 与小程序「片单」tab 的行为一致。
+    private var listSection: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("全部清单")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Spacer()
+                Text("\(store.lists.count) 份")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dim)
+                    .monospacedDigit()
+            }
+            .padding(.top, 10)
+
+            ForEach(store.lists) { list in
+                NavigationLink {
+                    ListDetailView(list: list)
+                } label: {
+                    ListCard(list: list,
+                             done: progress.count(list.storageKey),
+                             total: totalOf(list))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// 该清单实际有多少条：静态清单用数据里的 count，我的片单数用户自建的那批。
+    private func totalOf(_ list: ListDef) -> Int {
+        list.storageKey == WatchlistStore.storageKey
+            ? WatchlistStore.shared.entries.count
+            : list.count
     }
 
     private var header: some View {
@@ -203,5 +247,95 @@ enum Tone {
         case "green": return Color(red: 0.35, green: 0.72, blue: 0.50)
         default: return Theme.sub
         }
+    }
+}
+
+
+/* 清单卡：与专题卡同构（图标块 + 标题 + 进度 + 进度条 + 右箭头），
+ * 只是图标用 emoji、颜色按清单键取。这样「专题」页里两类卡片一眼能分开，
+ * 又不至于像两个页面拼起来的。 */
+private struct ListCard: View {
+    let list: ListDef
+    let done: Int
+    /// 条目总数。「我的片单」的条目是用户后加的，不在 list.count 里（那边恒为 0），
+    /// 所以由调用方算好传进来 —— 否则卡片会显示 0 / 0，看着像「这份清单空了」。
+    let total: Int
+
+    private var pct: Double {
+        total == 0 ? 0 : min(1, Double(done) / Double(total))
+    }
+
+    private var icon: String {
+        switch list.key {
+        case "endgame", "beginner": return "🦸"
+        case "movies": return "🎬"
+        case "swOrder": return "🌌"
+        case "annualMovie": return "🏆"
+        case "annualTv": return "📺"
+        case "emmy": return "🎭"
+        case "appletv": return "🍎"
+        default: return "📄"
+        }
+    }
+
+    private var tone: Color {
+        switch list.key {
+        case "endgame", "beginner": return Theme.red
+        case "movies": return Color(red: 0.35, green: 0.55, blue: 0.92)
+        case "swOrder": return Color(red: 0.55, green: 0.44, blue: 0.95)
+        case "annualMovie", "annualTv": return Color(red: 0.90, green: 0.65, blue: 0.25)
+        case "emmy": return Color(red: 0.62, green: 0.50, blue: 0.92)
+        case "appletv": return Color(red: 0.35, green: 0.72, blue: 0.50)
+        default: return Theme.sub
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(tone.opacity(0.16))
+                    .frame(width: 46, height: 46)
+                Text(icon).font(.system(size: 21))
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(list.short.isEmpty ? list.title : list.short)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+
+                HStack(spacing: 5) {
+                    Text("\(done) / \(total)")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(Theme.text)
+                        .monospacedDigit()
+                    Text("已看")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.sub)
+                }
+
+                if total > 0 {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Theme.line)
+                            Capsule().fill(tone)
+                                .frame(width: max(0, geo.size.width * pct))
+                        }
+                    }
+                    .frame(height: 3)
+                    .padding(.top, 1)
+                }
+            }
+
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Theme.dim)
+        }
+        .padding(13)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

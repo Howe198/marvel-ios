@@ -3,28 +3,20 @@ import SwiftUI
 /* 片单首页：顶部搜索 → 影片卡片流。
  * 对应网页版 web/index.html 的首页（搜索栏 + 海报墙），2026-12-01 按用户真机反馈改造：
  *
- *   ① 顶部搜索栏：与网页版同一处候选来源（豆瓣 j/subject_suggest）、同样 380ms 防抖、
- *      最多 6 条候选、片名后带年份（网页版 sugRender 的口径）。点候选 → 进详情页。
+ *   ① 搜索栏已移到「我的片单」tab（第 2 步）：那边是「加片」的落点，
+ *      放在首页会让首页同时承担浏览与添加两件事。
  *   ② 剧照**完整显示**：原来的行内小卡是 42×60 的 fill 裁切，这里改成按原始比例 fit 的
  *      大卡（高度固定、宽度自适应），不再裁掉关键画面。
  *   ③ 点卡片进详情页（新 HomeDetailView），列表行上的勾选圆点仍然直接可点 ——
  *      打卡是最高频动作，不该被详情页多挡一层。
  *
- * 首页展示哪些条目：沿用首版口径，8 个清单的条目按清单顺序铺开；「我的片单」的条目
- * 排在最前（用户自己加的最该看见）。
+ * 首页展示哪些条目：8 个清单的条目按清单顺序铺开；「我的片单」的条目排在最前。
+ * 第 2 步后 8 个清单也进了「专题」tab，这里保留完整浏览入口（两边都能进同一份清单）。
  */
 struct ShelfView: View {
     @ObservedObject private var store = DataStore.shared
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var watchlist = WatchlistStore.shared
-
-    /// 搜索框内容与候选
-    @State private var query = ""
-    @State private var suggestions: [DoubanClient.Suggestion] = []
-    @State private var sugLoading = false
-    @State private var sugSeq = 0
-    @State private var debounce: Task<Void, Never>?
-    @FocusState private var searchFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -33,14 +25,7 @@ struct ShelfView: View {
 
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        searchBar
-
-                        if !suggestions.isEmpty {
-                            suggestionList
-                        } else {
-                            // 有候选时先看候选，不把整页内容挤在下面
-                            content
-                        }
+                        content
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
@@ -51,128 +36,6 @@ struct ShelfView: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbarBackground(Theme.bg, for: .navigationBar)
         }
-    }
-
-    // MARK: - 搜索
-
-    private var searchBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 14))
-                .foregroundColor(Theme.dim)
-            TextField("搜片名，加入我的片单", text: $query)
-                .font(.system(size: 14))
-                .foregroundColor(Theme.text)
-                .focused($searchFocused)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .onChange(of: query) { _, v in scheduleSuggest(v) }
-                .onSubmit { scheduleSuggest(query, immediate: true) }
-            if sugLoading {
-                ProgressView().scaleEffect(0.6).tint(Theme.dim)
-            } else if !query.isEmpty {
-                Button {
-                    query = ""
-                    suggestions = []
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundColor(Theme.dim)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Theme.card)
-        .clipShape(Capsule())
-    }
-
-    /* 与网页版同一套触发条件：2–30 字、不是链接、不含「《」，停顿 380ms 才查。
-     * 这些边界不是随手写的 —— 网页版注释里写明：整句/链接/书名号一律不查，
-     * 否则会把整段盘点文案丢给 suggest，返回一堆无关候选。 */
-    private func scheduleSuggest(_ raw: String, immediate: Bool = false) {
-        debounce?.cancel()
-        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard t.count >= 2, t.count <= 30, !t.lowercased().hasPrefix("http"),
-              !t.contains("《") else {
-            suggestions = []
-            sugLoading = false
-            return
-        }
-        debounce = Task {
-            if !immediate {
-                try? await Task.sleep(nanoseconds: 380_000_000)
-                if Task.isCancelled { return }
-            }
-            await fetchSuggest(t)
-        }
-    }
-
-    private func fetchSuggest(_ q: String) async {
-        sugSeq += 1
-        let seq = sugSeq
-        await MainActor.run { sugLoading = true }
-        do {
-            let list = try await DoubanClient.shared.suggest(q)
-            guard seq == sugSeq else { return }
-            await MainActor.run {
-                suggestions = list
-                sugLoading = false
-            }
-        } catch {
-            guard seq == sugSeq else { return }
-            // 搜不到/没网就收起下拉，不演成「这部片不存在」（网页版 sugClose 同义）
-            await MainActor.run {
-                suggestions = []
-                sugLoading = false
-            }
-        }
-    }
-
-    private var suggestionList: some View {
-        VStack(spacing: 0) {
-            ForEach(suggestions) { s in
-                NavigationLink {
-                    HomeDetailView(suggestion: s)
-                } label: {
-                    HStack(spacing: 10) {
-                        PosterView(path: s.cover, height: 54, corner: 5)
-                            .frame(width: 38)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(s.title)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(Theme.text)
-                                .lineLimit(1)
-                            Text([s.year, s.isSeries ? "剧集" : "电影"].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.system(size: 10))
-                                .foregroundColor(Theme.dim)
-                        }
-                        Spacer()
-                        if watchlist.contains(doubanId: s.id) || watchlist.contains(title: s.title) {
-                            Text("已在片单")
-                                .font(.system(size: 10))
-                                .foregroundColor(Theme.dim)
-                        } else {
-                            Text("＋ 加入")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundColor(Theme.red)
-                        }
-                    }
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if s.id != suggestions.last?.id {
-                    Divider().background(Theme.line)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
-        .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: - 内容

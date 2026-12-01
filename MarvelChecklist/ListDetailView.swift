@@ -34,7 +34,12 @@ struct ListDetailView: View {
         return [Group(id: "all", title: list.flatTitle, items: rows)]
     }
 
-    private var doneCount: Int { progress.count(list.storageKey) }
+    private var doneCount: Int {
+        // 我的片单：只数用户自建那批里勾过的，避免历史上残留的无关 id 把分子撑大
+        list.storageKey == WatchlistStore.storageKey
+            ? rows.filter { progress.isDone(list.storageKey, $0.id) }.count
+            : progress.count(list.storageKey)
+    }
 
     var body: some View {
         ZStack {
