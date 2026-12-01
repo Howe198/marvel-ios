@@ -176,6 +176,71 @@ final class DoubanClient {
         return re.stringByReplacingMatches(in: url, range: range, withTemplate: "/view/photo/\(size)_ratio_poster/")
     }
 
+    // MARK: - 条目详情
+
+    /// 一部片的详情。suggest 的返回**没有封面也没有简介**（实测 pic 为空），
+    /// 网页版靠 j/subject_suggest 只能拿到片名/年份/type，详情是另一条路：
+    /// 这里走 m 站的 rexxar 接口（与小程序 douban.js 的 detailMeta 同一个），
+    /// 拿到封面、简介、片长、评分、类型。取不到就如实返回 nil，界面不留空白段。
+    struct Detail {
+        let title: String
+        let year: String
+        let cover: String        // m_ratio_poster 档
+        let rating: String
+        let intro: String
+        let minutes: Int?
+        let genres: [String]
+        let countries: [String]
+        let episodes: Int
+        let durations: String
+    }
+
+    func detail(movieId: String) async -> Detail? {
+        guard !movieId.isEmpty else { return nil }
+        do {
+            let data = try await get("https://m.douban.com/rexxar/api/v2/movie/\(movieId)",
+                                      referer: "https://m.douban.com/")
+            guard let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+            let cover = (d["cover_url"] as? String)
+                ?? ((d["pic"] as? [String: Any])?["large"] as? String)
+                ?? ((d["pic"] as? [String: Any])?["normal"] as? String)
+                ?? ""
+            let rating = ((d["rating"] as? [String: Any])?["value"]).map { String(describing: $0) } ?? ""
+            let intro = String(describing: d["intro"] ?? "")
+                .replacingOccurrences(of: "
+", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            var minutes: Int? = nil
+            if let durations = d["durations"] as? [String], let first = durations.first {
+                // 「156分钟」/「1小时56分钟」
+                let digits = first.components(separatedBy: CharacterSet.decimalDigits.inverted).filter { !$0.isEmpty }
+                if let v = Int(first.replacingOccurrences(of: "分钟", with: "")
+                    .trimmingCharacters(in: .whitespaces)), first.contains("分钟"), !first.contains("小时") {
+                    minutes = v
+                } else if digits.count >= 2, first.contains("小时") {
+                    minutes = (Int(digits[0]) ?? 0) * 60 + (Int(digits[1]) ?? 0)
+                } else if let v = Int(digits.first ?? "") {
+                    minutes = v
+                }
+            }
+            let eps = (d["episodes_count"] as? NSNumber)?.intValue ?? 0
+            return Detail(
+                title: (d["title"] as? String) ?? "",
+                year: (d["year"] as? String) ?? "",
+                cover: Self.poster(cover, size: "m"),
+                rating: rating,
+                intro: String(intro.prefix(500)),
+                minutes: minutes,
+                genres: (d["genres"] as? [String]) ?? [],
+                countries: (d["countries"] as? [String]) ?? [],
+                episodes: eps,
+                durations: (d["durations"] as? [String])?.first ?? ""
+            )
+        } catch {
+            return nil
+        }
+    }
+
     // MARK: - 搜索候选
 
     /// 一条 suggest 候选。网页版的 /api/suggest 背后就是豆瓣的 j/subject_suggest，
