@@ -199,6 +199,37 @@ final class ProgressStore: ObservableObject {
         return (byId.count, doneN, watching, 0, minutes, lists.filter { !$0.items.isEmpty }.count)
     }
 
+    /// 倒计时天数（漫威主线卡片用）：目标日按**本机日历**算，与小程序同一公式
+    /// `Math.ceil((RELEASE - now) / 86400000)`，不过 0。
+    static var daysToRelease: Int {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let target = cal.date(from: DateComponents(year: 2026, month: 12, day: 16)) ?? Date()
+        let secs = target.timeIntervalSince(Date())
+        return max(0, Int(ceil(secs / 86_400)))
+    }
+
+    /// 某个子清单里「必看/主线」档的完成数（小程序 mustStat）。
+    func mustStat(_ listKey: String, _ items: [Item]) -> (done: Int, total: Int) {
+        let must = items.filter { $0.tier == "must" }
+        return (must.filter { isDone(listKey, $0.id) }.count, must.count)
+    }
+
+    /// 专题进度（小程序 topicSummary）：**按 id 去重**，同一部片挂在两个子清单里只算一次，
+    /// 且**任一处勾了就算已看** —— 所以要先把这个 id 在所有子清单里的状态并起来，
+    /// 不能只看第一次遇到它的那个清单（endgame 没勾、beginner 勾了，就得算已看）。
+    func topicStat(entries: [TopicEntry], itemsOf: (String) -> [Item]) -> (done: Int, total: Int) {
+        var seen = Set<String>()
+        var doneIds = Set<String>()
+        for entry in entries {
+            for item in itemsOf(entry.list) {
+                seen.insert(item.id)
+                if isDone(entry.storageKey, item.id) { doneIds.insert(item.id) }
+            }
+        }
+        return (doneIds.count, seen.count)
+    }
+
     // MARK: - 持久化
 
     /* 存储形状：
