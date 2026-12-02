@@ -26,6 +26,8 @@ struct MineView: View {
     @State private var showAbout = false
     @State private var showPrivacy = false
     @State private var exportFile: URL?
+    /// 第七批第 8 步：今晚看什么，抽中的那部（nil = 还没抽）。
+    @State private var tonight: TonightPick?
 
     private struct AlertText: Identifiable {
         let id = UUID()
@@ -43,6 +45,7 @@ struct MineView: View {
                         statsCard
                         monthCard
                         recentCard
+                        tonightCard
                         vodCard
                         archiveCard
                         badgesCard
@@ -217,6 +220,160 @@ struct MineView: View {
                 .foregroundColor(Theme.dim)
         }
         .contentShape(Rectangle())
+    }
+
+    // MARK: - 今晚看什么（第七批第 8 步）
+
+    /// 抽签池里的一条：片单条目（按片单身份进详情）或清单条目（按清单 + 条目进详情）。
+    enum TonightPick: Identifiable {
+        case watch(WatchlistStore.Entry)
+        case list(Item, String)
+
+        var id: String {
+            switch self {
+            case .watch(let e): return "w-" + e.id
+            case .list(let it, let key): return "l-" + key + "-" + it.id
+            }
+        }
+        var title: String {
+            switch self {
+            case .watch(let e): return e.title
+            case .list(let it, _): return it.title
+            }
+        }
+        var cover: String {
+            switch self {
+            case .watch(let e): return e.cover.isEmpty ? e.coverRemote : e.cover
+            case .list(let it, _): return it.cover.isEmpty ? (it.coverRemote ?? "") : it.cover
+            }
+        }
+        var sub: String {
+            switch self {
+            case .watch(let e): return [e.year, e.type].filter { !$0.isEmpty }.joined(separator: " · ")
+            case .list(let it, _): return [it.year, it.type].filter { !$0.isEmpty }.joined(separator: " · ")
+            }
+        }
+    }
+
+    /// 抽签池：优先「我的片单里没看的」；片单空了才退回各清单里没看的（按片名去重）。
+    /// 只抽没看的 —— 看过的不进池，这条与「今晚看什么」的语义一致。
+    private var tonightPool: [TonightPick] {
+        let undone = watchlist.entries.filter {
+            !progress.isDone(WatchlistStore.storageKey, $0.id)
+        }
+        if !undone.isEmpty { return undone.map { .watch($0) } }
+
+        var out: [TonightPick] = []
+        var seen = Set<String>()
+        for list in store.lists {
+            for it in list.items where !progress.isDone(list.key, it.id) {
+                if seen.insert(MatchKey.norm(it.title)).inserted {
+                    out.append(.list(it, list.key))
+                }
+            }
+        }
+        return out
+    }
+
+    private var tonightCard: some View {
+        let pool = tonightPool
+        return Card(title: "🎲 今晚看什么", sub: pool.isEmpty ? "" : "\(pool.count) 部没看过") {
+            if pool.isEmpty {
+                Text("没有没看过的片了。去片单加几部，或者把清单里看过的勾掉一些。")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let pick = tonight {
+                HStack(spacing: 10) {
+                    PosterView(path: pick.cover, height: 66, corner: 6)
+                        .frame(width: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pick.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Theme.text)
+                            .lineLimit(2)
+                        if !pick.sub.isEmpty {
+                            Text(pick.sub)
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.dim)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                }
+                HStack(spacing: 8) {
+                    Button {
+                        rollTonight(pool)
+                    } label: {
+                        Text("换一部")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Theme.text)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(Theme.cardHi)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("tonight-reroll")
+
+                    NavigationLink {
+                        tonightDestination(pick)
+                    } label: {
+                        Text("看这部")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(Theme.red)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("tonight-open")
+                }
+            } else {
+                Button {
+                    rollTonight(pool)
+                } label: {
+                    Text("抽一部")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Theme.red)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("tonight-roll")
+                Text("从没看过的条目里随机抽一部，抽中了点进去就能播。")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// 随机换一部：池子里有多部时尽量不抽到当前这部（连点「换一部」才像在换）。
+    private func rollTonight(_ pool: [TonightPick]) {
+        guard !pool.isEmpty else { return }
+        if pool.count == 1 { tonight = pool[0]; return }
+        var next = pool.randomElement()
+        for _ in 0..<6 where next?.id == tonight?.id {
+            next = pool.randomElement()
+        }
+        tonight = next
+    }
+
+    @ViewBuilder
+    private func tonightDestination(_ pick: TonightPick) -> some View {
+        switch pick {
+        case .watch(let e):
+            HomeDetailView(suggestion: DoubanClient.Suggestion(
+                id: e.doubanId, title: e.title, subTitle: "", year: e.year,
+                type: e.isSeries ? "tv" : "movie",
+                cover: e.coverRemote, episode: 0))
+        case .list(let it, let key):
+            HomeDetailView(item: it, listKey: key)
+        }
     }
 
     // MARK: - 点播源
