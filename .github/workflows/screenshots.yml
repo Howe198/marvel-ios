@@ -1,0 +1,48 @@
+name: UI Screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'MarvelChecklist/**'
+      - 'MarvelChecklist.xcodeproj/**'
+
+jobs:
+  screenshots:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: List simulators (debug)
+        run: xcrun simctl list devices available | grep -i iphone || true
+
+      - name: Run screenshot tests
+        run: |
+          xcodebuild test \
+            -project MarvelChecklist.xcodeproj \
+            -scheme MarvelChecklist \
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro Max,OS=latest' \
+            -only-testing:MarvelChecklistUITests/ScreenshotTests \
+            -resultBundlePath TestResults.xcresult
+
+      - name: Export screenshot PNGs
+        if: always()
+        run: |
+          mkdir -p screenshots
+          xcrun xcresulttool export attachments \
+            --path TestResults.xcresult \
+            --output-path screenshots || true
+          find screenshots -type f | head -50 || true
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: |
+            screenshots
+            TestResults.xcresult
+          if-no-files-found: warn
+          retention-days: 14
