@@ -37,6 +37,7 @@ struct HotView: View {
     @State private var query = ""
     @State private var suggestions: [DoubanClient.Suggestion] = []
     @State private var sugLoading = false
+    @State private var sugFailed = false
     @State private var sugSeq = 0
     @State private var debounce: Task<Void, Never>?
     @FocusState private var searchFocused: Bool
@@ -91,6 +92,8 @@ struct HotView: View {
                          * 避免热搜结果和热门海报同时占屏、用户不知道该点哪个。 */
                         if !suggestions.isEmpty {
                             suggestionList
+                        } else if sugFailed && searchActive {
+                            searchFailed
                         } else {
                             if viewState == .failed {
                                 failedBanner
@@ -158,19 +161,28 @@ struct HotView: View {
         .clipShape(Capsule())
     }
 
-    /* 触发条件与网页版 / 「我的片单」页一致：2–30 字、不是链接、不含「《」，停顿 380ms 才查。 */
+    /// 与「我的片单」页同一套搜索红线：2–30 字、不是链接、不含「《」。
+    private var searchActive: Bool {
+        let t = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.count >= 2 && t.count <= 30
+            && !t.lowercased().hasPrefix("http") && !t.contains("《")
+    }
+
+    /* 触发条件不变，只把停顿从 380ms 压到 300ms（「边输入边出结果」的手感）；
+     * 真正的请求节流在 DoubanClient（全局 400ms 串行间隔）。 */
     private func scheduleSuggest(_ raw: String, immediate: Bool = false) {
         debounce?.cancel()
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.count >= 2, t.count <= 30, !t.lowercased().hasPrefix("http"),
               !t.contains("《") else {
             suggestions = []
+            sugFailed = false
             sugLoading = false
             return
         }
         debounce = Task {
             if !immediate {
-                try? await Task.sleep(nanoseconds: 380_000_000)
+                try? await Task.sleep(nanoseconds: 300_000_000)
                 if Task.isCancelled { return }
             }
             await fetchSuggest(t)
@@ -183,13 +195,35 @@ struct HotView: View {
         await MainActor.run { sugLoading = true }
         do {
             let list = try await DoubanClient.shared.suggest(q)
-            guard seq == sugSeq else { return }
-            await MainActor.run { suggestions = list; sugLoading = false }
+            guard seq == sugSeq else { return }   // 旧请求的结果不得覆盖新关键词
+            await MainActor.run { suggestions = list; sugLoading = false; sugFailed = false }
         } catch {
             guard seq == sugSeq else { return }
-            // 搜不到/没网就收起下拉，不演成「这部片不存在」
-            await MainActor.run { suggestions = []; sugLoading = false }
+            // 失败不再静默收起：给出重试入口，也不演成「这部片不存在」
+            await MainActor.run { suggestions = []; sugLoading = false; sugFailed = true }
         }
+    }
+
+    /// 搜索失败的重试入口（不白屏、不假装没结果）。
+    private var searchFailed: some View {
+        Button {
+            scheduleSuggest(query, immediate: true)
+        } label: {
+            VStack(spacing: 5) {
+                Text("搜索没连上")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Text("点此重试。豆瓣搜索接口可能限流，隔几秒再试也行。")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dim)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private var suggestionList: some View {

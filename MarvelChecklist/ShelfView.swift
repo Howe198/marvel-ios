@@ -190,6 +190,11 @@ struct PosterView: View {
 
     private func loadRemote() async {
         guard isRemote, remote == nil, !failed else { return }
+        // 同一张封面在候选刷新 / 来回导航时直接命中内存缓存，不再走网络
+        if let hit = PosterCache.shared.remoteImage(path) {
+            remote = hit
+            return
+        }
         guard let u = URL(string: path) else { failed = true; return }
         var req = URLRequest(url: u)
         req.setValue("https://movie.douban.com/", forHTTPHeaderField: "Referer")
@@ -199,6 +204,7 @@ struct PosterView: View {
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse, http.statusCode == 200,
                   let img = UIImage(data: data) else { throw URLError(.cannotDecodeContentData) }
+            PosterCache.shared.setRemoteImage(path, img)
             remote = img
         } catch {
             failed = true

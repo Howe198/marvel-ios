@@ -37,6 +37,14 @@ final class DoubanClient {
     private var lastAt = Date.distantPast
     private let lock = NSLock()
 
+    /// suggest 结果短缓存：同一关键词 5 分钟内不重复打豆瓣（来回删改输入时最有用）。
+    /// 只缓存成功结果，失败不缓存 —— 下次输入还能重试。
+    private struct SuggestCacheEntry { let at: Date; let list: [Suggestion] }
+    private var suggestCache: [String: SuggestCacheEntry] = [:]
+    private let suggestCacheLock = NSLock()
+    private let suggestTTL: TimeInterval = 300
+    private let suggestCacheMax = 20
+
     private func slot() async {
         lock.lock()
         let now = Date()
@@ -283,11 +291,22 @@ final class DoubanClient {
         var isSeries: Bool { episode > 0 || type == "tv" }
     }
 
-    /// 搜索候选：与网页版 sugFetch 同一条接口、同一处 380ms 防抖（防抖在视图里）。
+    /// 搜索候选：豆瓣 `j/subject_suggest`，视图里 300ms 防抖 + 全局 400ms 请求间隔。
     /// 返回空数组 = 真的没有候选，调用方据此收起下拉（网页版 sugClose 同义）。
+    /// 结果带封面：接口字段是 `img`（不是 `pic`；实测 `pic` 恒为空，这是第三批
+    /// 「搜索候选只有占位图标」的根因）。
     func suggest(_ q: String) async throws -> [Suggestion] {
         let term = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard term.count >= 2 else { return [] }
+
+        suggestCacheLock.lock()
+        if let hit = suggestCache[term], Date().timeIntervalSince(hit.at) < suggestTTL {
+            let cached = hit.list
+            suggestCacheLock.unlock()
+            return cached
+        }
+        suggestCacheLock.unlock()
+
         var comps = URLComponents(string: "https://movie.douban.com/j/subject_suggest")!
         comps.queryItems = [URLQueryItem(name: "q", value: term)]
         let data = try await get(comps.url!.absoluteString, referer: "https://movie.douban.com/")
@@ -296,7 +315,7 @@ final class DoubanClient {
         }
         let out: [Suggestion] = arr.compactMap { s in
             guard let title = s["title"] as? String, !title.isEmpty else { return nil }
-            let rawCover = (s["pic"] as? String) ?? ""
+            let rawCover = (s["img"] as? String) ?? (s["pic"] as? String) ?? ""
             // episode 可能是数字也可能是字符串（电影为空串），两种都要认；
             // 只看 NSNumber 会把剧集误判成电影，详情页也就拿不到集数。
             let ep: Int
@@ -317,7 +336,13 @@ final class DoubanClient {
                 episode: ep
             )
         }
-        return Array(out.prefix(6))   // 网页版 _sugItems.slice(0, 6)
+        // 多给几条：原来截 6 条，关键词命中的剧集/续集常被挤掉；接口本身量不大。
+        let capped = Array(out.prefix(10))
+        suggestCacheLock.lock()
+        if suggestCache.count >= suggestCacheMax { suggestCache.removeAll() }
+        suggestCache[term] = SuggestCacheEntry(at: Date(), list: capped)
+        suggestCacheLock.unlock()
+        return capped
     }
 
     // MARK: - 短评
