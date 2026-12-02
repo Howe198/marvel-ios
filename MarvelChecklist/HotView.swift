@@ -738,14 +738,20 @@ private struct HotCard: View {
 
     private var url: String { phase == 0 ? item.cover : item.coverSmall }
 
+    /* 网格卡片槽的比例：竖版海报 2:3（宽:高）。
+     *
+     * 第三批把网格改成 aspect fill 后，槽还是近方形（约 123×112），竖海报按 fill 要放大到
+     * 宽度对齐，上下各被切掉一条 —— wan 真机截图里海报底部的片名就是这样被切掉的。
+     * 这里把**槽本身**改成 2:3，海报按 fill 正好铺满：不留暗边，也不再切关键画面。
+     * 数据里的封面是 270×399（≈0.677），2:3 = 0.667，只差约 1.5% 高度，肉眼不可见。
+     * 只改推荐页网格（HotCard）；详情 / 清单 / 专题的剧照仍走 PosterView 的 fit。 */
+    static let posterRatio: CGFloat = 2.0 / 3.0
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             ZStack {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.cardHi)
                 if let image {
-                    /* 网格卡片：aspect fill 铺满卡片槽（竖图 + 宽槽原来 fit 会左右留暗边）。
-                     * 允许上下裁切，这是第三批为「网格填满」定的口径；
-                     * 详情页 / 清单 / 专题的剧照仍走 PosterView 的 fit，整图可见，不要混。 */
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
@@ -755,7 +761,7 @@ private struct HotCard: View {
                         .foregroundColor(Theme.dim)
                 }
             }
-            .frame(height: 112)
+            .aspectRatio(Self.posterRatio, contentMode: .fit)
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(alignment: .topTrailing) {
