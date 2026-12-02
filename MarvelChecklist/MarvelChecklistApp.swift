@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /* 原生入口。
  *
@@ -15,8 +16,20 @@ import SwiftUI
  * 首页（ShelfView）作为「片单」的入口不占 tab：从「专题」页的清单进入，
  * 或从我的片单的空态提示走搜索。
  */
+/* 方向闸门（第七批第 2 步）：App 平时只允许竖屏，只有播放页在屏上时才放开横屏。
+ * 开关本身在 PlayerOrientation；这里只把「当前允许哪些方向」交给系统。
+ * 不改这里的话，plist 放开横屏会让整个 App 都能横过来 —— 那不是要的效果。 */
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        PlayerOrientation.allowLandscape ? .allButUpsideDown : .portrait
+    }
+}
+
 @main
 struct MarvelChecklistApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             RootView()

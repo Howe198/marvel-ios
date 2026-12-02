@@ -40,9 +40,13 @@
 	<dict/>
 	<key>UIStatusBarStyle</key>
 	<string>UIStatusBarStyleLightContent</string>
+	<!-- 第七批第 2 步：放开横屏，否则点播播放页既不能全屏也不能横屏（系统层限制）。
+	     平时仍锁竖屏，只有在播放页在屏上时由 PlayerOrientation 临时放开。 -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 </dict>
 </plist>
