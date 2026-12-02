@@ -1,0 +1,163 @@
+import XCTest
+
+/* 逐屏截图（UI Screenshots 工作流用）。
+ *
+ * 约束：
+ *   · 不为了截图改业务数据，也不 mock 网络；网络区加载不出来就截当前状态。
+ *   · 等待一律用 expectation / XCTWaiter 等条件，不用固定 sleep 凑时长。
+ *   · 附件名即页面名，lifetime = .keepAlways，xcresulttool 导出后就是 PNG 文件名。
+ *   · 唯一新增的可定位标记是首页搜索框的 accessibilityIdentifier（home-search-field），
+ *     不改任何行为；其余都按现有可见文案定位。
+ */
+final class ScreenshotTests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+    }
+
+    func testScreenshotTour() {
+        let app = XCUIApplication()
+        app.launch()
+
+        // 01 推荐页（首屏）：等热门内容真的出来再截；网络超时就截加载态
+        _ = wait(app.tabBars.firstMatch, 15)
+        _ = wait(app.staticTexts["最近热门电影"], 15)
+        let hotMore = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '展开更多'")).firstMatch
+        _ = wait(hotMore, 12)
+        shot(app, "01-recommend")
+
+        // 01b 滚到电视剧区；热门接口失败就停在当前状态，不伪造
+        if wait(app.staticTexts["最近热门电影"], 12) {
+            var foundTV = false
+            for _ in 0..<8 {
+                if app.staticTexts["最近热门电视剧"].exists { foundTV = true; break }
+                app.swipeUp()
+            }
+            if foundTV {
+                let tvMore = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '展开更多'")).firstMatch
+                _ = wait(tvMore, 8)
+                shot(app, "01b-recommend-tv")
+            } else {
+                shot(app, "01b-recommend-tv-unavailable")
+            }
+        } else {
+            shot(app, "01b-recommend-network-timeout")
+        }
+
+        // 回顶部，准备本地详情与搜索
+        for _ in 0..<10 { app.swipeDown() }
+        _ = wait(app.staticTexts["最近热门电影"], 3)
+
+        // 03 本地详情：热门池按片名匹配本地清单，命中时详情页有「标记已看」。
+        // 不能保证这几个片一定在当天热门里；命中就截，命不中就截当前状态并如实说明。
+        var gotLocalDetail = false
+        let localTitles = ["南京照相馆", "哪吒之魔童闹海", "浪浪山小妖怪", "捕风追影"]
+        for title in localTitles {
+            let card = app.staticTexts[title]
+            guard card.exists else { continue }
+            card.tap()
+            _ = wait(app.navigationBars.firstMatch, 6)
+            let mark = app.buttons["标记已看"]
+            let unmark = app.buttons["取消已看"]
+            if mark.waitForExistence(timeout: 2) || unmark.waitForExistence(timeout: 1) {
+                shot(app, "03-detail-local")
+                gotLocalDetail = true
+            } else {
+                shot(app, "03-detail-hot")
+            }
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            break
+        }
+        if !gotLocalDetail {
+            shot(app, "03-detail-local-unavailable")
+        }
+
+        // 05 专题页（先走不依赖键盘的页面，搜索放最后，避免键盘挡住 TabBar）
+        app.tabBars.buttons["专题"].tap()
+        _ = wait(app.navigationBars["专题"], 6)
+        shot(app, "05-topics")
+
+        // 04 清单详情（滚到「全部清单」，点 endgame 那张卡）
+        let endgame = app.staticTexts["终局之战往后 · 追到《毁灭之日》"]
+        for _ in 0..<8 {
+            if endgame.exists { break }
+            app.swipeUp()
+        }
+        if endgame.exists {
+            endgame.tap()
+            _ = wait(app.navigationBars.firstMatch, 6)
+            shot(app, "04-list-detail")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        } else {
+            shot(app, "04-list-detail-unavailable")
+        }
+
+        // 06 专题二级页（漫威专题：多子清单）
+        for _ in 0..<8 { app.swipeDown() }
+        let marvel = app.staticTexts["漫威专题"]
+        if marvel.waitForExistence(timeout: 6) {
+            marvel.tap()
+            _ = wait(app.navigationBars["漫威专题"], 6)
+            shot(app, "06-topic-detail")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        } else {
+            shot(app, "06-topic-detail-unavailable")
+        }
+
+        // 07 我的片单（可能是空状态，如实截）
+        app.tabBars.buttons["我的片单"].tap()
+        _ = wait(app.navigationBars["我的片单"], 6)
+        shot(app, "07-watchlist")
+
+        // 08 我的
+        app.tabBars.buttons["我的"].tap()
+        _ = wait(app.navigationBars["我的"], 6)
+        shot(app, "08-mine")
+
+        // 02 首页搜索（蜘蛛侠）放在最后：键盘弹出后不再切 tab，避免 TabBar 被键盘挡住。
+        app.tabBars.buttons["推荐"].tap()
+        let field = app.textFields["home-search-field"]
+        if field.waitForExistence(timeout: 8) {
+            field.tap()
+            field.typeText("蜘蛛侠")
+            // 等「候选容器」或「失败重试」出现，不能拿热门池里的同名海报当候选
+            let box = app.descendants(matching: .any)["search-suggestions"]
+            let failed = app.descendants(matching: .any)["search-failed"]
+            if wait(box, 15) {
+                shot(app, "02-search")
+                // 顺手点第一条候选进详情，补一张 03-detail（豆瓣详情，不是本地条目）
+                let first = box.staticTexts.firstMatch
+                if first.exists {
+                    first.tap()
+                    let addBtn = app.buttons.matching(NSPredicate(format: "label CONTAINS '我的片单'")).firstMatch
+                    if wait(addBtn, 8) {
+                        shot(app, "03-detail")
+                    } else {
+                        shot(app, "03-detail-unavailable")
+                    }
+                }
+            } else if wait(failed, 3) {
+                shot(app, "02-search-failed")
+            } else {
+                shot(app, "02-search-timeout")
+            }
+        } else {
+            shot(app, "02-search-field-missing")
+        }
+    }
+
+    // MARK: - 工具
+
+    /// 条件等待：元素已存在直接返回，否则等 predicate，不用固定 sleep。
+    private func wait(_ element: XCUIElement, _ timeout: TimeInterval) -> Bool {
+        if element.exists { return true }
+        let exp = expectation(for: NSPredicate(format: "exists == true"), evaluatedWith: element)
+        return XCTWaiter().wait(for: [exp], timeout: timeout) == .completed
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let a = XCTAttachment(screenshot: app.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+}

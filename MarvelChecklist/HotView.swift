@@ -136,6 +136,8 @@ struct HotView: View {
                 .font(.system(size: 14))
                 .foregroundColor(Theme.text)
                 .focused($searchFocused)
+                // UI 截图测试定位用；不改任何行为
+                .accessibilityIdentifier("home-search-field")
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
@@ -224,6 +226,7 @@ struct HotView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("search-failed")
     }
 
     private var suggestionList: some View {
@@ -262,6 +265,9 @@ struct HotView: View {
         .padding(.vertical, 4)
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // 截图测试定位用；不改任何行为
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("search-suggestions")
     }
 
     // MARK: - 首次进入

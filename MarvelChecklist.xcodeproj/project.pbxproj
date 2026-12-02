@@ -28,7 +28,26 @@
 		A1B2C3D4E5F60000000002AC /* HomeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BC /* HomeDetailView.swift */; };
 		A1B2C3D4E5F60000000002AD /* WatchlistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BD /* WatchlistView.swift */; };
 		A1B2C3D4E5F60000000002AE /* Fireworks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BE /* Fireworks.swift */; };
+		A1B2C3D4E5F6000000000034 /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000033 /* ScreenshotTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1B2C3D4E5F600000000003C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F6000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1B2C3D4E5F6000000000002;
+			remoteInfo = MarvelChecklist;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		A1B2C3D4E5F600000000003B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1B2C3D4E5F6000000000002 /* MarvelChecklist */;
+			targetProxy = A1B2C3D4E5F600000000003C /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXFileReference section */
 		A1B2C3D4E5F600000000000C /* MarvelChecklist.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MarvelChecklist.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -53,10 +72,19 @@
 		A1B2C3D4E5F60000000002BC /* HomeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeDetailView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002BD /* WatchlistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlistView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000000002BE /* Fireworks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fireworks.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000031 /* MarvelChecklistUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MarvelChecklistUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D4E5F6000000000033 /* ScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A1B2C3D4E5F6000000000012 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D4E5F6000000000036 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -70,6 +98,7 @@
 			isa = PBXGroup;
 			children = (
 				A1B2C3D4E5F6000000000014 /* MarvelChecklist */,
+				A1B2C3D4E5F6000000000032 /* MarvelChecklistUITests */,
 				A1B2C3D4E5F600000000000E /* AppData */,
 				A1B2C3D4E5F600000000000A /* Products */,
 			);
@@ -79,6 +108,7 @@
 			isa = PBXGroup;
 			children = (
 				A1B2C3D4E5F600000000000C /* MarvelChecklist.app */,
+				A1B2C3D4E5F6000000000031 /* MarvelChecklistUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -110,6 +140,14 @@
 			path = MarvelChecklist;
 			sourceTree = "<group>";
 		};
+		A1B2C3D4E5F6000000000032 /* MarvelChecklistUITests */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F6000000000033 /* ScreenshotTests.swift */,
+			);
+			path = MarvelChecklistUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -130,6 +168,24 @@
 			productReference = A1B2C3D4E5F600000000000C /* MarvelChecklist.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A1B2C3D4E5F6000000000030 /* MarvelChecklistUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B2C3D4E5F6000000000038 /* Build configuration list for PBXNativeTarget "MarvelChecklistUITests" */;
+			buildPhases = (
+				A1B2C3D4E5F6000000000035 /* Sources */,
+				A1B2C3D4E5F6000000000036 /* Frameworks */,
+				A1B2C3D4E5F6000000000037 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1B2C3D4E5F600000000003B /* PBXTargetDependency */,
+			);
+			name = MarvelChecklistUITests;
+			productName = MarvelChecklistUITests;
+			productReference = A1B2C3D4E5F6000000000031 /* MarvelChecklistUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -142,6 +198,10 @@
 				TargetAttributes = {
 					A1B2C3D4E5F6000000000002 = {
 						CreatedOnToolsVersion = 15.0;
+					};
+					A1B2C3D4E5F6000000000030 = {
+						CreatedOnToolsVersion = 15.0;
+						TestTargetID = A1B2C3D4E5F6000000000002;
 					};
 				};
 			};
@@ -160,6 +220,7 @@
 			projectRoot = "";
 			targets = (
 				A1B2C3D4E5F6000000000002 /* MarvelChecklist */,
+				A1B2C3D4E5F6000000000030 /* MarvelChecklistUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -171,6 +232,13 @@
 			files = (
 				A1B2C3D4E5F6000000000010 /* AppData in Resources */,
 				A1B2C3D4E5F60000000002AA /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D4E5F6000000000037 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -200,6 +268,14 @@
 		A1B2C3D4E5F60000000002AC /* HomeDetailView.swift in Sources */,
 		A1B2C3D4E5F60000000002AD /* WatchlistView.swift in Sources */,
 		A1B2C3D4E5F60000000002AE /* Fireworks.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D4E5F6000000000035 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D4E5F6000000000034 /* ScreenshotTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -301,6 +377,50 @@
 			};
 			name = Release;
 		};
+		A1B2C3D4E5F6000000000039 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.howe.marvelchecklist.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = MarvelChecklist;
+			};
+			name = Debug;
+		};
+		A1B2C3D4E5F600000000003A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.howe.marvelchecklist.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = MarvelChecklist;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -318,6 +438,15 @@
 			buildConfigurations = (
 				A1B2C3D4E5F6000000000007 /* Debug */,
 				A1B2C3D4E5F6000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1B2C3D4E5F6000000000038 /* Build configuration list for PBXNativeTarget "MarvelChecklistUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D4E5F6000000000039 /* Debug */,
+				A1B2C3D4E5F600000000003A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
