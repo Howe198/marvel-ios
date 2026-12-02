@@ -61,6 +61,9 @@ struct VodPlayerSheet: View {
             alertText = text
         }
         .ignoresSafeArea()
+        /* 播放页在屏上才放开横屏；退出时收回并把界面转回竖屏（规则见 PlayerOrientation）。 */
+        .onAppear { PlayerOrientation.setPlaying(true) }
+        .onDisappear { PlayerOrientation.setPlaying(false) }
         .alert(alertText, isPresented: Binding(
             get: { !alertText.isEmpty },
             set: { if !$0 { alertText = "" } })) {
