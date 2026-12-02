@@ -6,6 +6,13 @@ import SwiftUI
  * 两处若各写一份卡片，勾选口径迟早会漂成两套。这里只有一份，状态永远按
  * (storageKey, item.id) 问 ProgressStore —— storageKey 由调用方传入，
  * 所以同一个 id 在专题和清单里走的**就是同一条记录**。
+ *
+ * 第五批第 3 步（wan：「剧集的集数没看到有」「专题也一起改」）查到的根因：
+ * 清单 / 专题里的这一行整行都是打卡按钮，**根本没有进详情页的入口** ——
+ * 逐集面板只存在 HomeDetailView 里，所以从专题或清单进来永远看不到集数进度。
+ * 本步补一条明确的「详情」chevron；左侧区域与圆圈仍是打卡（p2 定的行为不改）。
+ * 同时把季集文案从「年份 · 形态 · 片长 · 季集」这一行拆出来单独一行，
+ * 不再出现「3 季 · 26…」被截断。
  */
 struct ItemRowView: View {
     let item: Item
@@ -21,39 +28,79 @@ struct ItemRowView: View {
 
     private var done: Bool { progress.isDone(storageKey, item.id) }
 
-    var body: some View {
-        Button {
-            let p: CGPoint? = rowFrame == .zero ? nil : CGPoint(x: rowFrame.midX, y: rowFrame.midY)
-            progress.toggle(storageKey, item.id, at: p)
-        } label: {
-            HStack(spacing: 11) {
-                poster
+    /// 季集结构：存档里的覆盖优先（与 HomeDetailView.seasons 同一口径），其次内置数据。
+    private var seasons: [[String: Int]] {
+        if let ov = progress.seasons[storageKey]?[item.id], !ov.isEmpty { return ov }
+        return item.seasonList
+    }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(done ? Theme.dim : Theme.text)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    if !item.meta.isEmpty {
-                        Text(item.meta)
-                            .font(.system(size: 11))
-                            .foregroundColor(Theme.dim)
-                            .lineLimit(1)
-                    }
-                    HStack(spacing: 8) {
-                        Text("豆瓣 \(item.douban)")
-                            .font(.system(size: 11))
-                            .foregroundColor(Theme.sub)
-                            .monospacedDigit()
-                        if showsTierLabel && !item.tierLabel.isEmpty {
-                            tierBadge
+    private var epTotal: Int { SeasonMath.total(seasons) }
+
+    private var epDone: Int {
+        guard epTotal > 0 else { return 0 }
+        return progress.episodeStats(storageKey, item.id, seasons: seasons).done
+    }
+
+    /// 有真实季集数据才显示集数行；「我的片单」里没有季集的老条目就只显示「剧集」形态。
+    private var showsEpisodes: Bool { item.isSeries && epTotal > 0 }
+
+    private var seasonsLine: String {
+        item.seasonsText.contains("集") ? item.seasonsText : "共 \(epTotal) 集"
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // 左侧整块（海报 + 文字）仍是打卡热区，与改前一致
+            Button {
+                toggle()
+            } label: {
+                HStack(spacing: 11) {
+                    poster
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(done ? Theme.dim : Theme.text)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        if !item.metaBase.isEmpty {
+                            Text(item.metaBase)
+                                .font(.system(size: 11))
+                                .foregroundColor(Theme.dim)
+                                .lineLimit(1)
+                        }
+                        /* 季集单独一行：这一行不再和片长抢宽度，「3 季 · 26 集」能显示完整。 */
+                        if showsEpisodes {
+                            Text(seasonsLine)
+                                .font(.system(size: 11))
+                                .foregroundColor(Theme.dim)
+                                .lineLimit(1)
+                            Text("已看 \(epDone) / \(epTotal) 集")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(epDone > 0 ? Theme.red : Theme.sub)
+                                .monospacedDigit()
+                        }
+                        HStack(spacing: 8) {
+                            Text("豆瓣 \(item.douban)")
+                                .font(.system(size: 11))
+                                .foregroundColor(Theme.sub)
+                                .monospacedDigit()
+                            if showsTierLabel && !item.tierLabel.isEmpty {
+                                tierBadge
+                            }
                         }
                     }
+
+                    Spacer(minLength: 4)
                 }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
-                Spacer(minLength: 6)
-
+            // 打卡圆圈：与左侧一样是 toggle，单独成按钮以便记录烟花起点
+            Button {
+                toggle()
+            } label: {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 19))
                     .foregroundColor(done ? Theme.red : Theme.dim)
@@ -67,14 +114,33 @@ struct ItemRowView: View {
                         }
                     )
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(Theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .padding(.horizontal, 16)
+            .buttonStyle(.plain)
+
+            /* 进详情的入口：逐集面板只在 HomeDetailView 里，没有这个箭头，
+             * 从清单 / 专题就永远看不到「已看 X / N 集」和逐集打卡。 */
+            NavigationLink {
+                HomeDetailView(item: item, listKey: storageKey)
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.dim)
+                    .frame(width: 22, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("item-detail-link")
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.horizontal, 16)
         .onPreferenceChange(RowFrameKey.self) { rowFrame = $0 }
+    }
+
+    private func toggle() {
+        let p: CGPoint? = rowFrame == .zero ? nil : CGPoint(x: rowFrame.midX, y: rowFrame.midY)
+        progress.toggle(storageKey, item.id, at: p)
     }
 
     /// 档位角标：必看 / 选看（星战是数据里的主线 / 衍生）。

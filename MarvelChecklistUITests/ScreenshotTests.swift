@@ -27,12 +27,12 @@ final class ScreenshotTests: XCTestCase {
 
         // 01b 滚到电视剧区；热门接口失败就停在当前状态，不伪造
         if wait(app.staticTexts["最近热门电影"], 12) {
-            var foundTV = false
-            for _ in 0..<8 {
-                if app.staticTexts["最近热门电视剧"].exists { foundTV = true; break }
-                app.swipeUp()
-            }
-            if foundTV {
+            /* 第五批第 1 步起网格卡片变 2:3，「最近热门电视剧」这个标题在首屏底部
+             * 也会 exists；不能再拿「标题存在」当「已经滚到了」的判据（会截出两张一样的图）。
+             * 固定上滑两次再看。 */
+            app.swipeUp()
+            app.swipeUp()
+            if app.staticTexts["最近热门电视剧"].exists {
                 let tvMore = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '展开更多'")).firstMatch
                 _ = wait(tvMore, 8)
                 shot(app, "01b-recommend-tv")
@@ -86,6 +86,23 @@ final class ScreenshotTests: XCTestCase {
             endgame.tap()
             _ = wait(app.navigationBars.firstMatch, 6)
             shot(app, "04-list-detail")
+
+            /* 03-detail-local：从清单行尾的「详情」进本地条目详情 —— 第五批第 3 步补的那条路，
+             * 也是 wan 之前从专题 / 清单进不到逐集面板的那条。进得去才截，进不去如实标。 */
+            let detailLink = app.descendants(matching: .any)["item-detail-link"].firstMatch
+            if detailLink.waitForExistence(timeout: 3) {
+                detailLink.tap()
+                _ = wait(app.navigationBars.firstMatch, 6)
+                let mark = app.buttons["标记已看"]
+                let unmark = app.buttons["取消已看"]
+                if mark.waitForExistence(timeout: 2) || unmark.waitForExistence(timeout: 1) {
+                    shot(app, "03-detail-local")
+                } else {
+                    shot(app, "03-detail-local-unavailable")
+                }
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+            }
+
             app.navigationBars.buttons.element(boundBy: 0).tap()
         } else {
             shot(app, "04-list-detail-unavailable")
