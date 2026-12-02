@@ -152,6 +152,45 @@ struct Item: Codable, Identifiable {
     var matchKey: String { MatchKey.norm(title) }
 }
 
+/* 季/集口径：与小程序 utils/resolve.js 的 epKey / normSeasons / epTotal / epStats
+ * 同一套（键是「季-集」，如 "2-7"）。这里只做归一化与统计，不碰任何存储。
+ * 逐集状态在 ProgressStore.eps[listKey][itemId][epKey] = 完成时间戳(ms)。 */
+enum SeasonMath {
+    static func norm(_ raw: [[String: Int]]) -> [(n: Int, eps: Int)] {
+        let out: [(n: Int, eps: Int)] = raw.enumerated().compactMap { idx, s in
+            let n = s["n"] ?? (idx + 1)
+            let eps = s["eps"] ?? 0
+            guard n >= 1, eps >= 0 else { return nil }
+            return (n: n, eps: eps)
+        }
+        return out.sorted { $0.n < $1.n }
+    }
+
+    static func total(_ raw: [[String: Int]]) -> Int {
+        norm(raw).reduce(0) { $0 + $1.eps }
+    }
+
+    static func seasonEps(_ raw: [[String: Int]], _ season: Int) -> Int {
+        norm(raw).first { $0.n == season }?.eps ?? 0
+    }
+
+    static func epKey(_ season: Int, _ ep: Int) -> String { "\(season)-\(ep)" }
+
+    static func stats(_ raw: [[String: Int]], _ map: [String: Int]) -> (total: Int, bySeason: [Int: Int]) {
+        var bySeason: [Int: Int] = [:]
+        var total = 0
+        for s in norm(raw) {
+            var c = 0
+            if s.eps > 0 {
+                for e in 1...s.eps where map[epKey(s.n, e)] != nil { c += 1 }
+            }
+            bySeason[s.n] = c
+            total += c
+        }
+        return (total, bySeason)
+    }
+}
+
 enum MatchKey {
     static func norm(_ raw: String) -> String {
         // 去标点空格、去年份、小写。全角空格（U+3000）也算空白：片名里偶尔混进来。
