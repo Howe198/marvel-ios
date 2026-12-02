@@ -18,18 +18,23 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        // 01 推荐页（首屏）
+        // 01 推荐页（首屏）：等热门内容真的出来再截；网络超时就截加载态
         _ = wait(app.tabBars.firstMatch, 15)
+        _ = wait(app.staticTexts["最近热门电影"], 15)
+        let hotMore = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '展开更多'")).firstMatch
+        _ = wait(hotMore, 12)
         shot(app, "01-recommend")
 
         // 01b 滚到电视剧区；热门接口失败就停在当前状态，不伪造
-        if wait(app.staticTexts["最近热门电影"], 15) {
+        if wait(app.staticTexts["最近热门电影"], 12) {
             var foundTV = false
             for _ in 0..<8 {
                 if app.staticTexts["最近热门电视剧"].exists { foundTV = true; break }
                 app.swipeUp()
             }
             if foundTV {
+                let tvMore = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '展开更多'")).firstMatch
+                _ = wait(tvMore, 8)
                 shot(app, "01b-recommend-tv")
             } else {
                 shot(app, "01b-recommend-tv-unavailable")
@@ -114,13 +119,26 @@ final class ScreenshotTests: XCTestCase {
         if field.waitForExistence(timeout: 8) {
             field.tap()
             field.typeText("蜘蛛侠")
-            let hit = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '蜘蛛侠'")).firstMatch
-            _ = wait(hit, 12)
-            shot(app, "02-search")
-            if hit.exists {
-                hit.tap()
-                _ = wait(app.navigationBars.firstMatch, 6)
-                shot(app, "03-detail")
+            // 等「候选容器」或「失败重试」出现，不能拿热门池里的同名海报当候选
+            let box = app.descendants(matching: .any)["search-suggestions"]
+            let failed = app.descendants(matching: .any)["search-failed"]
+            if wait(box, 15) {
+                shot(app, "02-search")
+                // 顺手点第一条候选进详情，补一张 03-detail（豆瓣详情，不是本地条目）
+                let first = box.staticTexts.firstMatch
+                if first.exists {
+                    first.tap()
+                    let addBtn = app.buttons.matching(NSPredicate(format: "label CONTAINS '我的片单'")).firstMatch
+                    if wait(addBtn, 8) {
+                        shot(app, "03-detail")
+                    } else {
+                        shot(app, "03-detail-unavailable")
+                    }
+                }
+            } else if wait(failed, 3) {
+                shot(app, "02-search-failed")
+            } else {
+                shot(app, "02-search-timeout")
             }
         } else {
             shot(app, "02-search-field-missing")
