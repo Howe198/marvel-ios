@@ -383,6 +383,7 @@ struct VodItemDetailView: View {
 
     @ObservedObject private var watchlist = WatchlistStore.shared
     @ObservedObject private var progress = ProgressStore.shared
+    @ObservedObject private var store = DataStore.shared
 
     @State private var pickedId: String?
     @State private var lineIndex = 0
@@ -411,6 +412,25 @@ struct VodItemDetailView: View {
 
     private var linkSeasons: [[String: Int]] { linkEntry?.seasons ?? [] }
 
+    /// 本地清单里的同一部片：片名对得上、年份（两边都能取到时）也一致。
+    /// 命中就**不建片单条目**，直接指向本地详情 —— 主 App 优先，打卡/逐集面板都在那边。
+    private var localHit: (key: String, item: Item)? {
+        let k = MatchKey.norm(merged.name)
+        let y = VodMerge.firstYear(merged.year)
+        var fallback: (key: String, item: Item)?
+        for list in store.lists {
+            for item in list.items where item.matchKey == k {
+                guard let y else { return (key: list.key, item: item) }
+                if let iy = VodMerge.firstYear(item.year) {
+                    if iy == y { return (key: list.key, item: item) }
+                } else if fallback == nil {
+                    fallback = (key: list.key, item: item)
+                }
+            }
+        }
+        return fallback
+    }
+
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
@@ -419,6 +439,7 @@ struct VodItemDetailView: View {
                     header
                     if merged.items.count > 1 { sourceChips }
                     playbackCard
+                    actionArea
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -574,6 +595,71 @@ struct VodItemDetailView: View {
         .padding(12)
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    // MARK: - 加入我的片单（第六批第 3 步）
+
+    /// 三个状态，按「主 App 优先」排序：
+    ///   1. 本地清单里有同一部片 → 直接给「查看详情」入口，不建第二个条目；
+    ///   2. 已在「我的片单」→ 已加入（点一下移除，与详情页同一套）；
+    ///   3. 都没有 → 加入我的片单。
+    @ViewBuilder
+    private var actionArea: some View {
+        if let hit = localHit {
+            NavigationLink {
+                HomeDetailView(item: hit.item, listKey: hit.key)
+            } label: {
+                actionLabel("已在本地清单 · 查看详情", icon: "checkmark", done: true)
+            }
+            .buttonStyle(.plain)
+            Text("这部片在 App 的本地清单里：打卡、逐集面板都以本地条目为准，不重复建片单条目。")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let e = linkEntry {
+            Button {
+                watchlist.remove(id: e.id)
+            } label: {
+                actionLabel("已加入我的片单 · 点此移除", icon: "checkmark", done: true)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Button {
+                addToWatchlist()
+            } label: {
+                actionLabel("加入我的片单", icon: "plus", done: false)
+            }
+            .buttonStyle(.plain)
+            Text("片名 / 年份 / 海报用源里的数据；季集留空，打开详情时按豆瓣集数回填 —— 不按线路集数编季结构。")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func actionLabel(_ title: String, icon: String, done: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .bold))
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+        }
+        .foregroundColor(done ? Theme.sub : .white)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(done ? Theme.cardHi : Theme.red)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    /// 只写存档里已有的可选字段：title / type / year / cover（远程 vod_pic）。
+    /// type 由「线路里有没有多集」判断 —— 源接口没有电影/剧集字段；
+    /// seasons 故意不写：线路集数不等于正片季集，编错了逐集打卡会记错集。
+    private func addToWatchlist() {
+        let series = current.lines.contains { $0.episodes.count > 1 }
+        watchlist.add(title: merged.name,
+                      type: series ? "剧集" : "电影",
+                      year: merged.year,
+                      cover: merged.pic)
     }
 
     private func play(_ ep: VodEpisode, index: Int, lineName: String, lineCount: Int) {
