@@ -35,6 +35,7 @@
 		A1B2C3D4E5F6000000000048 /* VodPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000049 /* VodPlayback.swift */; };
 		A1B2C3D4E5F600000000004A /* VodBrowseModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000004B /* VodBrowseModel.swift */; };
 		A1B2C3D4E5F600000000004C /* VodTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000004D /* VodTabView.swift */; };
+		A1B2C3D4E5F600000000004E /* MarvelCountdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000004F /* MarvelCountdown.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -86,6 +87,7 @@
 		A1B2C3D4E5F6000000000049 /* VodPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodPlayback.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600000000004B /* VodBrowseModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodBrowseModel.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600000000004D /* VodTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodTabView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600000000004F /* MarvelCountdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarvelCountdown.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000044 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -155,6 +157,7 @@
 				A1B2C3D4E5F6000000000049 /* VodPlayback.swift */,
 				A1B2C3D4E5F600000000004B /* VodBrowseModel.swift */,
 				A1B2C3D4E5F600000000004D /* VodTabView.swift */,
+				A1B2C3D4E5F600000000004F /* MarvelCountdown.swift */,
 				A1B2C3D4E5F6000000000044 /* Info.plist */,
 			);
 			path = MarvelChecklist;
@@ -294,6 +297,7 @@
 		A1B2C3D4E5F6000000000048 /* VodPlayback.swift in Sources */,
 		A1B2C3D4E5F600000000004A /* VodBrowseModel.swift in Sources */,
 		A1B2C3D4E5F600000000004C /* VodTabView.swift in Sources */,
+		A1B2C3D4E5F600000000004E /* MarvelCountdown.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

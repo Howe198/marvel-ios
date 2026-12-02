@@ -30,6 +30,8 @@ struct HotView: View {
     @State private var reviewSeq = 0
     @State private var didBootstrap = false
     @State private var lastPull = Date.distantPast
+    /// 首页 hero 的一次性入场（淡入 + 8pt 上移），播一次就不再动，避免常驻动画拖慢滚动
+    @State private var heroIn = false
 
     // 首页搜索（第二批：搜索栏回到首页）。首页 = 第一个 tab「推荐」，
     // 与网页版 index.html 的首屏一致：搜索栏在热门海报之前。
@@ -105,6 +107,7 @@ struct HotView: View {
                         } else if sugFailed && searchActive {
                             searchFailed
                         } else {
+                            homeHero
                             if viewState == .failed {
                                 failedBanner
                             }
@@ -134,6 +137,158 @@ struct HotView: View {
         }
     }
 
+    // MARK: - 首页 hero：倒计时 + 近期热点（第六批第 4 步）
+
+    /* 特效方案（本 PR 先给方案 + 截图，等 wan 拍板再定稿）：
+     *   1. hero 卡背景 = 虚化的海报墙（只取热门池前 4 张）+ 黑红渐变压暗，静态，不循环动画；
+     *   2. 入场只用一次 0.45s 淡入 + 8pt 上移，之后这块不再动；
+     *   3. 倒计时数字用 contentTransition(.numericText()) 随秒换数字，不做扫光 / 流光。
+     * 三条都为了守住红线：不拖慢首页加载、不遮挡内容、不影响搜索与网格操作。
+     * 秒级刷新只包在 TimelineView 里 —— 重绘范围就是倒计时这几个字，不惊动整页。 */
+
+    /// 热点取「最近热门电影」这一板块**已经拉到**的池子前 8 条：不新引接口、不另写榜单。
+    /// bootstrap 会先用缓存把池子铺上，所以冷启动也有内容，不会空一块。
+    private var heroHot: [DoubanClient.HotItem] {
+        guard let movie = sections.first(where: { $0.key == "movie" }) else { return [] }
+        return Array(movie.pool.prefix(8))
+    }
+
+    /// hero 整体：倒计时卡 + 近期热点条。倒计时到点隐藏；热点没数据时整块不占位。
+    @ViewBuilder
+    private var homeHero: some View {
+        if MarvelCountdown.remaining() != nil || !heroHot.isEmpty {
+            VStack(spacing: 10) {
+                countdownCard
+                if !heroHot.isEmpty { hotFocusStrip }
+            }
+            .opacity(heroIn ? 1 : 0)
+            .offset(y: heroIn ? 0 : 8)
+            .onAppear {
+                guard !heroIn else { return }
+                withAnimation(.easeOut(duration: 0.45)) { heroIn = true }
+            }
+        }
+    }
+
+    /// 倒计时卡。到点后 MarvelCountdown.remaining 返回 nil，整块不渲染（规则见 MarvelCountdown 注释）。
+    private var countdownCard: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            if let left = MarvelCountdown.remaining(now: ctx.date) {
+                ZStack(alignment: .bottomLeading) {
+                    heroBackdrop
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 6) {
+                            Text("漫威主线")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Theme.red)
+                                .clipShape(Capsule())
+                            Text(MarvelCountdown.releaseText)
+                                .font(.system(size: 10))
+                                .foregroundColor(.white.opacity(0.75))
+                            Spacer(minLength: 0)
+                        }
+
+                        Text(MarvelCountdown.title)
+                            .font(.system(size: 21, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("距上映")
+                                .font(.system(size: 10))
+                                .foregroundColor(.white.opacity(0.7))
+                            Text("\(left.days)")
+                                .font(.system(size: 27, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white)
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                            Text("天")
+                                .font(.system(size: 10))
+                                .foregroundColor(.white.opacity(0.7))
+                            Text(String(format: "%02d:%02d:%02d", left.hours, left.minutes, left.seconds))
+                                .font(.system(size: 19, weight: .semibold, design: .rounded))
+                                .foregroundColor(.white)
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                                .padding(.leading, 2)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .padding(14)
+                }
+                .frame(height: 172)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("home-countdown")
+            }
+        }
+    }
+
+    /// 虚化海报墙 + 渐变压暗。图只加载小档、只管背景，失败就留渐变色，不重试不占位。
+    private var heroBackdrop: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.17, green: 0.05, blue: 0.07),
+                                    Color(red: 0.07, green: 0.08, blue: 0.11)],
+                           startPoint: .topTrailing, endPoint: .bottomLeading)
+            if !heroHot.isEmpty {
+                HStack(spacing: 5) {
+                    ForEach(heroHot.prefix(4)) { it in
+                        HeroWallTile(url: it.coverSmall.isEmpty ? it.cover : it.coverSmall)
+                            .frame(width: 60)
+                            .frame(maxHeight: .infinity)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, -16)
+                .blur(radius: 6)
+                .opacity(0.55)
+                .clipped()
+            }
+            // 压暗左侧，保证片名和倒计时数字在任何海报上都读得清
+            LinearGradient(colors: [Color.black.opacity(0.88),
+                                    Color.black.opacity(0.56),
+                                    Color.black.opacity(0.28)],
+                           startPoint: .leading, endPoint: .trailing)
+        }
+    }
+
+    /// 近期热点横条：复用热片卡（2:3 海报 + 片名 + 豆瓣分），点进去走同一条详情路径。
+    private var hotFocusStrip: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Text("近期热点")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Text("豆瓣热门 · 前 \(heroHot.count)")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+                Spacer(minLength: 0)
+                Text("点海报看详情")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 9) {
+                    ForEach(heroHot) { it in
+                        let l = land(for: it)
+                        NavigationLink {
+                            detail(for: it, landed: l)
+                        } label: {
+                            HotCard(item: it, land: l)
+                                .frame(width: 96)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+        }
+        .accessibilityIdentifier("home-hot-focus")
+    }
     // MARK: - 首页搜索
 
     /// 与「我的片单」页同款搜索框：点推荐进详情，详情里可加入我的片单。
@@ -925,6 +1080,42 @@ private struct HotCard: View {
         } catch {
             // 主档失败 → 小档重试一次；小档也失败 → 首字块（不再空转）
             if phase == 0 { phase = 1 } else { phase = 2; image = nil }
+        }
+    }
+}
+
+/* hero 背景墙的一小块：只当背景，不参与点击。
+ * 先看 PosterCache 里有没有（搜索 / 片单用过的同一张图），没有再拉小档一次；
+ * 失败就保持底色 —— 背景图丢了不影响任何功能，也不该重试。 */
+private struct HeroWallTile: View {
+    let url: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(Theme.cardHi)
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            }
+        }
+        .clipped()
+        .task(id: url) {
+            guard !url.isEmpty else { return }
+            if let hit = PosterCache.shared.remoteImage(url) { image = hit; return }
+            guard let u = URL(string: url) else { return }
+            var req = URLRequest(url: u)
+            // 豆瓣图床对空 Referer 会 418，与 HotCard 同一套头
+            req.setValue("https://movie.douban.com/", forHTTPHeaderField: "Referer")
+            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                         forHTTPHeaderField: "User-Agent")
+            req.cachePolicy = .returnCacheDataElseLoad
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  let http = resp as? HTTPURLResponse, http.statusCode == 200,
+                  let img = UIImage(data: data) else { return }
+            PosterCache.shared.setRemoteImage(url, img)
+            image = img
         }
     }
 }
