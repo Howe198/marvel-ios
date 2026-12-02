@@ -1,4 +1,6 @@
+import Foundation
 import SwiftUI
+import AVKit
 
 /* 影片详情页 —— 对应网页版点开一部片的那张卡 + 「加入我的片单」动作。
  *
@@ -19,6 +21,7 @@ struct HomeDetailView: View {
 
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var watchlist = WatchlistStore.shared
+    @ObservedObject private var vodSources = VodSourceStore.shared
 
     /// 详情（封面/简介/片长/类型）—— 搜索候选那条路要联网取；本地条目已有全部字段。
     /// 取不到就保持 nil，界面不留空白段、也不假装「暂无简介」是数据结论。
@@ -29,6 +32,28 @@ struct HomeDetailView: View {
     @State private var pickedSeason: Int?
     @State private var epNotice = ""
 
+    /// 点播：逐源查询结果、当前源/条目/线路、播放目标与错误提示。
+    @State private var playback: [SourcePlayback] = []
+    @State private var playbackLoading = false
+    @State private var playbackQueried = false
+    @State private var selectedSourceId: String?
+    @State private var selectedVodId: String?
+    @State private var selectedLine = 0
+    @State private var playTarget: PlayTarget?
+    @State private var playError = ""
+
+    private struct SourcePlayback: Identifiable {
+        let source: VodSource
+        let candidates: [VodItem]
+        let error: String?
+        var id: String { source.id }
+    }
+
+    private struct PlayTarget: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
+
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
@@ -38,6 +63,7 @@ struct HomeDetailView: View {
                     metaRow
                     ratingsRow
                     episodeCard
+                    playbackCard
                     whyBlock
                     introBlock
                     actionArea
@@ -64,6 +90,11 @@ struct HomeDetailView: View {
                 watchlist.setSeasons(id: e.id, seasons: seasons)
             }
             detailLoading = false
+        }
+        .task { await queryPlayback(force: false) }
+        .onChange(of: vodSources.sources) { _, _ in
+            // 增删改源后回到详情页：重新查一遍，状态不留在旧源上
+            Task { await queryPlayback(force: true) }
         }
         .toolbarBackground(Theme.bg, for: .navigationBar)
     }
@@ -469,6 +500,332 @@ struct HomeDetailView: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - 在线播放
+
+    /// 点播区：进入详情后逐源查询。未配置源 / 查询中 / 无结果 / 部分源失败都有明确状态。
+    /// 播放本身**不联动打卡**（第四批第 2 步明确不做）；联动方案写在 PR 里等 wan 定夺。
+    @ViewBuilder
+    private var playbackCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("在线播放")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Spacer()
+                if playbackLoading {
+                    ProgressView().scaleEffect(0.6).tint(Theme.dim)
+                } else if !vodSources.sources.isEmpty {
+                    Text("\(vodSources.sources.count) 个源")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.dim)
+                }
+            }
+
+            if vodSources.sources.isEmpty {
+                Text("未添加点播源")
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.sub)
+                Text("在线播放需要你自己添加点播源；App 不内置任何源地址。")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                NavigationLink {
+                    VodSourcesView()
+                } label: {
+                    Text("去添加点播源")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Theme.red)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            } else if playbackLoading && playback.isEmpty {
+                Text("正在查询 \(vodSources.sources.count) 个源…")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dim)
+            } else if let sp = selectedPlayback {
+                sourceTabs
+                sourceContent(sp)
+                failureNotes
+            } else {
+                Text("未找到播放源")
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.sub)
+                Text("已查 \(vodSources.sources.count) 个源，没有片名完全一致的结果。")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+                failureNotes
+                Button {
+                    Task { await queryPlayback(force: true) }
+                } label: {
+                    Text("重新查询")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Theme.red)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if !playError.isEmpty {
+                Text(playError)
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .fullScreenCover(item: $playTarget) { target in
+            VodPlayerView(url: target.url)
+                .ignoresSafeArea()
+        }
+    }
+
+    private var selectedPlayback: SourcePlayback? {
+        if let id = selectedSourceId,
+           let sp = playback.first(where: { $0.id == id && !$0.candidates.isEmpty }) {
+            return sp
+        }
+        return playback.first { !$0.candidates.isEmpty }
+    }
+
+    @ViewBuilder
+    private var sourceTabs: some View {
+        let usable = playback.filter { !$0.candidates.isEmpty }
+        if usable.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(usable) { sp in
+                        Button {
+                            selectedSourceId = sp.id
+                            selectedVodId = nil
+                            selectedLine = 0
+                            playError = ""
+                        } label: {
+                            Text(sp.source.name)
+                                .font(.system(size: 11,
+                                              weight: selectedPlayback?.id == sp.id ? .semibold : .regular))
+                                .foregroundColor(selectedPlayback?.id == sp.id ? .white : Theme.sub)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(selectedPlayback?.id == sp.id ? Theme.red : Theme.cardHi)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var failureNotes: some View {
+        let failed = playback.filter { $0.error != nil }
+        if !failed.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(failed) { sp in
+                    Text("\(sp.source.name)：\(sp.error ?? "查询失败")")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sourceContent(_ sp: SourcePlayback) -> some View {
+        let chosen = chosenItem(sp)
+        if sp.candidates.count > 1 && selectedVodId == nil {
+            Text("这个源有 \(sp.candidates.count) 条同名结果，先选一条：")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+            ForEach(sp.candidates) { item in
+                Button {
+                    selectedVodId = item.vodId
+                    selectedLine = 0
+                    playError = ""
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(item.name)
+                            .font(.system(size: 12))
+                            .foregroundColor(Theme.text)
+                            .lineLimit(1)
+                        if !item.year.isEmpty {
+                            Text(item.year)
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.dim)
+                        }
+                        Spacer(minLength: 4)
+                        Text("选这条")
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.red)
+                    }
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        } else if let item = chosen {
+            if sp.candidates.count > 1 {
+                Button("换一条同名结果") {
+                    selectedVodId = nil
+                    selectedLine = 0
+                    playError = ""
+                }
+                .font(.system(size: 10))
+                .foregroundColor(Theme.sub)
+                .buttonStyle(.plain)
+            }
+
+            let lines = item.lines
+            if lines.isEmpty {
+                Text("这个源返回的条目没有播放地址。")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+            } else {
+                if lines.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(lines.enumerated()), id: \.offset) { idx, line in
+                                Button {
+                                    selectedLine = idx
+                                    playError = ""
+                                } label: {
+                                    Text(line.name)
+                                        .font(.system(size: 10,
+                                                      weight: selectedLine == idx ? .semibold : .regular))
+                                        .foregroundColor(selectedLine == idx ? .white : Theme.sub)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(selectedLine == idx ? Theme.red : Theme.cardHi)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+
+                let idx = min(max(0, selectedLine), lines.count - 1)
+                let eps = lines[idx].episodes
+                if eps.isEmpty {
+                    Text("这条线路没有可播放的集。")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.dim)
+                } else {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5),
+                              spacing: 6) {
+                        ForEach(eps) { ep in
+                            Button {
+                                playEpisode(ep)
+                            } label: {
+                                Text(ep.name)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundColor(Theme.text)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 28)
+                                    .background(Theme.cardHi)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// 同源多条同名时：用户选过就用选中的，只有一条才自动用；多条未选 = nil（先让用户选）。
+    private func chosenItem(_ sp: SourcePlayback) -> VodItem? {
+        if let id = selectedVodId, let hit = sp.candidates.first(where: { $0.vodId == id }) {
+            return hit
+        }
+        return sp.candidates.count == 1 ? sp.candidates[0] : nil
+    }
+
+    private func playEpisode(_ ep: VodEpisode) {
+        guard let u = URL(string: ep.url), VodPlaybackSupport.canPlay(u) else {
+            playError = "该地址不支持播放"
+            return
+        }
+        playError = ""
+        playTarget = PlayTarget(url: u)
+    }
+
+    /// 逐源查询 + 片名归一化匹配。年份只用来在**同名多条**里收敛：
+    /// 唯一最接近才自动选，并列/没有年份就把候选列出来让用户选。
+    private func queryPlayback(force: Bool) async {
+        guard !playbackLoading else { return }
+        if !force && playbackQueried { return }
+        playbackQueried = true
+
+        let sources = vodSources.sources
+        guard !sources.isEmpty else {
+            await MainActor.run {
+                playback = []
+                selectedSourceId = nil
+                selectedVodId = nil
+                playbackLoading = false
+            }
+            return
+        }
+
+        await MainActor.run {
+            playbackLoading = true
+            playError = ""
+        }
+        let results = await VodClient.shared.searchAll(sources: sources, title: title)
+        let key = MatchKey.norm(title)
+        let targetYear = Self.firstYear(year)
+
+        let mapped: [SourcePlayback] = results.compactMap { r in
+            let exact = r.items.filter { MatchKey.norm($0.name) == key }
+            let ranked = Self.rankByYear(exact, target: targetYear)
+            if ranked.isEmpty && r.error == nil { return nil }
+            return SourcePlayback(source: r.source, candidates: ranked, error: r.error)
+        }
+
+        await MainActor.run {
+            playback = mapped
+            playbackLoading = false
+            if let cur = selectedSourceId,
+               mapped.contains(where: { $0.id == cur && !$0.candidates.isEmpty }) {
+                // 当前源还有结果，保留
+            } else {
+                selectedSourceId = mapped.first(where: { !$0.candidates.isEmpty })?.id
+            }
+            selectedVodId = nil
+            selectedLine = 0
+        }
+    }
+
+    private static func firstYear(_ s: String) -> Int? {
+        guard let re = try? NSRegularExpression(pattern: "\\d{4}") else { return nil }
+        let ns = s as NSString
+        guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else {
+            return nil
+        }
+        return Int(ns.substring(with: m.range))
+    }
+
+    private static func yearDistance(_ item: VodItem, _ target: Int?) -> Int {
+        guard let t = target, let y = firstYear(item.year) else { return 9999 }
+        return abs(y - t)
+    }
+
+    private static func rankByYear(_ items: [VodItem], target: Int?) -> [VodItem] {
+        guard items.count > 1, let t = target else { return items }
+        let sorted = items.sorted { yearDistance($0, t) < yearDistance($1, t) }
+        let best = yearDistance(sorted[0], t)
+        guard best != 9999 else { return sorted }
+        return sorted.filter { yearDistance($0, t) == best }
+    }
+
     // MARK: - 文案
 
     /// 「为什么值得看」= 小程序的 why（漫威/星战那批的主要文案）
@@ -583,5 +940,40 @@ struct HomeDetailView: View {
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// 播放地址的保守校验：只拒绝明确的非媒体扩展名；无扩展名 / php 之类交给 AVPlayer 试。
+/// 非 http(s) 一律拒绝，并给「该地址不支持播放」提示，不静默失败。
+enum VodPlaybackSupport {
+    static func canPlay(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return false
+        }
+        let ext = url.pathExtension.lowercased()
+        let bad: Set<String> = [
+            "html", "htm", "jpg", "jpeg", "png", "gif", "webp",
+            "css", "js", "json", "txt", "zip", "rar", "pdf",
+        ]
+        return !bad.contains(ext)
+    }
+}
+
+/// 系统 AVPlayerViewController 全屏播放（m3u8 / mp4 等由 AVFoundation 决定）。
+private struct VodPlayerView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let vc = AVPlayerViewController()
+        vc.player = AVPlayer(url: url)
+        vc.player?.play()
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
+
+    static func dismantleUIViewController(_ uiViewController: AVPlayerViewController, coordinator: ()) {
+        uiViewController.player?.pause()
+        uiViewController.player = nil
     }
 }
