@@ -12,6 +12,9 @@ struct MineView: View {
     @ObservedObject private var store = DataStore.shared
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var vodSources = VodSourceStore.shared
+    /// 第七批第 6 步：最近观看（本机位置记录，不进存档）。
+    @ObservedObject private var playMarks = PlayProgressStore.shared
+    @ObservedObject private var watchlist = WatchlistStore.shared
 
     @State private var exporting = false
     @State private var showImporter = false
@@ -39,6 +42,7 @@ struct MineView: View {
                     LazyVStack(spacing: 12) {
                         statsCard
                         monthCard
+                        recentCard
                         vodCard
                         archiveCard
                         badgesCard
@@ -138,6 +142,81 @@ struct MineView: View {
                     .foregroundColor(Theme.dim)
             }
         }
+    }
+
+    // MARK: - 最近观看（第七批第 6 步）
+
+    /// 「最近观看」：只读本机位置记录（native_play_marks_v1），最多 5 条，没看完的才有。
+    /// 位置：放在「我的」页「本月小结」与「点播源」之间 —— 点播源下面是数据与存档，
+    /// 「最近在看的」属于日常入口，靠上更容易点到（接口径由 wan 看图定）。
+    private var recentCard: some View {
+        let recent = playMarks.recent(5)
+        return Card(title: "⏱ 最近观看", sub: recent.isEmpty ? "" : "本机记录") {
+            if recent.isEmpty {
+                Text("还没有播放记录。在详情页点一集开始看，这里就会记下看到哪儿。")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(recent) { m in
+                    recentRow(m)
+                }
+                Text("只记「看到第几秒」用来续播；打卡仍按 90% 弹确认，跟这里无关。")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func recentRow(_ m: PlayMark) -> some View {
+        if let it = store.list(m.key)?.items.first(where: { $0.id == m.itemId }) {
+            NavigationLink {
+                HomeDetailView(item: it, listKey: m.key)
+            } label: { recentRowLabel(m) }
+            .buttonStyle(.plain)
+        } else if let e = watchlist.entries.first(where: { $0.id == m.itemId }) {
+            NavigationLink {
+                HomeDetailView(suggestion: DoubanClient.Suggestion(
+                    id: e.doubanId, title: e.title, subTitle: "", year: e.year,
+                    type: e.isSeries ? "tv" : "movie",
+                    cover: e.coverRemote, episode: 0))
+            } label: { recentRowLabel(m) }
+            .buttonStyle(.plain)
+        } else {
+            /* 条目已从清单/片单里移除：位置还留着，但这行打不开详情 ——
+             * 明说「已不在清单里」，不半开着一个点不动的行。 */
+            HStack(spacing: 10) {
+                recentRowLabel(m)
+                Text("已不在清单里")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+            }
+        }
+    }
+
+    private func recentRowLabel(_ m: PlayMark) -> some View {
+        HStack(spacing: 10) {
+            PosterView(path: m.cover, height: 50, corner: 5)
+                .frame(width: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(m.title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(Theme.text)
+                    .lineLimit(1)
+                Text(m.lineText)
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Theme.dim)
+        }
+        .contentShape(Rectangle())
     }
 
     // MARK: - 点播源

@@ -8,8 +8,13 @@ import AVKit
  * fileprivate/private 放宽到模块内可见），因为「点播」tab 的条目详情页
  * 与首页详情页要用同一套播放区 —— 播放的口径只能有一份。
  *
- * 分工不变：播放页只报「到 90% / 播完」，映射到哪一集、要不要写打卡
- * 都由调用它的详情页决定，播放层不碰存档。
+ * 分工不变：播放页只报「到 90% / 播完」和「现在看到第几秒」，映射到哪一集、
+ * 要不要写打卡都由调用它的详情页决定，播放层不碰存档。
+ *
+ * 第七批第 6 步加了两件只跟「看到哪儿」有关的事（不碰打卡口径）：
+ *   · `PlayTarget.startAt`：续播时从这一秒开始（0 = 从头）；
+ *   · `onProgress(位置, 时长)`：每 5 秒报一次，退出播放页时再补报最后一次，
+ *     由详情页决定记到哪个 (清单, 条目, 季, 集) —— 播放层仍然不碰存档。
  */
 /// 播放地址的保守校验：只拒绝明确的非媒体扩展名；无扩展名 / php 之类交给 AVPlayer 试。
 /// 非 http(s) 一律拒绝，并给「该地址不支持播放」提示，不静默失败。
@@ -42,6 +47,8 @@ struct PlayTarget: Identifiable {
     /// 本次线路的集数，用于「集数完全一致才映射」的判断。
     let lineCount: Int
     let promptOn: VodMilestone
+    /// 续播起点（秒）。0 = 从头播。第七批第 6 步新增。
+    var startAt: Double = 0
 }
 
 /// 播放页 + 「要标记吗」确认。只观察进度，不自动写打卡；
@@ -50,16 +57,21 @@ struct VodPlayerSheet: View {
     let target: PlayTarget
     let promptText: () -> String?
     let onConfirm: (PlayTarget) -> Void
+    /// 播放位置回调（每 5 秒 + 退出时各一次）；只记位置，不触发打卡。
+    let onProgress: (Double, Double) -> Void
 
     @State private var alertText = ""
     @State private var asked = false
 
     var body: some View {
-        VodPlayerView(url: target.url) { milestone in
+        VodPlayerView(url: target.url,
+                      startAt: target.startAt,
+                      onMilestone: { milestone in
             guard !asked, milestone == target.promptOn, let text = promptText() else { return }
             asked = true
             alertText = text
-        }
+        },
+                      onProgress: onProgress)
         .ignoresSafeArea()
         /* 播放页在屏上才放开横屏；退出时收回并把界面转回竖屏（规则见 PlayerOrientation）。 */
         .onAppear { PlayerOrientation.setPlaying(true) }
@@ -80,12 +92,15 @@ struct VodPlayerSheet: View {
 
 /// 系统 AVPlayerViewController 全屏播放（m3u8 / mp4 等由 AVFoundation 决定）。
 /// 进度观察：每秒一次，≥90% 报 .ninety；播到结尾报 .ended；同一会话各只报一次。
+/// 另外每 5 秒报一次位置（退出时补报最后一次），供「继续观看」使用。
 struct VodPlayerView: UIViewControllerRepresentable {
     let url: URL
+    var startAt: Double = 0
     let onMilestone: (VodMilestone) -> Void
+    var onProgress: ((Double, Double) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(url: url, onMilestone: onMilestone)
+        Coordinator(url: url, startAt: startAt, onMilestone: onMilestone, onProgress: onProgress)
     }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
@@ -108,16 +123,26 @@ struct VodPlayerView: UIViewControllerRepresentable {
 
     final class Coordinator {
         private let url: URL
+        private let startAt: Double
         private let onMilestone: (VodMilestone) -> Void
+        private let onProgress: ((Double, Double) -> Void)?
         private var player: AVPlayer?
         private var timeObserver: Any?
         private var endObserver: NSObjectProtocol?
         private var firedNinety = false
         private var firedEnded = false
+        private var seeked = false
+        private var lastPosition: Double = 0
+        private var lastDuration: Double = 0
+        private var lastSavedPosition: Double = 0
 
-        init(url: URL, onMilestone: @escaping (VodMilestone) -> Void) {
+        init(url: URL, startAt: Double,
+             onMilestone: @escaping (VodMilestone) -> Void,
+             onProgress: ((Double, Double) -> Void)?) {
             self.url = url
+            self.startAt = startAt
             self.onMilestone = onMilestone
+            self.onProgress = onProgress
         }
 
         func attach(_ player: AVPlayer) {
@@ -140,17 +165,44 @@ struct VodPlayerView: UIViewControllerRepresentable {
         }
 
         private func tick(_ time: CMTime) {
-            guard !firedNinety, let item = player?.currentItem else { return }
+            let secs = time.seconds
+            guard secs.isFinite, secs >= 0 else { return }
+
+            // 续播：第一次拿到有效时间时跳一次；跳完等下一个 tick 再判断 90%
+            if !seeked, startAt > 5 {
+                if secs > 0.2 {
+                    seeked = true
+                    player?.seek(to: CMTime(seconds: startAt, preferredTimescale: 600))
+                }
+                return
+            }
+
+            guard let item = player?.currentItem else { return }
             let duration = item.duration
-            // 直播 / 时长未知时 duration 不是数值，直接不判断（不猜、不弹）
-            guard duration.isNumeric, duration.seconds > 0 else { return }
-            if time.seconds / duration.seconds >= 0.9 {
+            // 直播 / 时长未知时 duration 不是数值：只记位置，不判断 90%（不猜、不弹）
+            guard duration.isNumeric, duration.seconds > 0 else {
+                remember(secs, 0)
+                return
+            }
+            let total = duration.seconds
+            remember(secs, total)
+            if !firedNinety, secs / total >= 0.9 {
                 firedNinety = true
                 onMilestone(.ninety)
             }
         }
 
+        /// 每 5 秒报一次位置；退出时由 detach 补报最后一次。
+        private func remember(_ position: Double, _ duration: Double) {
+            lastPosition = position
+            lastDuration = duration
+            guard abs(position - lastSavedPosition) >= 5 else { return }
+            lastSavedPosition = position
+            onProgress?(position, duration)
+        }
+
         func detach() {
+            if lastPosition > 0 { onProgress?(lastPosition, lastDuration) }
             if let o = timeObserver, let p = player { p.removeTimeObserver(o) }
             timeObserver = nil
             if let e = endObserver { NotificationCenter.default.removeObserver(e) }

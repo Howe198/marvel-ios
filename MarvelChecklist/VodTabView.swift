@@ -452,7 +452,8 @@ struct VodItemDetailView: View {
         .fullScreenCover(item: $playTarget) { target in
             VodPlayerSheet(target: target,
                            promptText: { promptMessage(for: target) },
-                           onConfirm: { confirmPlayback($0) })
+                           onConfirm: { confirmPlayback($0) },
+                           onProgress: { pos, dur in recordProgress(target, pos, dur) })
                 .ignoresSafeArea()
         }
     }
@@ -674,6 +675,28 @@ struct VodItemDetailView: View {
                                 lineName: lineName,
                                 lineCount: lineCount,
                                 promptOn: linkEntry?.isSeries == true ? .ninety : .ended)
+    }
+
+    /// 第七批第 6 步：点播 tab 里播过的片，如果已在「我的片单」里（linkEntry），
+    /// 也记下位置 —— 这样首页详情页的「继续」和「我的 → 最近观看」都能接上。
+    /// 不在片单里的片没有打卡落点，本步不记（PR 里写明这条边界）。
+    private func recordProgress(_ target: PlayTarget, _ position: Double, _ duration: Double) {
+        guard let e = linkEntry else { return }
+        let slot = localSlot(for: target)
+        PlayProgressStore.shared.record(PlayMark(key: WatchlistStore.storageKey,
+                                                 itemId: e.id,
+                                                 title: merged.name,
+                                                 cover: merged.pic,
+                                                 season: slot?.season ?? 0,
+                                                 episode: slot?.episode ?? 0,
+                                                 episodeIndex: target.episodeIndex ?? 0,
+                                                 episodeName: target.episodeName,
+                                                 lineName: target.lineName,
+                                                 lineCount: target.lineCount,
+                                                 position: position,
+                                                 duration: duration,
+                                                 updated: Date(),
+                                                 finished: false))
     }
 
     /// 点播第 i 集 → 片单条目的「季/集」。与第五批同一口径：只按集数完全一致映射。
