@@ -49,10 +49,8 @@ struct HomeDetailView: View {
         var id: String { source.id }
     }
 
-    private struct PlayTarget: Identifiable {
-        let id = UUID()
-        let url: URL
-    }
+    /* 播放会话 `PlayTarget` 与进度节点 `VodMilestone` 定义在文件末尾：
+     * 播放页只报「到 90% / 播完」，映射到哪一集、要不要写打卡都在详情页决定。 */
 
     var body: some View {
         ZStack {
@@ -522,7 +520,9 @@ struct HomeDetailView: View {
     // MARK: - 在线播放
 
     /// 点播区：进入详情后逐源查询。未配置源 / 查询中 / 无结果 / 部分源失败都有明确状态。
-    /// 播放本身**不联动打卡**（第四批第 2 步明确不做）；联动方案写在 PR 里等 wan 定夺。
+    /// 第五批第 4 步起播放有**显式确认**的打卡联动（规则见 playEpisode / confirmPlayback）：
+    /// 剧集播到 90% 弹一次「标记到第 N 集」，电影播完弹「标记为已看」；
+    /// 从不按时长静默写打卡，同一集已标记过就不再弹。
     @ViewBuilder
     private var playbackCard: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -597,7 +597,9 @@ struct HomeDetailView: View {
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .fullScreenCover(item: $playTarget) { target in
-            VodPlayerView(url: target.url)
+            VodPlayerSheet(target: target,
+                           promptText: { promptMessage(for: target) },
+                           onConfirm: { confirmPlayback($0) })
                 .ignoresSafeArea()
         }
     }
@@ -737,9 +739,12 @@ struct HomeDetailView: View {
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5),
                               spacing: 6) {
-                        ForEach(eps) { ep in
+                        ForEach(Array(eps.enumerated()), id: \.offset) { offset, ep in
                             Button {
-                                playEpisode(ep)
+                                /* 把「第几集 / 哪条线路 / 这条线路几集」一起带进播放会话，
+                                 * 播放完的确认才知道该记到哪一集。 */
+                                playEpisode(ep, index: offset + 1,
+                                            lineName: lines[idx].name, lineCount: eps.count)
                             } label: {
                                 Text(ep.name)
                                     .font(.system(size: 10, weight: .medium))
@@ -767,13 +772,79 @@ struct HomeDetailView: View {
         return sp.candidates.count == 1 ? sp.candidates[0] : nil
     }
 
-    private func playEpisode(_ ep: VodEpisode) {
+    private func playEpisode(_ ep: VodEpisode, index: Int, lineName: String, lineCount: Int) {
         guard let u = URL(string: ep.url), VodPlaybackSupport.canPlay(u) else {
             playError = "该地址不支持播放"
             return
         }
         playError = ""
-        playTarget = PlayTarget(url: u)
+        playTarget = PlayTarget(url: u,
+                                episodeIndex: index,
+                                episodeName: ep.name,
+                                lineName: lineName,
+                                lineCount: lineCount,
+                                promptOn: isSeries ? .ninety : .ended)
+    }
+
+    /// 点播分集序号 → 本地「季 / 集」。
+    ///
+    /// 第 4 步的映射规则（代码与 PR 同一份口径）：
+    ///   · 只按**集数完全一致**映射：这条线路返回的集数 == 本地总集数，才把第 i 个播放项
+    ///     对应到按季顺序摊平后的第 i 集；单季剧就是 1:1。
+    ///   · 合集拆条、缺集、带预告/花絮（集数对不上）一律**不映射** ——
+    ///     宁可这次不联动，也不把「第 3 集」错记成另一集。
+    ///   · 电影没有季集概念，走「播完 → 整条打卡」。
+    private func localSlot(for target: PlayTarget) -> (season: Int, episode: Int)? {
+        guard let idx = target.episodeIndex, idx >= 1 else { return nil }
+        let ss = SeasonMath.norm(seasons)
+        guard !ss.isEmpty, target.lineCount == SeasonMath.total(seasons) else { return nil }
+        var n = idx
+        for s in ss {
+            if n <= s.eps { return (s.n, n) }
+            n -= s.eps
+        }
+        return nil
+    }
+
+    /// 播放到节点时要问的那句话；返回 nil = 这条不该弹：
+    /// 不在本地清单 / 我的片单里（没有打卡落点）、集数对不上、
+    /// 或者这一集已经标记过（已标记到该集及以后，就不重复打扰）。
+    private func promptMessage(for target: PlayTarget) -> String? {
+        guard let ctx = episodeContext else { return nil }
+        if isSeries {
+            guard episodesTotal > 0, let slot = localSlot(for: target) else { return nil }
+            guard !progress.isEpisodeDone(ctx.key, ctx.id,
+                                          season: slot.season, episode: slot.episode) else {
+                return nil
+            }
+            if SeasonMath.norm(seasons).count > 1 {
+                return "看到第 \(slot.season) 季第 \(slot.episode) 集，标记到这一集？"
+            }
+            return "看到第 \(slot.episode) 集，标记到第 \(slot.episode) 集？"
+        }
+        guard !progress.isDone(ctx.key, ctx.id) else { return nil }
+        return "标记为已看？"
+    }
+
+    /// 用户点了「标记」才写打卡。
+    /// 会话 UUID 必须还是当前这次播放：关掉播放器或换集之后，旧会话的确认一律丢弃，
+    /// 不能把「第 3 集看完」记到刚点的第 4 集上。
+    private func confirmPlayback(_ target: PlayTarget) {
+        guard playTarget?.id == target.id, let ctx = episodeContext else { return }
+        if isSeries {
+            guard episodesTotal > 0, let slot = localSlot(for: target) else { return }
+            guard !progress.isEpisodeDone(ctx.key, ctx.id,
+                                          season: slot.season, episode: slot.episode) else {
+                return
+            }
+            // 与逐集面板同一个 toggleEpisode：点第 N 集补齐前面的集，语义不分叉
+            _ = progress.toggleEpisode(ctx.key, ctx.id, seasons: seasons,
+                                       season: slot.season, episode: slot.episode)
+        } else {
+            guard !progress.isDone(ctx.key, ctx.id) else { return }
+            // 电影：与手动「标记已看」完全同一条路径（含烟花）
+            progress.toggle(ctx.key, ctx.id)
+        }
     }
 
     /// 逐源查询 + 片名归一化匹配。年份只用来在**同名多条**里收敛：
@@ -978,21 +1049,132 @@ enum VodPlaybackSupport {
     }
 }
 
+/// 播放进度节点：剧集在 90% 问一次，电影在播完问一次。
+fileprivate enum VodMilestone { case ninety, ended }
+
+/// 一次播放会话。带上「第几集 / 哪条线路 / 这条线路几集」，
+/// 播放页只负责报节点，映射与写打卡都由详情页决定（播放层不直接碰存档）。
+fileprivate struct PlayTarget: Identifiable {
+    let id = UUID()
+    let url: URL
+    /// 1 起的点播集序号；电影为 nil。
+    let episodeIndex: Int?
+    let episodeName: String
+    let lineName: String
+    /// 本次线路的集数，用于「集数完全一致才映射」的判断。
+    let lineCount: Int
+    let promptOn: VodMilestone
+}
+
+/// 播放页 + 「要标记吗」确认。只观察进度，不自动写打卡；
+/// 点「标记」才把这次会话回调给详情页。
+private struct VodPlayerSheet: View {
+    let target: PlayTarget
+    let promptText: () -> String?
+    let onConfirm: (PlayTarget) -> Void
+
+    @State private var alertText = ""
+    @State private var asked = false
+
+    var body: some View {
+        VodPlayerView(url: target.url) { milestone in
+            guard !asked, milestone == target.promptOn, let text = promptText() else { return }
+            asked = true
+            alertText = text
+        }
+        .ignoresSafeArea()
+        .alert(alertText, isPresented: Binding(
+            get: { !alertText.isEmpty },
+            set: { if !$0 { alertText = "" } })) {
+            Button("标记") {
+                onConfirm(target)
+                alertText = ""
+            }
+            Button("不改", role: .cancel) { alertText = "" }
+        } message: {
+            Text("只在你点「标记」时写打卡；剧集按逐集规则补齐前面的集，不会按时长自动标记。")
+        }
+    }
+}
+
 /// 系统 AVPlayerViewController 全屏播放（m3u8 / mp4 等由 AVFoundation 决定）。
+/// 进度观察：每秒一次，≥90% 报 .ninety；播到结尾报 .ended；同一会话各只报一次。
 private struct VodPlayerView: UIViewControllerRepresentable {
     let url: URL
+    let onMilestone: (VodMilestone) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(url: url, onMilestone: onMilestone)
+    }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
-        vc.player = AVPlayer(url: url)
-        vc.player?.play()
+        let player = AVPlayer(url: url)
+        context.coordinator.attach(player)
+        vc.player = player
+        player.play()
         return vc
     }
 
     func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
 
-    static func dismantleUIViewController(_ uiViewController: AVPlayerViewController, coordinator: ()) {
+    static func dismantleUIViewController(_ uiViewController: AVPlayerViewController,
+                                          coordinator: Coordinator) {
+        coordinator.detach()
         uiViewController.player?.pause()
         uiViewController.player = nil
+    }
+
+    final class Coordinator {
+        private let url: URL
+        private let onMilestone: (VodMilestone) -> Void
+        private var player: AVPlayer?
+        private var timeObserver: Any?
+        private var endObserver: NSObjectProtocol?
+        private var firedNinety = false
+        private var firedEnded = false
+
+        init(url: URL, onMilestone: @escaping (VodMilestone) -> Void) {
+            self.url = url
+            self.onMilestone = onMilestone
+        }
+
+        func attach(_ player: AVPlayer) {
+            self.player = player
+            let interval = CMTime(seconds: 1, preferredTimescale: 600)
+            timeObserver = player.addPeriodicTimeObserver(forInterval: interval,
+                                                         queue: .main) { [weak self] time in
+                self?.tick(time)
+            }
+            if let item = player.currentItem {
+                endObserver = NotificationCenter.default.addObserver(
+                    forName: .AVPlayerItemDidPlayToEndTime,
+                    object: item,
+                    queue: .main) { [weak self] _ in
+                        guard let self, !self.firedEnded else { return }
+                        self.firedEnded = true
+                        self.onMilestone(.ended)
+                    }
+            }
+        }
+
+        private func tick(_ time: CMTime) {
+            guard !firedNinety, let item = player?.currentItem else { return }
+            let duration = item.duration
+            // 直播 / 时长未知时 duration 不是数值，直接不判断（不猜、不弹）
+            guard duration.isNumeric, duration.seconds > 0 else { return }
+            if time.seconds / duration.seconds >= 0.9 {
+                firedNinety = true
+                onMilestone(.ninety)
+            }
+        }
+
+        func detach() {
+            if let o = timeObserver, let p = player { p.removeTimeObserver(o) }
+            timeObserver = nil
+            if let e = endObserver { NotificationCenter.default.removeObserver(e) }
+            endObserver = nil
+            player = nil
+        }
     }
 }
