@@ -3,6 +3,20 @@ import Foundation
 /* 与 tools/export-data.mjs 的产物一一对应。
  * 字段全部非可选（导出时已归一化成字符串/整型），避免原生端到处解包；
  * 只有 min 允许为空——源数据里本来就有取不到片长的条目。 */
+/* 评分文案统一成一位小数（第七批第 3 步）。
+ * 起因：豆瓣接口的 rating.value 是 Double，直接 String(describing:) 会把二进制尾数
+ * 抖出来（截图「豆瓣 9.1999999999999999」），详情 chip、清单行、热门卡都会中招。
+ * 口径：能解析成数字就 %.1f（"9.1999…" → "9.2"、"8" → "8.0"）；
+ * 解析不了的原样返回（"—"、"88%"、空串一律不动，不硬编、不补 .0）。
+ * Locale 固定 en_US_POSIX，避免小数点在别的地区变成逗号。 */
+enum RateText {
+    static func one(_ raw: String) -> String {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let v = Double(t) else { return t }
+        return String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), v)
+    }
+}
+
 struct NativeData: Codable {
     let generatedAt: String
     let source: String

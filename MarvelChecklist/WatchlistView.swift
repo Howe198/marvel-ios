@@ -305,7 +305,7 @@ private struct WatchRow: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(done ? Theme.dim : Theme.text)
                     .lineLimit(2)
-                let bits = [entry.year, entry.type, entry.d.isEmpty ? "" : "豆瓣 \(entry.d)"]
+                let bits = [entry.year, entry.type, entry.d.isEmpty ? "" : "豆瓣 \(RateText.one(entry.d))"]
                     .filter { !$0.isEmpty }
                 if !bits.isEmpty {
                     Text(bits.joined(separator: " · "))
