@@ -22,6 +22,8 @@ struct HomeDetailView: View {
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var watchlist = WatchlistStore.shared
     @ObservedObject private var vodSources = VodSourceStore.shared
+    /// 第七批第 6 步：只看「看到哪儿」（本地键 native_play_marks_v1，不进存档）。
+    @ObservedObject private var playMarks = PlayProgressStore.shared
 
     /// 详情（封面/简介/片长/类型）—— 搜索候选那条路要联网取；本地条目已有全部字段。
     /// 取不到就保持 nil，界面不留空白段、也不假装「暂无简介」是数据结论。
@@ -543,6 +545,40 @@ struct HomeDetailView: View {
                 }
             }
 
+            /* 第七批第 6 步：本地有「看到第几秒」就出一行「继续第 N 集 · 还剩 X 分钟」。
+             * 只用本地记录（native_play_marks_v1），点它按记下的线路/序号重新查源拿地址，
+             * 不存任何源站 URL；查不到就明确报错，不悄悄从头播。 */
+            if let mark = resumeMark, !vodSources.sources.isEmpty {
+                Button {
+                    resume(mark)
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "play.circle.fill")
+                            .font(.system(size: 22))
+                            .foregroundColor(Theme.red)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(mark.episodeText.isEmpty ? "继续观看" : "继续" + mark.episodeText)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(Theme.text)
+                            Text(mark.remainText + " · 从上次位置接着播")
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.dim)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(Theme.dim)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(Theme.cardHi)
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("resume-play")
+            }
+
             if vodSources.sources.isEmpty {
                 Text("未添加点播源")
                     .font(.system(size: 12))
@@ -602,7 +638,8 @@ struct HomeDetailView: View {
         .fullScreenCover(item: $playTarget) { target in
             VodPlayerSheet(target: target,
                            promptText: { promptMessage(for: target) },
-                           onConfirm: { confirmPlayback($0) })
+                           onConfirm: { confirmPlayback($0) },
+                           onProgress: { pos, dur in recordProgress(target, pos, dur) })
                 .ignoresSafeArea()
         }
     }
@@ -775,7 +812,8 @@ struct HomeDetailView: View {
         return sp.candidates.count == 1 ? sp.candidates[0] : nil
     }
 
-    private func playEpisode(_ ep: VodEpisode, index: Int, lineName: String, lineCount: Int) {
+    private func playEpisode(_ ep: VodEpisode, index: Int, lineName: String, lineCount: Int,
+                             startAt: Double = 0) {
         guard let u = URL(string: ep.url), VodPlaybackSupport.canPlay(u) else {
             playError = "该地址不支持播放"
             return
@@ -786,7 +824,63 @@ struct HomeDetailView: View {
                                 episodeName: ep.name,
                                 lineName: lineName,
                                 lineCount: lineCount,
-                                promptOn: isSeries ? .ninety : .ended)
+                                promptOn: isSeries ? .ninety : .ended,
+                                startAt: startAt)
+    }
+
+    /// 当前条目最新的一条「还没看完」记录（没有 = 不出「继续」行）。
+    private var resumeMark: PlayMark? {
+        guard let ctx = episodeContext else { return nil }
+        return playMarks.latest(key: ctx.key, itemId: ctx.id)
+    }
+
+    /// 续播：确保有查询结果 → 优先同名线路 → 同序号那一集 → 从记下的位置开始。
+    /// 线路换了、集数不一样时按「同序号」降级（并在 PR 里写明这个降级），不静默从头播。
+    private func resume(_ mark: PlayMark) {
+        Task { @MainActor in
+            if playback.isEmpty { await queryPlayback(force: false) }
+            guard let sp = selectedPlayback else {
+                playError = "这次没查到可播放的源，稍后再试；位置已记在本机"
+                return
+            }
+            guard let item = chosenItem(sp) ?? sp.candidates.first else {
+                playError = "这个源没有同名结果，先在上面选一条"
+                return
+            }
+            var lineIdx = item.lines.firstIndex { $0.name == mark.lineName } ?? 0
+            if !item.lines.indices.contains(lineIdx) { lineIdx = 0 }
+            guard item.lines.indices.contains(lineIdx), !item.lines[lineIdx].episodes.isEmpty else {
+                playError = "这条线路没有可播放的集"
+                return
+            }
+            let eps = item.lines[lineIdx].episodes
+            let idx = min(max(1, mark.episodeIndex), eps.count)
+            selectedLine = lineIdx
+            playEpisode(eps[idx - 1], index: idx,
+                        lineName: item.lines[lineIdx].name, lineCount: eps.count,
+                        startAt: mark.position)
+        }
+    }
+
+    /// 播放器每 5 秒报一次位置（退出时补报），这里换成本地记录 —— 只记位置，不写打卡。
+    private func recordProgress(_ target: PlayTarget, _ position: Double, _ duration: Double) {
+        guard let ctx = episodeContext else { return }
+        let slot = localSlot(for: target)
+        let mark = PlayMark(key: ctx.key,
+                            itemId: ctx.id,
+                            title: title,
+                            cover: coverPath,
+                            season: slot?.season ?? 0,
+                            episode: slot?.episode ?? 0,
+                            episodeIndex: target.episodeIndex ?? 0,
+                            episodeName: target.episodeName,
+                            lineName: target.lineName,
+                            lineCount: target.lineCount,
+                            position: position,
+                            duration: duration,
+                            updated: Date(),
+                            finished: false)
+        playMarks.record(mark)
     }
 
     /// 点播分集序号 → 本地「季 / 集」。
