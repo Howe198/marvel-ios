@@ -63,6 +63,8 @@ struct TopicsView: View {
         let done: Int
         let total: Int
         let meta: String
+        /// 主题视觉：该专题/清单的第一张库内海报（真实片）。没有就是空串，卡片退回 emoji。
+        let poster: String
         let topic: TopicDef?
         let list: ListDef?
     }
@@ -80,6 +82,7 @@ struct TopicsView: View {
                                done: s.done,
                                total: s.total,
                                meta: metaLine(topic, s),
+                               poster: posterOf(topic),
                                topic: topic,
                                list: nil))
         }
@@ -92,10 +95,19 @@ struct TopicsView: View {
                                done: progress.count(list.storageKey),
                                total: totalOf(list),
                                meta: "",
+                               poster: list.items.first?.cover ?? "",
                                topic: nil,
                                list: list))
         }
         return out
+    }
+
+    /// 专题卡的主题视觉：取第一个子清单的第一张海报（真实片，不挑不编）。
+    private func posterOf(_ topic: TopicDef) -> String {
+        for entry in topic.entries {
+            if let cover = store.list(entry.list)?.items.first?.cover, !cover.isEmpty { return cover }
+        }
+        return ""
     }
 
     /// 该清单实际有多少条：静态清单用数据里的 count，我的片单数用户自建的那批。
@@ -213,12 +225,22 @@ private struct CatalogCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            /* 主题视觉（第七批第 5 步）：46×46 的 emoji 块换成 52×78 的海报缩略图，
+             * 不再是一排图标卡。海报读不到就退回 emoji —— 不贴假图。 */
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(card.tone.opacity(0.16))
-                    .frame(width: 46, height: 46)
-                Text(card.icon)
-                    .font(.system(size: 22))
+                    .frame(width: 52, height: 78)
+                if !card.poster.isEmpty, let img = PosterCache.shared.image(card.poster) {
+                    Image(uiImage: img)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 52, height: 78)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                } else {
+                    Text(card.icon)
+                        .font(.system(size: 26))
+                }
             }
 
             VStack(alignment: .leading, spacing: 5) {
