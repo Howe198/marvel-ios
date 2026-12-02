@@ -131,6 +131,12 @@ final class ScreenshotTests: XCTestCase {
         _ = wait(app.navigationBars["我的"], 6)
         shot(app, "08-mine")
 
+        // 09 点播（第六批第 2 步新增 tab）：模拟器上不配置点播源，空态就是这一屏的确定状态；
+        // 有源时的最近更新 / 分类 / 搜索要真机验，截图流程不伪造源。
+        app.tabBars.buttons["点播"].tap()
+        _ = wait(app.navigationBars["点播"], 6)
+        shot(app, "09-vod")
+
         // 02 首页搜索（蜘蛛侠）放在最后：键盘弹出后不再切 tab，避免 TabBar 被键盘挡住。
         app.tabBars.buttons["推荐"].tap()
         let field = app.textFields["home-search-field"]

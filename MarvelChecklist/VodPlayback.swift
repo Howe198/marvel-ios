@@ -1,0 +1,158 @@
+import Foundation
+import SwiftUI
+import AVKit
+
+/* 点播播放层：地址校验、播放会话、播放页与「要不要标记」确认。
+ *
+ * 第六批第 2 步从 HomeDetailView.swift 原样搬出来（代码未改逻辑，只把
+ * fileprivate/private 放宽到模块内可见），因为「点播」tab 的条目详情页
+ * 与首页详情页要用同一套播放区 —— 播放的口径只能有一份。
+ *
+ * 分工不变：播放页只报「到 90% / 播完」，映射到哪一集、要不要写打卡
+ * 都由调用它的详情页决定，播放层不碰存档。
+ */
+/// 播放地址的保守校验：只拒绝明确的非媒体扩展名；无扩展名 / php 之类交给 AVPlayer 试。
+/// 非 http(s) 一律拒绝，并给「该地址不支持播放」提示，不静默失败。
+enum VodPlaybackSupport {
+    static func canPlay(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return false
+        }
+        let ext = url.pathExtension.lowercased()
+        let bad: Set<String> = [
+            "html", "htm", "jpg", "jpeg", "png", "gif", "webp",
+            "css", "js", "json", "txt", "zip", "rar", "pdf",
+        ]
+        return !bad.contains(ext)
+    }
+}
+
+/// 播放进度节点：剧集在 90% 问一次，电影在播完问一次。
+enum VodMilestone { case ninety, ended }
+
+/// 一次播放会话。带上「第几集 / 哪条线路 / 这条线路几集」，
+/// 播放页只负责报节点，映射与写打卡都由详情页决定（播放层不直接碰存档）。
+struct PlayTarget: Identifiable {
+    let id = UUID()
+    let url: URL
+    /// 1 起的点播集序号；电影为 nil。
+    let episodeIndex: Int?
+    let episodeName: String
+    let lineName: String
+    /// 本次线路的集数，用于「集数完全一致才映射」的判断。
+    let lineCount: Int
+    let promptOn: VodMilestone
+}
+
+/// 播放页 + 「要标记吗」确认。只观察进度，不自动写打卡；
+/// 点「标记」才把这次会话回调给详情页。
+struct VodPlayerSheet: View {
+    let target: PlayTarget
+    let promptText: () -> String?
+    let onConfirm: (PlayTarget) -> Void
+
+    @State private var alertText = ""
+    @State private var asked = false
+
+    var body: some View {
+        VodPlayerView(url: target.url) { milestone in
+            guard !asked, milestone == target.promptOn, let text = promptText() else { return }
+            asked = true
+            alertText = text
+        }
+        .ignoresSafeArea()
+        .alert(alertText, isPresented: Binding(
+            get: { !alertText.isEmpty },
+            set: { if !$0 { alertText = "" } })) {
+            Button("标记") {
+                onConfirm(target)
+                alertText = ""
+            }
+            Button("不改", role: .cancel) { alertText = "" }
+        } message: {
+            Text("只在你点「标记」时写打卡；剧集按逐集规则补齐前面的集，不会按时长自动标记。")
+        }
+    }
+}
+
+/// 系统 AVPlayerViewController 全屏播放（m3u8 / mp4 等由 AVFoundation 决定）。
+/// 进度观察：每秒一次，≥90% 报 .ninety；播到结尾报 .ended；同一会话各只报一次。
+struct VodPlayerView: UIViewControllerRepresentable {
+    let url: URL
+    let onMilestone: (VodMilestone) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(url: url, onMilestone: onMilestone)
+    }
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let vc = AVPlayerViewController()
+        let player = AVPlayer(url: url)
+        context.coordinator.attach(player)
+        vc.player = player
+        player.play()
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
+
+    static func dismantleUIViewController(_ uiViewController: AVPlayerViewController,
+                                          coordinator: Coordinator) {
+        coordinator.detach()
+        uiViewController.player?.pause()
+        uiViewController.player = nil
+    }
+
+    final class Coordinator {
+        private let url: URL
+        private let onMilestone: (VodMilestone) -> Void
+        private var player: AVPlayer?
+        private var timeObserver: Any?
+        private var endObserver: NSObjectProtocol?
+        private var firedNinety = false
+        private var firedEnded = false
+
+        init(url: URL, onMilestone: @escaping (VodMilestone) -> Void) {
+            self.url = url
+            self.onMilestone = onMilestone
+        }
+
+        func attach(_ player: AVPlayer) {
+            self.player = player
+            let interval = CMTime(seconds: 1, preferredTimescale: 600)
+            timeObserver = player.addPeriodicTimeObserver(forInterval: interval,
+                                                         queue: .main) { [weak self] time in
+                self?.tick(time)
+            }
+            if let item = player.currentItem {
+                endObserver = NotificationCenter.default.addObserver(
+                    forName: .AVPlayerItemDidPlayToEndTime,
+                    object: item,
+                    queue: .main) { [weak self] _ in
+                        guard let self, !self.firedEnded else { return }
+                        self.firedEnded = true
+                        self.onMilestone(.ended)
+                    }
+            }
+        }
+
+        private func tick(_ time: CMTime) {
+            guard !firedNinety, let item = player?.currentItem else { return }
+            let duration = item.duration
+            // 直播 / 时长未知时 duration 不是数值，直接不判断（不猜、不弹）
+            guard duration.isNumeric, duration.seconds > 0 else { return }
+            if time.seconds / duration.seconds >= 0.9 {
+                firedNinety = true
+                onMilestone(.ninety)
+            }
+        }
+
+        func detach() {
+            if let o = timeObserver, let p = player { p.removeTimeObserver(o) }
+            timeObserver = nil
+            if let e = endObserver { NotificationCenter.default.removeObserver(e) }
+            endObserver = nil
+            player = nil
+        }
+    }
+}
