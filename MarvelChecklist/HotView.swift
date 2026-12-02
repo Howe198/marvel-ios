@@ -703,11 +703,12 @@ private struct HotCard: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.cardHi)
                 if let image {
-                    // 整张剧照完整可见：固定高度、按比例 fit，左右留边也不裁任何一边
-                    // （原来是 fill + clipped，人物/片名会被裁掉，p2 真机反馈的重点之一）。
+                    /* 网格卡片：aspect fill 铺满卡片槽（竖图 + 宽槽原来 fit 会左右留暗边）。
+                     * 允许上下裁切，这是第三批为「网格填满」定的口径；
+                     * 详情页 / 清单 / 专题的剧照仍走 PosterView 的 fit，整图可见，不要混。 */
                     Image(uiImage: image)
                         .resizable()
-                        .aspectRatio(contentMode: .fit)
+                        .aspectRatio(contentMode: .fill)
                 } else if phase >= 2 || url.isEmpty {
                     Text(String(item.title.prefix(1)))
                         .font(.system(size: 20, weight: .semibold))
