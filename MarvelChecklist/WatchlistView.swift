@@ -17,6 +17,8 @@ struct WatchlistView: View {
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var watchlist = WatchlistStore.shared
     @ObservedObject private var store = DataStore.shared
+    /// 第七批第 7 步：片单剧集「有新集」提示（只存本机，打开 App 时检查）。
+    @ObservedObject private var updates = UpdateAlertStore.shared
 
     @State private var pendingDelete: WatchlistStore.Entry?
     @State private var showDeleteConfirm = false
@@ -77,6 +79,8 @@ struct WatchlistView: View {
                                 WatchRow(
                                     entry: row.entry,
                                     done: row.done,
+                                    update: updates.hit(for: row.entry.id)?.latest,
+                                    onAck: { updates.acknowledge(row.entry.id) },
                                     onToggle: { progress.toggle(WatchlistStore.storageKey, row.entry.id) },
                                     onDelete: {
                                         pendingDelete = row.entry
@@ -261,10 +265,17 @@ struct WatchlistView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Theme.text)
             Spacer()
-            if doneCount > 0 {
-                Text("已看 \(doneCount)")
-                    .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
+            HStack(spacing: 8) {
+                if !updates.pending.isEmpty {
+                    Text("\(updates.pending.count) 部有更新")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Theme.red)
+                }
+                if doneCount > 0 {
+                    Text("已看 \(doneCount)")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.dim)
+                }
             }
         }
         .padding(.bottom, 2)
@@ -291,6 +302,9 @@ struct WatchlistView: View {
 private struct WatchRow: View {
     let entry: WatchlistStore.Entry
     let done: Bool
+    /// 源上的最新集数；nil = 没有提示。只来自本机记录，打开 App 时检查。
+    let update: Int?
+    let onAck: () -> Void
     let onToggle: () -> Void
     let onDelete: () -> Void
 
@@ -312,6 +326,23 @@ private struct WatchRow: View {
                         .font(.system(size: 10))
                         .foregroundColor(Theme.dim)
                         .lineLimit(1)
+                }
+                if let up = update {
+                    Button(action: onAck) {
+                        HStack(spacing: 4) {
+                            Circle().fill(Theme.red).frame(width: 6, height: 6)
+                            Text("更新到第 \(up) 集")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(Theme.red)
+                            Text("点掉")
+                                .font(.system(size: 9))
+                                .foregroundColor(Theme.dim)
+                        }
+                        .padding(.vertical, 1)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("update-badge-\(entry.id)")
                 }
                 if !entry.note.isEmpty {
                     Text(entry.note)

@@ -65,6 +65,12 @@ struct RootView: View {
             FireworksHost()
                 .zIndex(999)
         }
+        /* 第七批第 7 步：打开 App 时检查一次片单剧集有没有新集（每次启动最多一次，
+         * 6 小时内不重复打源站；没有源 / 查不到就静默跳过，不挂错提醒）。 */
+        .task {
+            await UpdateAlertStore.shared.check(entries: WatchlistStore.shared.entries,
+                                                sources: VodSourceStore.shared.sources)
+        }
     }
 }
 
