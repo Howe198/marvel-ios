@@ -12,6 +12,8 @@ import SwiftUI
  * 搜索建议、备注、彩蛋计时都还没移植。 */
 struct ListDetailView: View {
     let list: ListDef
+    /// 专题里进来的清单用大行（第七批第 4 步）；清单 tab 进来的不带这个参数，保持原尺寸。
+    var largeRows: Bool = false
 
     @ObservedObject private var progress = ProgressStore.shared
 
@@ -171,6 +173,6 @@ struct ListDetailView: View {
     }
 
     private func row(_ item: Item) -> some View {
-        ItemRowView(item: item, storageKey: list.storageKey, showsTierLabel: true)
+        ItemRowView(item: item, storageKey: list.storageKey, showsTierLabel: true, large: largeRows)
     }
 }
