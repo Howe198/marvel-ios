@@ -1,0 +1,347 @@
+import Foundation
+import Combine
+
+/* 点播源（MacCMS 标准接口）客户端与本地源配置。
+ *
+ * 版权与来源口径（第四批硬约束）：
+ *   · App **不内置任何源地址、源名单**；源由用户自己在「我的 → 点播源」里添加。
+ *   · 代码、示例、测试数据里只出现假域名（example.test / invalid），不出现真实源。
+ *   · 源配置只存本机 UserDefaults，键 `native_vod_sources_v1`；**不进存档导出/导入**。
+ */
+
+// MARK: - 源配置
+
+enum VodStatus: String, Codable {
+    case unknown, checking, ok, unreachable, invalid
+
+    var text: String {
+        switch self {
+        case .unknown: return "未检测"
+        case .checking: return "检测中"
+        case .ok: return "可用"
+        case .unreachable: return "连不上"
+        case .invalid: return "格式不对"
+        }
+    }
+}
+
+struct VodSource: Identifiable, Codable, Equatable {
+    let id: String
+    var name: String
+    /// 接口基地址：通常是 .../api.php/provide/vod/ 或 .../apijson.php
+    var base: String
+    var status: VodStatus
+    /// 上次检测时间（ms）；未检测为 nil
+    var checkedAt: Int?
+
+    init(id: String = UUID().uuidString, name: String, base: String,
+         status: VodStatus = .unknown, checkedAt: Int? = nil) {
+        self.id = id
+        self.name = name
+        self.base = base
+        self.status = status
+        self.checkedAt = checkedAt
+    }
+}
+
+/// 源配置的本地存储。**不要**把这个键加进 Archive：源不进存档互通。
+final class VodSourceStore: ObservableObject {
+    static let shared = VodSourceStore()
+    static let storageKey = "native_vod_sources_v1"
+
+    @Published private(set) var sources: [VodSource] = []
+
+    private init() { load() }
+
+    func source(id: String) -> VodSource? {
+        sources.first { $0.id == id }
+    }
+
+    @discardableResult
+    func add(name: String, base: String) -> VodSource {
+        let s = VodSource(name: name, base: base)
+        sources.append(s)
+        save()
+        return s
+    }
+
+    func update(id: String, name: String, base: String) {
+        guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        sources[i].name = name
+        sources[i].base = base
+        // 地址变了，旧状态不再可信；由调用方重新检测
+        sources[i].status = .unknown
+        sources[i].checkedAt = nil
+        save()
+    }
+
+    func remove(id: String) {
+        sources.removeAll { $0.id == id }
+        save()
+    }
+
+    func setStatus(id: String, status: VodStatus) {
+        guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        sources[i].status = status
+        if status != .checking {
+            sources[i].checkedAt = Int(Date().timeIntervalSince1970 * 1000)
+        }
+        save()
+    }
+
+    private func load() {
+        guard let raw = UserDefaults.standard.data(forKey: Self.storageKey),
+              let list = try? JSONDecoder().decode([VodSource].self, from: raw) else { return }
+        // 上次退出时卡在「检测中」的，重启后复位为未检测，避免永远转圈。
+        sources = list.map { s in
+            var c = s
+            if c.status == .checking { c.status = .unknown }
+            return c
+        }
+    }
+
+    private func save() {
+        guard let raw = try? JSONEncoder().encode(sources) else { return }
+        UserDefaults.standard.set(raw, forKey: Self.storageKey)
+    }
+}
+
+// MARK: - 解析后的点播数据
+
+struct VodEpisode: Identifiable, Equatable {
+    let name: String
+    let url: String
+    var id: String { name + "|" + url }
+}
+
+struct VodLine: Identifiable, Equatable {
+    /// 线路名（vod_play_from 的一段）
+    let name: String
+    let episodes: [VodEpisode]
+    var id: String { name }
+}
+
+struct VodItem: Identifiable, Equatable {
+    let sourceId: String
+    let sourceName: String
+    let vodId: String
+    let name: String
+    let year: String
+    let pic: String
+    let lines: [VodLine]
+    var id: String { sourceId + ":" + vodId }
+}
+
+/// 多源查询里一个源的结果：单源失败不抛给上层，带 error 让界面如实标注。
+struct VodSourceResult {
+    let source: VodSource
+    let items: [VodItem]
+    let error: String?
+}
+
+// MARK: - 客户端
+
+final class VodClient {
+    static let shared = VodClient()
+
+    enum VodError: LocalizedError {
+        case badURL, http(Int), decoding
+
+        var errorDescription: String? {
+            switch self {
+            case .badURL: return "地址不合法"
+            case .http(let code): return "源站返回 HTTP \(code)"
+            case .decoding: return "返回格式不对"
+            }
+        }
+    }
+
+    /// 串行间隔：与 DoubanClient 同一思路，逐源查询时不把源站打爆。
+    private let gap: TimeInterval = 0.4
+    private let timeout: TimeInterval = 15
+    private var lastAt = Date.distantPast
+    private let lock = NSLock()
+
+    private let session: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 15
+        cfg.timeoutIntervalForResource = 20
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: cfg)
+    }()
+
+    private init() {}
+
+    /// 拼接请求：保留基地址已有 query，再补 ac/wd/ids/at 等参数。
+    /// 兼容 .../api.php/provide/vod/ 与 .../apijson.php 两种入口。
+    static func makeURL(base: String, params: [String: String]) -> URL? {
+        let trimmed = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var comps = URLComponents(string: trimmed),
+              let scheme = comps.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = comps.host, !host.isEmpty else { return nil }
+        var items = comps.queryItems ?? []
+        for (k, v) in params {
+            items.removeAll { $0.name == k }
+            items.append(URLQueryItem(name: k, value: v))
+        }
+        comps.queryItems = items
+        return comps.url
+    }
+
+    private func slot() async {
+        lock.lock()
+        let now = Date()
+        let wait = max(0, gap - now.timeIntervalSince(lastAt))
+        lastAt = now.addingTimeInterval(wait)
+        lock.unlock()
+        if wait > 0 {
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+        }
+    }
+
+    private func get(_ url: URL) async throws -> Data {
+        await slot()
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.timeoutInterval = timeout
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                     forHTTPHeaderField: "User-Agent")
+        req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw VodError.http(-1) }
+        guard (200...299).contains(http.statusCode) else { throw VodError.http(http.statusCode) }
+        return data
+    }
+
+    /// 添加/编辑时的检测：发一次标准检索（wd=测试），能解析出 list（空数组也算）→ 可用。
+    /// 网络/HTTP 失败 → 连不上；JSON 或结构不对 → 格式不对。15 秒超时。
+    func check(base: String) async -> VodStatus {
+        guard let url = Self.makeURL(base: base,
+                                     params: ["ac": "detail", "wd": "测试", "pg": "1", "at": "json"]) else {
+            return .invalid
+        }
+        do {
+            let data = try await get(url)
+            let probe = VodSource(name: "检测", base: base)
+            _ = try VodParser.parseList(data, source: probe)
+            return .ok
+        } catch let e as VodError {
+            if case .decoding = e { return .invalid }
+            return .unreachable
+        } catch {
+            return .unreachable
+        }
+    }
+
+    func search(source: VodSource, title: String) async throws -> [VodItem] {
+        guard let url = Self.makeURL(base: source.base,
+                                     params: ["ac": "detail", "wd": title, "pg": "1", "at": "json"]) else {
+            throw VodError.badURL
+        }
+        let data = try await get(url)
+        return try VodParser.parseList(data, source: source)
+    }
+
+    func detail(source: VodSource, vodId: String) async throws -> VodItem? {
+        guard !vodId.isEmpty,
+              let url = Self.makeURL(base: source.base,
+                                     params: ["ac": "detail", "ids": vodId, "at": "json"]) else {
+            throw VodError.badURL
+        }
+        let data = try await get(url)
+        return try VodParser.parseList(data, source: source).first
+    }
+
+    /// 逐源查询：串行 + 全局间隔；单源失败只记 error，不影响其他源。
+    func searchAll(sources: [VodSource], title: String) async -> [VodSourceResult] {
+        var out: [VodSourceResult] = []
+        for source in sources {
+            do {
+                let items = try await search(source: source, title: title)
+                out.append(VodSourceResult(source: source, items: items, error: nil))
+            } catch {
+                out.append(VodSourceResult(source: source, items: [], error: error.localizedDescription))
+            }
+        }
+        return out
+    }
+}
+
+// MARK: - 解析
+
+enum VodParser {
+    /// 兼容三种返回：{list:[...]}、{data:{list:[...]}}、顶层 [...]
+    static func parseList(_ data: Data, source: VodSource) throws -> [VodItem] {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) else {
+            throw VodClient.VodError.decoding
+        }
+        var rows: [[String: Any]]?
+        if let root = obj as? [String: Any] {
+            rows = root["list"] as? [[String: Any]]
+            if rows == nil, let d = root["data"] as? [String: Any] {
+                rows = d["list"] as? [[String: Any]]
+            }
+        } else if let arr = obj as? [[String: Any]] {
+            rows = arr
+        }
+        guard let list = rows else { throw VodClient.VodError.decoding }
+        return list.compactMap { parseItem($0, source: source) }
+    }
+
+    static func parseItem(_ raw: [String: Any], source: VodSource) -> VodItem? {
+        let name = str(raw["vod_name"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        return VodItem(
+            sourceId: source.id,
+            sourceName: source.name,
+            vodId: str(raw["vod_id"]),
+            name: name,
+            year: str(raw["vod_year"]),
+            pic: str(raw["vod_pic"]),
+            lines: parseLines(from: str(raw["vod_play_from"]), url: str(raw["vod_play_url"]))
+        )
+    }
+
+    /// `vod_play_from` 与 `vod_play_url` 都以 `$$$` 分隔且一一对应；
+    /// 每条 URL 内以 `#` 分集，每集 `集名$播放地址`。
+    /// 缺 play_url → 返回空（没有可播的集）；from 缺失 → 线路名回落「线路N」。
+    static func parseLines(from: String, url: String) -> [VodLine] {
+        guard !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        let names = from.components(separatedBy: "$$$")
+        let groups = url.components(separatedBy: "$$$")
+        var out: [VodLine] = []
+        for (i, group) in groups.enumerated() {
+            let rawName = i < names.count ? names[i].trimmingCharacters(in: .whitespaces) : ""
+            let lineName = rawName.isEmpty ? "线路\(i + 1)" : rawName
+            let eps = group.components(separatedBy: "#").compactMap { raw -> VodEpisode? in
+                let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !t.isEmpty else { return nil }
+                let e = splitEpisode(t)
+                guard !e.url.isEmpty else { return nil }
+                return e
+            }
+            if !eps.isEmpty {
+                out.append(VodLine(name: lineName, episodes: eps))
+            }
+        }
+        return out
+    }
+
+    /// `集名$播放地址`：按**最后一个** `$` 切，兼容集名本身含 `$` 的情况。
+    /// URL 里再含 `$` 的极端源不支持（会切坏），界面会按「地址不支持播放」兜底。
+    static func splitEpisode(_ raw: String) -> VodEpisode {
+        guard let r = raw.range(of: "$", options: .backwards) else {
+            return VodEpisode(name: raw, url: "")
+        }
+        let n = String(raw[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
+        let u = String(raw[r.upperBound...]).trimmingCharacters(in: .whitespaces)
+        return VodEpisode(name: n.isEmpty ? "正片" : n, url: u)
+    }
+
+    static func str(_ v: Any?) -> String {
+        if let s = v as? String { return s }
+        if let n = v as? NSNumber { return n.stringValue }
+        return ""
+    }
+}

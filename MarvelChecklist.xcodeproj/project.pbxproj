@@ -29,6 +29,8 @@
 		A1B2C3D4E5F60000000002AD /* WatchlistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BD /* WatchlistView.swift */; };
 		A1B2C3D4E5F60000000002AE /* Fireworks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000000002BE /* Fireworks.swift */; };
 		A1B2C3D4E5F6000000000034 /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000033 /* ScreenshotTests.swift */; };
+		A1B2C3D4E5F6000000000040 /* VodClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000041 /* VodClient.swift */; };
+		A1B2C3D4E5F6000000000042 /* VodSourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000043 /* VodSourcesView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -74,6 +76,8 @@
 		A1B2C3D4E5F60000000002BE /* Fireworks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fireworks.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000031 /* MarvelChecklistUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MarvelChecklistUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F6000000000033 /* ScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000041 /* VodClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodClient.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000043 /* VodSourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodSourcesView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -136,6 +140,8 @@
 				A1B2C3D4E5F60000000002B7 /* HotView.swift */,
 				A1B2C3D4E5F60000000002B8 /* DoubanClient.swift */,
 				A1B2C3D4E5F60000000002B9 /* HotCache.swift */,
+				A1B2C3D4E5F6000000000041 /* VodClient.swift */,
+				A1B2C3D4E5F6000000000043 /* VodSourcesView.swift */,
 			);
 			path = MarvelChecklist;
 			sourceTree = "<group>";
@@ -268,6 +274,8 @@
 		A1B2C3D4E5F60000000002AC /* HomeDetailView.swift in Sources */,
 		A1B2C3D4E5F60000000002AD /* WatchlistView.swift in Sources */,
 		A1B2C3D4E5F60000000002AE /* Fireworks.swift in Sources */,
+		A1B2C3D4E5F6000000000040 /* VodClient.swift in Sources */,
+		A1B2C3D4E5F6000000000042 /* VodSourcesView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
