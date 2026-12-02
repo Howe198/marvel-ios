@@ -18,6 +18,9 @@ SwiftUI 原生实现，**不再用 WKWebView 壳**。数据来自小程序源码
 | 影片详情信息（类型 / 主演 / 剧集集数进度） | 已移植（2026-12-02，p4） |
 | 逐集打卡（点第 N 集补齐前面 + 本季全看 / 取消） | 已移植（2026-12-02，p4） |
 | 剧照：网格铺满 / 详情整图 | 已移植（2026-12-01，p3；p4 网格改 fill） |
+| 点播源管理（本地键 `native_vod_sources_v1`，不进存档） | 已移植（2026-12-02，p5） |
+| 详情页在线播放（逐源查询 / 换源 / 选集 / AVPlayer） | 已移植（2026-12-02，p5；真实源可用性待真机） |
+| UI 截图测试（MarvelChecklistUITests/ScreenshotTests） | 已接入（2026-12-02，p5） |
 | 我的片单 tab（待看 / 移除 / 标记已看） | 已移植（2026-12-01，p2） |
 | 必看 / 选看（预置划分） + 打卡烟花 | 已移植（2026-12-01，p2） |
 | 新建清单（自建多份片单） | 未移植（只有一份「我的片单」） |
@@ -47,7 +50,12 @@ MarvelChecklist/
   HotView.swift              推荐（热门 + 热评）
   DoubanClient.swift         豆瓣直连客户端
   HotCache.swift             热门池本地暂存（3 天）
+  VodClient.swift            点播源模型 / 本地存储 / MacCMS 客户端与解析
+  VodSourcesView.swift       点播源管理（添加 / 编辑 / 检测 / 删除）
+  Info.plist                 ATS 任意加载（个人自用，http 源需要）
   Theme.swift                色板
+MarvelChecklistUITests/
+  ScreenshotTests.swift      逐屏截图（UI Screenshots 工作流）
 AppData/
   native-data.json           8 清单 / 337 条 + 5 专题 / 297 条（产物，别手改）
   img/                       501 张封面
@@ -61,6 +69,7 @@ tools/
   check-hot-api.mjs          豆瓣接口口径（--offline 可只验解析）
   check-search-api.mjs       搜索边界 + suggest/rexxar 详情
   check-tiers-fireworks.mjs  必看/选看划分 + 烟花触发条件
+  check-vod.mjs              点播解析自测（假域名录制数据）
 docs/ios-deploy-guide.md     云编译 + 免费签名装机流程
 ```
 
@@ -85,6 +94,7 @@ node tools/check-topic-math.mjs --mp <小程序目录>
 node tools/check-archive.mjs    --mp <小程序目录>
 node tools/check-mine-math.mjs  --mp <小程序目录>
 node tools/check-hot-api.mjs --offline     # 不带 --offline 会真打豆瓣
+node tools/check-vod.mjs                    # 点播解析（假域名录制数据）
 ```
 
 ## 怎么编译装机
@@ -93,11 +103,12 @@ node tools/check-hot-api.mjs --offline     # 不带 --offline 会真打豆瓣
 再临时改公开、编完立即改回私有。Actions 手动 Run workflow，产物上传到公开的 `Howe198/marvel-ios-dist`
 再发链接。IPA 用 iloader 线装 / SideStore 无线装。
 
-## 装机后验收清单（p4 · 2026-12-02）
+## 装机后验收清单（p5 · 2026-12-02）
 
-> 这一版是「第三批修复」之后的结构：tab = 推荐 / 我的片单 / 专题 / 我的。
+> 这一版是「第四批：在线播放」之后的结构：tab = 推荐 / 我的片单 / 专题 / 我的。
 > **首页 = 第一个 tab「推荐」**（搜索栏 + 热门海报）；清单入口在「专题」tab。
-> 安装包：`p4`（见 `Howe198/marvel-ios-dist` 的 Release）。
+> App **不内置任何点播源**；源由你在「我的 → 点播源」里自行添加。
+> 安装包：`p5`（见 `Howe198/marvel-ios-dist` 的 Release）。
 
 **图标**
 
@@ -129,6 +140,19 @@ node tools/check-hot-api.mjs --offline     # 不带 --offline 会真打豆瓣
 5. 「本季全看 / 全部取消」只作用于当前季；多季剧（如「假如…？」）切季不串数据。
 6. 全剧集看完 → 整条自动变已看（清单 / 专题进度跟着变）；差一集就不是已看。
 7. 逐集操作不放烟花；整条打卡的烟花与统计不变。
+
+**点播（在线播放）**
+
+1. 「我的」→「📺 点播源」→ 右上角 +：填名称 + 接口地址（你有权访问的 MacCMS 地址，通常以 `api.php/provide/vod/` 或 `apijson.php` 结尾）。
+   保存后自动检测：**可用 / 连不上 / 格式不对**；检测失败也允许保存，状态如实显示。
+2. 地址不是 http(s) 或解析不出域名 → 保存时就提示，不写入；编辑 / 删除源、「全部重检」都可用。
+3. 打开任意影片详情（本地条目或搜索/热门进详情）：有源时出现「在线播放」。
+   - 未配置源 →「未添加点播源」+「去添加点播源」；
+   - 查询中 → 加载态；查不到 →「未找到播放源」+ 已查源数；某源失败 → 列出「源名：错误」，不白屏。
+4. 有结果：源 chips 换源；同一条目多线路时出线路 chips；集数网格点一集 → 系统播放器**全屏播放**。
+5. 同名多条：先列出来让你选（只有「片名完全一致 + 年份唯一最接近」才自动选），不会默默播第一条。
+6. 播放地址不是 http(s) 或明显不是媒体文件 → 明确提示「该地址不支持播放」。
+7. 播放**不会自动改打卡**；看完/看到第几集是否联动，等后续批次定（方案见 PR）。
 
 **清单（观影顺序 + 筛选）**
 
@@ -163,8 +187,8 @@ node tools/check-hot-api.mjs --offline     # 不带 --offline 会真打豆瓣
 ## 已知限制
 
 - **本地没有 Mac**：Windows 上无法执行 `xcodebuild`，编译正确性只能由 CI 证明。CI 通过 = 能编译，不等于功能验证。
-- **界面验证进度**：p3 已经过 wan 真机验收；本批（p4）改动只过了编译与代码审读，
-  上面的验收清单就是 p4 的验证清单。
+- **界面验证进度**：p3 已经过 wan 真机验收；p4 / p5 改动只过了编译、代码审读与模拟器截图，
+  还没有真机逐项验收。上面的验收清单就是 p5 的验证清单；点播源的真实可用性只能 wan 真机测。
 - **「首页」指推荐 tab**：p2 起 `ShelfView`（8 清单海报墙）没有 tab 入口，清单入口统一在「专题」；
   p3 / p4 的搜索、剧照、点卡进详情都落在第一个 tab「推荐」上。
 - **CI 校验口径尚未接进 workflow**：`.github/workflows/**` 需要 `workflow` token scope，
@@ -176,5 +200,11 @@ node tools/check-hot-api.mjs --offline     # 不带 --offline 会真打豆瓣
   宁可显示未获得，也不假装点亮。导入的小程序存档里的 `eps` / `sting` 会原样保留并参与统计与回导。
 - **逐集面板只在详情页**：清单行仍是「点整条打卡」，不在列表里展开季/集网格；要从清单进详情逐集，
   目前先走首页热门或搜索进详情。这是本批的取舍，不是遗漏。
-- **UI 截图工作流尚未就绪**：`.github/workflows/screenshots.yml` 已添加，但 `MarvelChecklistUITests`
-  target 还没实现（独立任务）；在它完成前 PR 的截图检查会失败，当前门禁以 iOS Build 为准。
+- **点播源由用户自行添加**：App 不内置、不分发任何源地址；真实源的可用性、内容与版权由添加者自行确认。
+  代码与测试数据里只出现 `example.test` / `invalid` 假域名。
+- **ATS 任意加载**：`NSAllowsArbitraryLoads = YES` 是为了 http 源与播放地址，个人自用；不是通用上架配置。
+- **播放与打卡不联动**：本批只做播放；「看到第 N 集是否自动标记」的方案写在 PR 里，等 wan 定。
+- **点播解析自测是 JS 镜像**：本机没有 Swift 工具链、CI 也不跑 XCTest；`tools/check-vod.mjs` 与
+  `VodParser` 同一套规则，边界用例可复核，Swift 解析器本身由编译与代码审读保证。
+- **UI 截图工作流已接入**：`MarvelChecklistUITests/ScreenshotTests` 在 PR 时自动跑并上传 `ui-screenshots`；
+  `03-detail-local` 依赖当天热门池里出现本地清单条目，命不中会截 `03-detail-local-unavailable` 并如实说明。
