@@ -102,7 +102,14 @@ struct HomeDetailView: View {
     /// 季集结构：本地条目用数据里的 seasonList；搜索候选优先用已入片单的结构，
     /// 否则按豆瓣总集数折成一季。
     private var seasons: [[String: Int]] {
-        if let i = item { return i.seasonList }
+        if let i = item {
+            // 高优先级：存档里的季集覆盖（小程序在线补全/改过的），与 _seasonsOf 同口径；
+            // 其次才是内置数据。
+            if let key = listKey, let ov = progress.seasons[key]?[i.id], !ov.isEmpty {
+                return ov
+            }
+            return i.seasonList
+        }
         if let e = watchlistEntry, let ss = e.seasons, !ss.isEmpty { return ss }
         let total = max(detail?.episodes ?? 0, suggestion?.episode ?? 0)
         return total > 0 ? [["n": 1, "eps": total]] : []
