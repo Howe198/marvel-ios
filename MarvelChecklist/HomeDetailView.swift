@@ -60,8 +60,6 @@ struct HomeDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header
-                    metaRow
-                    ratingsRow
                     episodeCard
                     playbackCard
                     whyBlock
@@ -239,6 +237,20 @@ struct HomeDetailView: View {
                 if !actors.isEmpty {
                     infoLine("主演", actors.prefix(4).joined(separator: " / "))
                 }
+                /* 第五批第 2 步：片长 / 地区 / 彩蛋也从下方信息卡挪到这儿，
+                 * 与类型、主演同一列；没有值就不出这一行（不摆「—」占位）。 */
+                if !runtimeText.isEmpty {
+                    infoLine("片长", runtimeText)
+                }
+                if !countryText.isEmpty {
+                    infoLine("地区", countryText)
+                }
+                if !stingerText.isEmpty {
+                    infoLine("彩蛋", stingerText)
+                }
+                if !ratingPairs.isEmpty {
+                    ratingChips
+                }
 
                 if let i = item, !i.en.isEmpty {
                     Text(i.en)
@@ -276,52 +288,31 @@ struct HomeDetailView: View {
         }
     }
 
-    // MARK: - 元信息
+    // MARK: - 元信息（第五批第 2 步：全部并进标题区）
 
-    private var metaRow: some View {
-        let bits = metaBits
-        return Group {
-            if !bits.isEmpty {
-                HStack(spacing: 14) {
-                    ForEach(bits, id: \.0) { kv in
-                        VStack(spacing: 2) {
-                            Text(kv.1)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(Theme.text)
-                                .monospacedDigit()
-                            Text(kv.0)
-                                .font(.system(size: 9))
-                                .foregroundColor(Theme.dim)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(Theme.card)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-        }
+    /// 片长：本地字段优先，其次豆瓣详情。都没有就不出这一行。
+    private var runtimeText: String {
+        if let m = item?.min { return "\(m) 分钟" }
+        if let m = detail?.minutes { return "\(m) 分钟" }
+        return ""
     }
 
-    /// 只显示**有值**的项：宁缺毋滥，不摆「—」占位（网页版也是这个取舍）。
-    /// 第三批第 2 步起：类型移到标题区、集数移到「剧集进度」卡，这里不再重复；
-    /// 片长/地区只取一次（本地字段优先，其次豆瓣详情）。
-    private var metaBits: [(String, String)] {
-        var out: [(String, String)] = []
-        if let m = item?.min ?? detail?.minutes {
-            out.append(("片长", "\(m) 分钟"))
-        }
-        if let c = detail?.countries.first, !c.isEmpty {
-            out.append(("地区", c))
-        }
-        if let s = item?.stinger {
-            out.append(("彩蛋", s == 0 ? "无片尾彩蛋" : "×\(s)"))
-        }
-        return out
+    /// 地区：豆瓣详情只给第一产地，与第三批口径一致。
+    private var countryText: String {
+        guard let c = detail?.countries.first, !c.isEmpty else { return "" }
+        return c
     }
 
-    private var ratingsRow: some View {
-        let has = ["豆瓣", "烂番茄", "IMDb"].enumerated().compactMap { idx, name -> (String, String)? in
+    /// 彩蛋数（item.stinger）：0 = 明确无彩蛋，nil = 不知道（不显示）。
+    /// 下方信息卡取消后这一项没有丢，仍原样显示，只是换到标题区。
+    private var stingerText: String {
+        guard let s = item?.stinger else { return "" }
+        return s == 0 ? "无片尾彩蛋" : "×\(s)"
+    }
+
+    /// 豆瓣 / 烂番茄 / IMDb 三枚分数 chip：只保留有值的项，不摆「—」占位。
+    private var ratingPairs: [(String, String)] {
+        ["豆瓣", "烂番茄", "IMDb"].enumerated().compactMap { idx, name -> (String, String)? in
             let v: String
             switch idx {
             case 0: v = item?.d ?? (detail?.rating ?? "")
@@ -330,20 +321,18 @@ struct HomeDetailView: View {
             }
             return v.isEmpty ? nil : (name, v)
         }
-        return Group {
-            if !has.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(has, id: \.0) { kv in
-                        Text("\(kv.0) \(kv.1)")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(Theme.text)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Theme.cardHi)
-                            .clipShape(Capsule())
-                    }
-                    Spacer()
-                }
+    }
+
+    private var ratingChips: some View {
+        HStack(spacing: 6) {
+            ForEach(ratingPairs, id: \.0) { kv in
+                Text("\(kv.0) \(kv.1)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(Theme.text)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Theme.cardHi)
+                    .clipShape(Capsule())
             }
         }
     }
