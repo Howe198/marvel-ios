@@ -40,6 +40,12 @@ struct HotView: View {
     @State private var sugFailed = false
     @State private var sugSeq = 0
     @State private var debounce: Task<Void, Never>?
+
+    /* 第六批第 3 步：搜索接力。豆瓣无结果或请求失败时，接着查已配置的点播源，
+     * 结果接进同一块结果区并标明「来自点播源」。豆瓣有结果时不追加。 */
+    @ObservedObject private var vodSources = VodSourceStore.shared
+    @State private var vodSuggestions: [VodMergedItem] = []
+    @State private var vodSearching = false
     @FocusState private var searchFocused: Bool
 
     enum ViewState: Equatable {
@@ -92,6 +98,10 @@ struct HotView: View {
                          * 避免热搜结果和热门海报同时占屏、用户不知道该点哪个。 */
                         if !suggestions.isEmpty {
                             suggestionList
+                        } else if !vodSuggestions.isEmpty {
+                            vodRelayList
+                        } else if vodSearching && searchActive {
+                            vodRelayLoading
                         } else if sugFailed && searchActive {
                             searchFailed
                         } else {
@@ -143,12 +153,14 @@ struct HotView: View {
                 .textInputAutocapitalization(.never)
                 .onChange(of: query) { _, v in scheduleSuggest(v) }
                 .onSubmit { scheduleSuggest(query, immediate: true) }
-            if sugLoading {
+            if sugLoading || vodSearching {
                 ProgressView().scaleEffect(0.6).tint(Theme.dim)
             } else if !query.isEmpty {
                 Button {
                     query = ""
                     suggestions = []
+                    vodSuggestions = []
+                    vodSearching = false
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 14))
@@ -178,6 +190,8 @@ struct HotView: View {
         guard t.count >= 2, t.count <= 30, !t.lowercased().hasPrefix("http"),
               !t.contains("《") else {
             suggestions = []
+            vodSuggestions = []
+            vodSearching = false
             sugFailed = false
             sugLoading = false
             return
@@ -198,11 +212,46 @@ struct HotView: View {
         do {
             let list = try await DoubanClient.shared.suggest(q)
             guard seq == sugSeq else { return }   // 旧请求的结果不得覆盖新关键词
-            await MainActor.run { suggestions = list; sugLoading = false; sugFailed = false }
+            await MainActor.run {
+                suggestions = list; sugLoading = false; sugFailed = false
+                // 豆瓣有结果 → 不追加点播结果（第六批第 3 步口径）
+                if !list.isEmpty { vodSuggestions = [] }
+            }
+            if list.isEmpty { await relayVod(q, seq: seq) }
         } catch {
             guard seq == sugSeq else { return }
             // 失败不再静默收起：给出重试入口，也不演成「这部片不存在」
             await MainActor.run { suggestions = []; sugLoading = false; sugFailed = true }
+            // 豆瓣请求失败/超时 → 接着查点播源，结果接进同一个结果区
+            await relayVod(q, seq: seq)
+        }
+    }
+
+    /// 搜索接力：豆瓣无结果或失败时，用同一关键词逐源查已配置的点播源，
+    /// 跨源合并（VodMerge）后接进首页结果区。没配源就什么都不做，不弹空卡片。
+    private func relayVod(_ q: String, seq: Int) async {
+        let sources = VodSourceStore.shared.sources
+        guard !sources.isEmpty else { return }
+        await MainActor.run {
+            guard seq == sugSeq else { return }
+            vodSearching = true
+            vodSuggestions = []
+        }
+        var raw: [VodItem] = []
+        for s in sources {
+            if Task.isCancelled { break }
+            if let items = try? await VodClient.shared.search(source: s, title: q) {
+                raw.append(contentsOf: items)
+            }
+            let merged = VodMerge.merge(raw)
+            await MainActor.run {
+                guard seq == sugSeq else { return }
+                vodSuggestions = merged
+            }
+        }
+        await MainActor.run {
+            guard seq == sugSeq else { return }
+            vodSearching = false
         }
     }
 
@@ -268,6 +317,75 @@ struct HotView: View {
         // 截图测试定位用；不改任何行为
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search-suggestions")
+    }
+
+    /// 搜索接力的结果：与豆瓣候选同一块区域，但明确标「来自点播源」；
+    /// 点开是点播条目详情（可播放、可加入我的片单）。
+    private var vodRelayList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Text("来自点播源")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Theme.red)
+                Text(sugFailed ? "豆瓣搜索没连上，下面是点播源的直查结果"
+                               : "豆瓣没有结果，下面是点播源的直查结果")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+                Spacer()
+            }
+            .padding(.bottom, 6)
+
+            ForEach(vodSuggestions) { m in
+                NavigationLink {
+                    VodItemDetailView(merged: m)
+                } label: {
+                    HStack(spacing: 10) {
+                        PosterView(path: m.pic, height: 54, corner: 5)
+                            .frame(width: 38)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.name)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(Theme.text)
+                                .lineLimit(1)
+                            Text([m.year, "\(m.items.count) 个源"].filter { !$0.isEmpty }
+                                    .joined(separator: " · "))
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.dim)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Text("播放")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(Theme.red)
+                    }
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if m.id != vodSuggestions.last?.id { Divider().background(Theme.line) }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // 截图测试定位用；不改任何行为
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("vod-search-results")
+    }
+
+    private var vodRelayLoading: some View {
+        HStack(spacing: 8) {
+            ProgressView().scaleEffect(0.7).tint(Theme.dim)
+            Text("豆瓣没有结果，正在查 \(vodSources.sources.count) 个点播源…")
+                .font(.system(size: 11))
+                .foregroundColor(Theme.dim)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 14)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: - 首次进入
