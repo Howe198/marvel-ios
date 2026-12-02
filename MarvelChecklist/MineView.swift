@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
 struct MineView: View {
     @ObservedObject private var store = DataStore.shared
     @ObservedObject private var progress = ProgressStore.shared
+    @ObservedObject private var vodSources = VodSourceStore.shared
 
     @State private var exporting = false
     @State private var showImporter = false
@@ -38,6 +39,7 @@ struct MineView: View {
                     LazyVStack(spacing: 12) {
                         statsCard
                         monthCard
+                        vodCard
                         archiveCard
                         badgesCard
                         aboutCard
@@ -135,6 +137,25 @@ struct MineView: View {
                     .font(.system(size: 11))
                     .foregroundColor(Theme.dim)
             }
+        }
+    }
+
+    // MARK: - 点播源
+
+    private var vodCard: some View {
+        Card(title: "📺 点播源", sub: "\(vodSources.sources.count) 个源") {
+            NavigationLink {
+                VodSourcesView()
+            } label: {
+                row(icon: "play.rectangle", title: "管理点播源", value: "添加 / 编辑 / 检测")
+            }
+            .buttonStyle(.plain)
+
+            Text("App 不内置任何源地址；源由你自己添加，只存本机，不随存档导出。")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
         }
     }
 
