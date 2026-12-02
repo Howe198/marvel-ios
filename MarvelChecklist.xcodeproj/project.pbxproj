@@ -40,6 +40,7 @@
 		A1B2C3D4E5F6000000000052 /* PlayerOrientation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000053 /* PlayerOrientation.swift */; };
 		A1B2C3D4E5F6000000000054 /* TopicTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000055 /* TopicTheme.swift */; };
 		A1B2C3D4E5F6000000000056 /* PlayProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000057 /* PlayProgress.swift */; };
+		A1B2C3D4E5F6000000000058 /* UpdateAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000059 /* UpdateAlert.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -96,6 +97,7 @@
 		A1B2C3D4E5F6000000000053 /* PlayerOrientation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerOrientation.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000055 /* TopicTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicTheme.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000057 /* PlayProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayProgress.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000059 /* UpdateAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateAlert.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000044 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -170,6 +172,7 @@
 				A1B2C3D4E5F6000000000053 /* PlayerOrientation.swift */,
 				A1B2C3D4E5F6000000000055 /* TopicTheme.swift */,
 				A1B2C3D4E5F6000000000057 /* PlayProgress.swift */,
+				A1B2C3D4E5F6000000000059 /* UpdateAlert.swift */,
 				A1B2C3D4E5F6000000000044 /* Info.plist */,
 			);
 			path = MarvelChecklist;
@@ -314,6 +317,7 @@
 		A1B2C3D4E5F6000000000052 /* PlayerOrientation.swift in Sources */,
 		A1B2C3D4E5F6000000000054 /* TopicTheme.swift in Sources */,
 		A1B2C3D4E5F6000000000056 /* PlayProgress.swift in Sources */,
+		A1B2C3D4E5F6000000000058 /* UpdateAlert.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

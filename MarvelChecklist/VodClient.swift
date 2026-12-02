@@ -129,7 +129,28 @@ struct VodItem: Identifiable, Equatable {
     let year: String
     let pic: String
     let lines: [VodLine]
+    /// `vod_remarks` 原文（「更新至 12 集」「全 24 集」「HD」这类）。第七批第 7 步新增，
+    /// 只用于「片单剧集有新集」的提示；解析不出数字就当没更新，不猜。
+    var remarks: String = ""
     var id: String { sourceId + ":" + vodId }
+
+    /// 从 `vod_remarks` 里取「第几集」：只认第一个连续数字（「更新至12集」→12、「全24集」→24）。
+    /// 取不到返回 nil。
+    var remarksEpisode: Int? {
+        guard !remarks.isEmpty,
+              let re = try? NSRegularExpression(pattern: "\\d{1,4}") else { return nil }
+        let ns = remarks as NSString
+        guard let m = re.firstMatch(in: remarks,
+                                    range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return Int(ns.substring(with: m.range))
+    }
+
+    /// 这条结果「最新到第几集」：线路集数与 remarks 数字取大（源站两种写法不一致，取大才不漏）。
+    var latestEpisode: Int {
+        var n = lines.map { $0.episodes.count }.max() ?? 0
+        if let r = remarksEpisode, r > n { n = r }
+        return n
+    }
 }
 
 /// 一个源的一个分类（`ac=list` 的 class 项）。
@@ -362,7 +383,8 @@ enum VodParser {
             name: name,
             year: str(raw["vod_year"]),
             pic: str(raw["vod_pic"]),
-            lines: parseLines(from: str(raw["vod_play_from"]), url: str(raw["vod_play_url"]))
+            lines: parseLines(from: str(raw["vod_play_from"]), url: str(raw["vod_play_url"])),
+            remarks: str(raw["vod_remarks"]).trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 
