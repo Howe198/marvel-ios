@@ -176,6 +176,14 @@ enum SeasonMath {
 
     static func epKey(_ season: Int, _ ep: Int) -> String { "\(season)-\(ep)" }
 
+    /// 「1 季 · 9 集」/「3 季 · 26 集」，与小程序 seasonsText 同一口径。
+    static func label(_ raw: [[String: Int]]) -> String {
+        let ss = norm(raw)
+        guard !ss.isEmpty else { return "" }
+        let total = ss.reduce(0) { $0 + $1.eps }
+        return ss.count == 1 ? "1 季 · \(total) 集" : "\(ss.count) 季 · \(total) 集"
+    }
+
     static func stats(_ raw: [[String: Int]], _ map: [String: Int]) -> (total: Int, bySeason: [Int: Int]) {
         var bySeason: [Int: Int] = [:]
         var total = 0

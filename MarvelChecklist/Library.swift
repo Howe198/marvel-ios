@@ -61,12 +61,14 @@ final class DataStore: ObservableObject {
     /// 转换后与 Item 同形，详情/勾选/统计都走同一套代码，不用为它开分支。
     func watchlistItems() -> [Item] {
         WatchlistStore.shared.entries.map { e in
-            Item(id: e.id, title: e.title, en: e.en, year: e.year, type: e.type,
-                 tier: "opt", tierLabel: "待看", order: 0, why: e.note,
-                 intro: e.intro.isEmpty ? nil : e.intro, stinger: nil,
-                 d: e.d, r: "", i: "", min: e.min,
-                 seasonsText: e.isSeries ? "剧集" : "", cover: e.cover, seasonList: [],
-                 coverRemote: e.coverRemote)
+            let ss = e.seasons ?? []
+            let sText = ss.isEmpty ? (e.isSeries ? "剧集" : "") : SeasonMath.label(ss)
+            return Item(id: e.id, title: e.title, en: e.en, year: e.year, type: e.type,
+                        tier: "opt", tierLabel: "待看", order: 0, why: e.note,
+                        intro: e.intro.isEmpty ? nil : e.intro, stinger: nil,
+                        d: e.d, r: "", i: "", min: e.min,
+                        seasonsText: sText, cover: e.cover, seasonList: ss,
+                        coverRemote: e.coverRemote)
         }
     }
 
@@ -243,6 +245,82 @@ final class ProgressStore: ObservableObject {
                       seasons: [[String: Int]]) -> (done: Int, total: Int, bySeason: [Int: Int]) {
         let st = SeasonMath.stats(seasons, eps[listKey]?[itemId] ?? [:])
         return (st.total, SeasonMath.total(seasons), st.bySeason)
+    }
+
+    /// 某一集是否已看。
+    func isEpisodeDone(_ listKey: String, _ itemId: String, season: Int, episode: Int) -> Bool {
+        eps[listKey]?[itemId]?[SeasonMath.epKey(season, episode)] != nil
+    }
+
+    /// 点某一集：未看 → 勾上并补齐「本季 1..N-1 + 更早的整季」；已看 → 只取消这一集。
+    /// 返回跨季补上的集数（别的季的勾选不在当前面板里，调用方据此提示）。
+    /// 取消不做级联 —— 取消第 5 集不该顺手抹掉 6..12，与小程序同一取舍。
+    @discardableResult
+    func toggleEpisode(_ listKey: String, _ itemId: String, seasons: [[String: Int]],
+                       season: Int, episode: Int) -> Int {
+        var map = eps[listKey]?[itemId] ?? [:]
+        let key = SeasonMath.epKey(season, episode)
+        var hidden = 0
+        if map[key] != nil {
+            map.removeValue(forKey: key)
+        } else {
+            // 同一次操作共用同一个时间戳：补前面的集不会被拆到不同「打卡日」
+            let ts = Self.nowMs()
+            map[key] = ts
+            for s in SeasonMath.norm(seasons) where s.n <= season {
+                let upTo = (s.n == season) ? episode - 1 : s.eps
+                guard upTo >= 1 else { continue }
+                for e in 1...upTo {
+                    let k = SeasonMath.epKey(s.n, e)
+                    if map[k] != nil { continue }
+                    map[k] = ts
+                    if s.n != season { hidden += 1 }
+                }
+            }
+        }
+        writeEpisodes(listKey, itemId, map, seasons: seasons)
+        return hidden
+    }
+
+    /// 本季全看 / 本季全部取消。
+    func setSeason(_ listKey: String, _ itemId: String, seasons: [[String: Int]],
+                   season: Int, watched: Bool) {
+        let n = SeasonMath.seasonEps(seasons, season)
+        guard n > 0 else { return }
+        var map = eps[listKey]?[itemId] ?? [:]
+        let ts = Self.nowMs()
+        for e in 1...n {
+            let k = SeasonMath.epKey(season, e)
+            if watched {
+                if map[k] == nil { map[k] = ts }
+            } else {
+                map.removeValue(forKey: k)
+            }
+        }
+        writeEpisodes(listKey, itemId, map, seasons: seasons)
+    }
+
+    /// 写回逐集状态 + 同步整条 done（全剧看完才算已看）。
+    /// 逐集操作**不放烟花**：烟花仍只在整条打卡时放，避免每点一集炸一次。
+    private func writeEpisodes(_ listKey: String, _ itemId: String,
+                               _ map: [String: Int], seasons: [[String: Int]]) {
+        var list = eps[listKey] ?? [:]
+        if map.isEmpty { list.removeValue(forKey: itemId) } else { list[itemId] = map }
+        if list.isEmpty { eps.removeValue(forKey: listKey) } else { eps[listKey] = list }
+
+        // 整条「已看」跟逐集进度对齐：全剧看完才置 done，否则撤掉。
+        // 与小程序 _syncDoneBySeason 同一口径（开始逐集后，逐集就是唯一准绳）。
+        let total = SeasonMath.total(seasons)
+        guard total > 0 else { save(); return }
+        let doneN = SeasonMath.stats(seasons, map).total
+        var dmap = done[listKey] ?? [:]
+        if doneN >= total {
+            if dmap[itemId] == nil { dmap[itemId] = Self.nowMs() }
+        } else {
+            dmap.removeValue(forKey: itemId)
+        }
+        done[listKey] = dmap
+        save()
     }
 
     /// 某个子清单里「必看/主线」档的完成数（小程序 mustStat）。

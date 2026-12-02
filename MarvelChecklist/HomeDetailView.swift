@@ -25,6 +25,10 @@ struct HomeDetailView: View {
     @State private var detail: DoubanClient.Detail?
     @State private var detailLoading = false
 
+    /// 逐集面板：当前选的季（nil = 自动落在第一个没看完的季）与一次性提示。
+    @State private var pickedSeason: Int?
+    @State private var epNotice = ""
+
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
@@ -54,6 +58,10 @@ struct HomeDetailView: View {
                 /* 本地条目没有豆瓣 subject id：按片名 + 年份精确匹配再取详情，
                  * 补演员表与类型。匹配不到就保持 nil —— 标题区宁可空着，不贴相似片的数据。 */
                 detail = await DoubanClient.shared.detail(title: i.title, year: i.year)
+            }
+            // 已在片单里的老条目没有季集：拿到详情集数后回填，逐集面板才能用。
+            if let e = watchlistEntry, (e.seasons?.isEmpty ?? true), !seasons.isEmpty {
+                watchlist.setSeasons(id: e.id, seasons: seasons)
             }
             detailLoading = false
         }
@@ -91,26 +99,47 @@ struct HomeDetailView: View {
     /// 主演（rexxar actors[].name）。本地数据源没有演员表，补全失败就不显示。
     private var actors: [String] { detail?.actors ?? [] }
 
-    /// 季集结构：本地条目用数据里的 seasonList；搜索候选按豆瓣总集数折成一季。
+    /// 季集结构：本地条目用数据里的 seasonList；搜索候选优先用已入片单的结构，
+    /// 否则按豆瓣总集数折成一季。
     private var seasons: [[String: Int]] {
         if let i = item { return i.seasonList }
+        if let e = watchlistEntry, let ss = e.seasons, !ss.isEmpty { return ss }
         let total = max(detail?.episodes ?? 0, suggestion?.episode ?? 0)
         return total > 0 ? [["n": 1, "eps": total]] : []
     }
 
     private var episodesTotal: Int { SeasonMath.total(seasons) }
 
-    /// 逐集已看：本地条目按 (listKey, itemId) 读；搜索候选若已在「我的片单」，
-    /// 按那条记录的 id 读（都在 mcu_movies_v1 的同一份 eps 里）。
+    /// 逐集状态的存储位置：本地条目用 (listKey, itemId)；搜索候选必须已在「我的片单」里，
+    /// 用那条记录的 id（同一个 mcu_movies_v1）。两样都没有 = 还不能逐集打卡。
+    private var episodeContext: (key: String, id: String)? {
+        if let i = item, let key = listKey { return (key, i.id) }
+        if let e = watchlistEntry { return (WatchlistStore.storageKey, e.id) }
+        return nil
+    }
+
     private var episodesWatched: Int {
-        guard episodesTotal > 0 else { return 0 }
-        if let i = item, let key = listKey {
-            return progress.episodeStats(key, i.id, seasons: seasons).done
-        }
-        if let e = watchlistEntry {
-            return progress.episodeStats(WatchlistStore.storageKey, e.id, seasons: seasons).done
-        }
-        return 0
+        guard episodesTotal > 0, let ctx = episodeContext else { return 0 }
+        return progress.episodeStats(ctx.key, ctx.id, seasons: seasons).done
+    }
+
+    private var seasonList: [(n: Int, eps: Int)] { SeasonMath.norm(seasons) }
+
+    private var currentSeason: Int {
+        let ss = seasonList
+        guard !ss.isEmpty else { return 0 }
+        if let p = pickedSeason, ss.contains(where: { $0.n == p }) { return p }
+        guard let ctx = episodeContext else { return ss[0].n }
+        let st = progress.episodeStats(ctx.key, ctx.id, seasons: seasons)
+        return ss.first { (st.bySeason[$0.n] ?? 0) < $0.eps }?.n ?? ss[0].n
+    }
+
+    private var currentSeasonEps: Int { SeasonMath.seasonEps(seasons, currentSeason) }
+
+    private var currentSeasonDone: Int {
+        guard let ctx = episodeContext else { return 0 }
+        let st = progress.episodeStats(ctx.key, ctx.id, seasons: seasons)
+        return st.bySeason[currentSeason] ?? 0
     }
 
     private var watchlistEntry: WatchlistStore.Entry? {
@@ -281,14 +310,15 @@ struct HomeDetailView: View {
         }
     }
 
-    // MARK: - 剧集进度
+    // MARK: - 剧集进度 / 逐集打卡
 
-    /// 剧集：总集数 + 已看/总集数。逐集勾选面板在第三批第 3 步接上，
-    /// 这里只读 ProgressStore.eps，不改任何打卡状态。
+    /// 剧集：总集数 + 已看/总集数 + 逐集面板。
+    /// 语义对齐小程序 pages/list 的 onToggleEp（实现见 ProgressStore.toggleEpisode）：
+    /// 点第 N 集 → 补齐本季 1..N-1 与更早的整季；取消只退被点的那一集。
     @ViewBuilder
     private var episodeCard: some View {
         if isSeries, episodesTotal > 0 {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("剧集进度")
                         .font(.system(size: 12, weight: .semibold))
@@ -317,11 +347,119 @@ struct HomeDetailView: View {
                         .foregroundColor(Theme.dim)
                         .monospacedDigit()
                 }
+
+                if let ctx = episodeContext {
+                    seasonTabs
+                    seasonHeader(ctx)
+                    if currentSeasonEps > 0 {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6),
+                                  spacing: 6) {
+                            ForEach(1...currentSeasonEps, id: \.self) { e in
+                                episodeButton(e, ctx: ctx)
+                            }
+                        }
+                    }
+                    if !epNotice.isEmpty {
+                        Text(epNotice)
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    // 搜索候选还没加入片单：逐集状态没有落点，先说清入口，不摆假按钮。
+                    Text("加入我的片单后可逐集打卡。")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.dim)
+                }
             }
             .padding(12)
             .background(Theme.card)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
+    }
+
+    /// 多季时才出季切换；单季不占一行。
+    @ViewBuilder
+    private var seasonTabs: some View {
+        if seasonList.count > 1 {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(seasonList, id: \.n) { s in
+                        Button {
+                            pickedSeason = s.n
+                            epNotice = ""
+                        } label: {
+                            Text("第 \(s.n) 季")
+                                .font(.system(size: 11, weight: currentSeason == s.n ? .semibold : .regular))
+                                .foregroundColor(currentSeason == s.n ? .white : Theme.sub)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(currentSeason == s.n ? Theme.red : Theme.cardHi)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    /// 本季进度 + 本季全看 / 全部取消（与小程序同名操作）。
+    private func seasonHeader(_ ctx: (key: String, id: String)) -> some View {
+        HStack(spacing: 10) {
+            Text((seasonList.count > 1 ? "第 \(currentSeason) 季 " : "")
+                 + "\(currentSeasonDone)/\(currentSeasonEps)")
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+                .monospacedDigit()
+            Spacer()
+            Button {
+                progress.setSeason(ctx.key, ctx.id, seasons: seasons,
+                                   season: currentSeason, watched: true)
+            } label: {
+                Text("本季全看")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(Theme.red)
+            }
+            .buttonStyle(.plain)
+            Button {
+                progress.setSeason(ctx.key, ctx.id, seasons: seasons,
+                                   season: currentSeason, watched: false)
+            } label: {
+                Text("全部取消")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func episodeButton(_ e: Int, ctx: (key: String, id: String)) -> some View {
+        let done = progress.isEpisodeDone(ctx.key, ctx.id, season: currentSeason, episode: e)
+        return Button {
+            let hidden = progress.toggleEpisode(ctx.key, ctx.id, seasons: seasons,
+                                                season: currentSeason, episode: e)
+            if hidden > 0 {
+                // 跨季补的勾不在当前面板里，必须说一声 —— 不静默改用户看不见的数据。
+                let msg = "已把前面 \(hidden) 集一并算作已看（可单独取消）"
+                epNotice = msg
+                Task {
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    if epNotice == msg { epNotice = "" }
+                }
+            } else {
+                epNotice = ""
+            }
+        } label: {
+            Text("\(e)")
+                .font(.system(size: 12, weight: done ? .semibold : .regular))
+                .foregroundColor(done ? .white : Theme.sub)
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .background(done ? Theme.red : Theme.cardHi)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 文案
@@ -422,7 +560,7 @@ struct HomeDetailView: View {
             } else {
                 watchlist.add(title: title, type: type, year: year, d: d,
                               cover: coverRemote, doubanId: doubanId, intro: intro,
-                              coverLocal: coverLocal)
+                              coverLocal: coverLocal, seasons: seasons)
             }
         } label: {
             HStack(spacing: 6) {
