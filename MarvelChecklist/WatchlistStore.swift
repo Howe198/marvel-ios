@@ -36,6 +36,8 @@ final class WatchlistStore: ObservableObject {
         var coverRemote: String   // 豆瓣封面地址（m 档，搜索候选加入时用）
         var added: Int            // 加入时间戳(ms)
         var doubanId: String      // 豆瓣 subject id，便于以后补资料
+        /// 季集结构（[{n, eps}]）。老存档没有这个键 → nil，逐集面板按取到的详情再补。
+        var seasons: [[String: Int]]?
 
         var isSeries: Bool { type.contains("剧集") }
     }
@@ -61,7 +63,7 @@ final class WatchlistStore: ObservableObject {
     @discardableResult
     func add(title: String, type: String, year: String = "", d: String = "",
              cover: String = "", doubanId: String = "", intro: String = "",
-             coverLocal: String = "") -> Bool {
+             coverLocal: String = "", seasons: [[String: Int]] = []) -> Bool {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return false }
         guard !contains(title: t) else { return false }
@@ -69,7 +71,8 @@ final class WatchlistStore: ObservableObject {
             + String(UUID().uuidString.prefix(3)).lowercased()
         let e = Entry(id: id, title: t, type: type, year: year, en: "", min: nil,
                       d: d, intro: intro, note: "", cover: coverLocal, coverRemote: cover,
-                      added: Int(Date().timeIntervalSince1970 * 1000), doubanId: doubanId)
+                      added: Int(Date().timeIntervalSince1970 * 1000), doubanId: doubanId,
+                      seasons: seasons.isEmpty ? nil : seasons)
         entries.append(e)
         save()
         return true
@@ -83,6 +86,16 @@ final class WatchlistStore: ObservableObject {
     func remove(title: String) {
         let k = MatchKey.norm(title)
         entries.removeAll { MatchKey.norm($0.title) == k }
+        save()
+    }
+
+    /// 补全某条自建影片的季集结构：老存档没有 seasons 时，
+    /// 打开详情拿到豆瓣集数后回填；用户已有的结构不会被覆盖成空。
+    func setSeasons(id: String, seasons: [[String: Int]]) {
+        guard !seasons.isEmpty,
+              let i = entries.firstIndex(where: { $0.id == id }),
+              entries[i].seasons != seasons else { return }
+        entries[i].seasons = seasons
         save()
     }
 
@@ -119,7 +132,11 @@ final class WatchlistStore: ObservableObject {
             var ratings: [String: Any] = [:]
             if !e.d.isEmpty { ratings["d"] = e.d }
             if !ratings.isEmpty { one["ratings"] = ratings }
-            if e.isSeries { one["seasons"] = [["n": 1, "eps": 1]] }
+            if e.isSeries {
+                // 有真实季集就写真实的（与小程序 itemsOf 同形状）；没有才退回旧的 1×1 占位。
+                let ss = (e.seasons?.isEmpty == false ? e.seasons : nil) ?? [["n": 1, "eps": 1]]
+                one["seasons"] = ss
+            }
             if !e.coverRemote.isEmpty { one["cover"] = e.coverRemote }
             return one
         }
@@ -134,10 +151,16 @@ final class WatchlistStore: ObservableObject {
             if have.contains(id) { continue }
             let ratings = it["ratings"] as? [String: Any]
             let dd = (ratings?["d"]).map { String(describing: $0) } ?? ""
-            var ep = 0
+            var seasonsOut: [[String: Int]] = []
             if let seasons = it["seasons"] as? [[String: Any]] {
-                ep = seasons.reduce(0) { $0 + ((($1["eps"] as? NSNumber)?.intValue) ?? 0) }
+                seasonsOut = seasons.compactMap { s in
+                    let n = (s["n"] as? NSNumber)?.intValue ?? 1
+                    let eps = (s["eps"] as? NSNumber)?.intValue ?? 0
+                    guard n >= 1, eps >= 0 else { return nil }
+                    return ["n": n, "eps": eps]
+                }
             }
+            let ep = seasonsOut.reduce(0) { $0 + ($1["eps"] ?? 0) }
             let type = (it["type"] as? String) ?? (ep > 0 ? "剧集" : "电影")
             let e = Entry(id: id, title: title, type: type,
                           year: (it["year"] as? String) ?? "",
@@ -147,7 +170,8 @@ final class WatchlistStore: ObservableObject {
                           note: (it["note"] as? String) ?? "",
                           cover: "", coverRemote: (it["cover"] as? String) ?? "",
                           added: (it["added"] as? NSNumber)?.intValue ?? 0,
-                          doubanId: "")
+                          doubanId: "",
+                          seasons: seasonsOut.isEmpty ? nil : seasonsOut)
             entries.append(e)
             have.insert(id)
         }
