@@ -136,6 +136,8 @@ struct HotView: View {
                 .font(.system(size: 14))
                 .foregroundColor(Theme.text)
                 .focused($searchFocused)
+                // UI 截图测试定位用；不改任何行为
+                .accessibilityIdentifier("home-search-field")
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
