@@ -237,6 +237,14 @@ final class ProgressStore: ObservableObject {
         return max(0, Int(ceil(secs / 86_400)))
     }
 
+    /// 某条剧集的逐集进度（只读）：已看集数 / 总集数 / 每季已看。
+    /// seasons 来自条目自身的季集结构；状态仍存在 ProgressStore.eps 的「季-集」键里。
+    func episodeStats(_ listKey: String, _ itemId: String,
+                      seasons: [[String: Int]]) -> (done: Int, total: Int, bySeason: [Int: Int]) {
+        let st = SeasonMath.stats(seasons, eps[listKey]?[itemId] ?? [:])
+        return (st.total, SeasonMath.total(seasons), st.bySeason)
+    }
+
     /// 某个子清单里「必看/主线」档的完成数（小程序 mustStat）。
     func mustStat(_ listKey: String, _ items: [Item]) -> (done: Int, total: Int) {
         let must = items.filter { $0.tier == "must" }

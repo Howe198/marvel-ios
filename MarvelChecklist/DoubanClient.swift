@@ -193,6 +193,8 @@ final class DoubanClient {
         let countries: [String]
         let episodes: Int
         let durations: String
+        /// 主演姓名（rexxar 的 actors[].name）。取不到就是空数组，界面不编造。
+        let actors: [String]
     }
 
     func detail(movieId: String) async -> Detail? {
@@ -233,11 +235,35 @@ final class DoubanClient {
                 genres: (d["genres"] as? [String]) ?? [],
                 countries: (d["countries"] as? [String]) ?? [],
                 episodes: eps,
-                durations: (d["durations"] as? [String])?.first ?? ""
+                durations: (d["durations"] as? [String])?.first ?? "",
+                actors: (d["actors"] as? [[String: Any]] ?? [])
+                    .compactMap { $0["name"] as? String }
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
             )
         } catch {
             return nil
         }
+    }
+
+    /// 本地清单条目没有豆瓣 subject id：按片名 suggest，取**标题完全一致**的候选再取详情。
+    /// 标题不一致就返回 nil —— 宁可详情页空着，也不把相似片的演员表贴到这部片上。
+    /// 年份两边都有值时再要求年份一致，进一步降低错配。
+    func detail(title: String, year: String) async -> Detail? {
+        let term = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term.count >= 2 else { return nil }
+        guard let list = try? await suggest(term), !list.isEmpty else { return nil }
+        // 源数据片名常带后缀（「（加码臻享版）」），suggest 里没有；
+        // 去掉首个左括号后的部分再比一次，标题仍要完整相等，不做模糊匹配。
+        let base = term.components(separatedBy: CharacterSet(charactersIn: "（(")).first ?? term
+        let keys = Set([MatchKey.norm(term), MatchKey.norm(base)])
+        let hit = list.first { s in
+            guard keys.contains(MatchKey.norm(s.title)) else { return false }
+            if !year.isEmpty, !s.year.isEmpty { return s.year == year }
+            return true
+        }
+        guard let h = hit else { return nil }
+        return await detail(movieId: h.id)
     }
 
     // MARK: - 搜索候选
@@ -271,7 +297,16 @@ final class DoubanClient {
         let out: [Suggestion] = arr.compactMap { s in
             guard let title = s["title"] as? String, !title.isEmpty else { return nil }
             let rawCover = (s["pic"] as? String) ?? ""
-            let ep = (s["episode"] as? NSNumber)?.intValue ?? 0
+            // episode 可能是数字也可能是字符串（电影为空串），两种都要认；
+            // 只看 NSNumber 会把剧集误判成电影，详情页也就拿不到集数。
+            let ep: Int
+            if let n = s["episode"] as? NSNumber {
+                ep = n.intValue
+            } else if let str = s["episode"] as? String, let v = Int(str) {
+                ep = v
+            } else {
+                ep = 0
+            }
             return Suggestion(
                 id: String(describing: s["id"] ?? ""),
                 title: title,

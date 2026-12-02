@@ -33,6 +33,7 @@ struct HomeDetailView: View {
                     header
                     metaRow
                     ratingsRow
+                    episodeCard
                     whyBlock
                     introBlock
                     actionArea
@@ -45,9 +46,15 @@ struct HomeDetailView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            guard item == nil, let s = suggestion, detail == nil, !detailLoading else { return }
+            guard detail == nil, !detailLoading else { return }
             detailLoading = true
-            detail = await DoubanClient.shared.detail(movieId: s.id)
+            if let s = suggestion {
+                detail = await DoubanClient.shared.detail(movieId: s.id)
+            } else if let i = item {
+                /* 本地条目没有豆瓣 subject id：按片名 + 年份精确匹配再取详情，
+                 * 补演员表与类型。匹配不到就保持 nil —— 标题区宁可空着，不贴相似片的数据。 */
+                detail = await DoubanClient.shared.detail(title: i.title, year: i.year)
+            }
             detailLoading = false
         }
         .toolbarBackground(Theme.bg, for: .navigationBar)
@@ -77,6 +84,64 @@ struct HomeDetailView: View {
         return s.isSeries ? "剧集" : "电影"
     }
 
+    /// 类型（豆瓣 genres）。本地条目靠精确片名匹配补全；取不到就空着，
+    /// 不拿「电影 / 剧集」冒充类型 —— 那是形态，不是类型。
+    private var genres: [String] { detail?.genres ?? [] }
+
+    /// 主演（rexxar actors[].name）。本地数据源没有演员表，补全失败就不显示。
+    private var actors: [String] { detail?.actors ?? [] }
+
+    /// 季集结构：本地条目用数据里的 seasonList；搜索候选按豆瓣总集数折成一季。
+    private var seasons: [[String: Int]] {
+        if let i = item { return i.seasonList }
+        let total = max(detail?.episodes ?? 0, suggestion?.episode ?? 0)
+        return total > 0 ? [["n": 1, "eps": total]] : []
+    }
+
+    private var episodesTotal: Int { SeasonMath.total(seasons) }
+
+    /// 逐集已看：本地条目按 (listKey, itemId) 读；搜索候选若已在「我的片单」，
+    /// 按那条记录的 id 读（都在 mcu_movies_v1 的同一份 eps 里）。
+    private var episodesWatched: Int {
+        guard episodesTotal > 0 else { return 0 }
+        if let i = item, let key = listKey {
+            return progress.episodeStats(key, i.id, seasons: seasons).done
+        }
+        if let e = watchlistEntry {
+            return progress.episodeStats(WatchlistStore.storageKey, e.id, seasons: seasons).done
+        }
+        return 0
+    }
+
+    private var watchlistEntry: WatchlistStore.Entry? {
+        guard let s = suggestion else { return nil }
+        return watchlist.entries.first {
+            (!s.id.isEmpty && $0.doubanId == s.id)
+                || MatchKey.norm($0.title) == MatchKey.norm(s.title)
+        }
+    }
+
+    private var isSeries: Bool {
+        if let i = item { return i.isSeries }
+        if let s = suggestion { return s.isSeries }
+        return false
+    }
+
+    private var seasonLine: String {
+        // 本地数据里的季节文本（「3 季 · 26 集」）比裸集数信息量大，优先用；
+        // 我的片单的占位文本只有「剧集」两个字，没有「集」数，退回「共 N 集」。
+        if let i = item, i.seasonsText.contains("集") { return i.seasonsText }
+        return episodesTotal > 0 ? "共 \(episodesTotal) 集" : ""
+    }
+
+    private var episodePct: Double {
+        episodesTotal == 0 ? 0 : min(1, Double(episodesWatched) / Double(episodesTotal))
+    }
+
+    private var episodePctInt: Int {
+        Int((episodePct * 100).rounded())
+    }
+
     // MARK: - 头部
 
     private var header: some View {
@@ -100,6 +165,14 @@ struct HomeDetailView: View {
                         .foregroundColor(Theme.sub)
                 }
 
+                // 片名下方原来这片空白：填类型与主演（豆瓣详情有才显示，没有不编）。
+                if !genres.isEmpty {
+                    infoLine("类型", genres.prefix(3).joined(separator: " / "))
+                }
+                if !actors.isEmpty {
+                    infoLine("主演", actors.prefix(4).joined(separator: " / "))
+                }
+
                 if let i = item, !i.en.isEmpty {
                     Text(i.en)
                         .font(.system(size: 11))
@@ -118,6 +191,21 @@ struct HomeDetailView: View {
                 }
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    /// 标题区的一行「标签 + 内容」：类型 / 主演共用，内容最多两行。
+    private func infoLine(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 5) {
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundColor(Theme.dim)
+                .fixedSize()
+            Text(value)
+                .font(.system(size: 11))
+                .foregroundColor(Theme.sub)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -148,21 +236,19 @@ struct HomeDetailView: View {
         }
     }
 
-    /// 只显示**有值**的项：宁缺毋滥，不摆「—」占位（网页版也是这个取舍）
+    /// 只显示**有值**的项：宁缺毋滥，不摆「—」占位（网页版也是这个取舍）。
+    /// 第三批第 2 步起：类型移到标题区、集数移到「剧集进度」卡，这里不再重复；
+    /// 片长/地区只取一次（本地字段优先，其次豆瓣详情）。
     private var metaBits: [(String, String)] {
         var out: [(String, String)] = []
-        if let d = detail {
-            if let m = d.minutes { out.append(("片长", "\(m) 分钟")) }
-            if d.episodes > 0 { out.append(("集数", "\(d.episodes) 集")) }
-            if !d.countries.isEmpty { out.append(("地区", d.countries.first ?? "")) }
-            if !d.genres.isEmpty { out.append(("类型", d.genres.prefix(2).joined(separator: "/"))) }
+        if let m = item?.min ?? detail?.minutes {
+            out.append(("片长", "\(m) 分钟"))
         }
-        if let i = item {
-            if let m = i.min { out.append(("片长", "\(m) 分钟")) }
-            if !i.seasonsText.isEmpty { out.append(("季集", i.seasonsText)) }
-            if let s = i.stinger {
-                out.append(("彩蛋", s == 0 ? "无片尾彩蛋" : "×\(s)"))
-            }
+        if let c = detail?.countries.first, !c.isEmpty {
+            out.append(("地区", c))
+        }
+        if let s = item?.stinger {
+            out.append(("彩蛋", s == 0 ? "无片尾彩蛋" : "×\(s)"))
         }
         return out
     }
@@ -192,6 +278,49 @@ struct HomeDetailView: View {
                     Spacer()
                 }
             }
+        }
+    }
+
+    // MARK: - 剧集进度
+
+    /// 剧集：总集数 + 已看/总集数。逐集勾选面板在第三批第 3 步接上，
+    /// 这里只读 ProgressStore.eps，不改任何打卡状态。
+    @ViewBuilder
+    private var episodeCard: some View {
+        if isSeries, episodesTotal > 0 {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("剧集进度")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                    Spacer()
+                    Text("已看 \(episodesWatched) / \(episodesTotal) 集")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Theme.sub)
+                        .monospacedDigit()
+                }
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.line)
+                        Capsule().fill(Theme.red)
+                            .frame(width: max(0, geo.size.width * episodePct))
+                    }
+                }
+                .frame(height: 4)
+                HStack {
+                    Text(seasonLine)
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.dim)
+                    Spacer()
+                    Text("\(episodePctInt)%")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.dim)
+                        .monospacedDigit()
+                }
+            }
+            .padding(12)
+            .background(Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
 
