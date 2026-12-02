@@ -32,6 +32,9 @@
 		A1B2C3D4E5F6000000000040 /* VodClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000041 /* VodClient.swift */; };
 		A1B2C3D4E5F6000000000042 /* VodSourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000043 /* VodSourcesView.swift */; };
 		A1B2C3D4E5F6000000000046 /* VodImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000047 /* VodImport.swift */; };
+		A1B2C3D4E5F6000000000048 /* VodPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000049 /* VodPlayback.swift */; };
+		A1B2C3D4E5F600000000004A /* VodBrowseModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000004B /* VodBrowseModel.swift */; };
+		A1B2C3D4E5F600000000004C /* VodTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000004D /* VodTabView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -80,6 +83,9 @@
 		A1B2C3D4E5F6000000000041 /* VodClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodClient.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000043 /* VodSourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodSourcesView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000047 /* VodImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodImport.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000049 /* VodPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodPlayback.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600000000004B /* VodBrowseModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodBrowseModel.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F600000000004D /* VodTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodTabView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000044 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -146,6 +152,9 @@
 				A1B2C3D4E5F6000000000041 /* VodClient.swift */,
 				A1B2C3D4E5F6000000000043 /* VodSourcesView.swift */,
 				A1B2C3D4E5F6000000000047 /* VodImport.swift */,
+				A1B2C3D4E5F6000000000049 /* VodPlayback.swift */,
+				A1B2C3D4E5F600000000004B /* VodBrowseModel.swift */,
+				A1B2C3D4E5F600000000004D /* VodTabView.swift */,
 				A1B2C3D4E5F6000000000044 /* Info.plist */,
 			);
 			path = MarvelChecklist;
@@ -282,6 +291,9 @@
 		A1B2C3D4E5F6000000000040 /* VodClient.swift in Sources */,
 		A1B2C3D4E5F6000000000042 /* VodSourcesView.swift in Sources */,
 		A1B2C3D4E5F6000000000046 /* VodImport.swift in Sources */,
+		A1B2C3D4E5F6000000000048 /* VodPlayback.swift in Sources */,
+		A1B2C3D4E5F600000000004A /* VodBrowseModel.swift in Sources */,
+		A1B2C3D4E5F600000000004C /* VodTabView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

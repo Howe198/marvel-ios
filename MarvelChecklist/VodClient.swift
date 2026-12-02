@@ -132,6 +132,15 @@ struct VodItem: Identifiable, Equatable {
     var id: String { sourceId + ":" + vodId }
 }
 
+/// 一个源的一个分类（`ac=list` 的 class 项）。
+/// 同名分类跨源合并成 chip 后，靠 (sourceId, typeId) 找回各源自己的分类 id。
+struct VodClass: Identifiable, Equatable {
+    let sourceId: String
+    let typeId: String
+    let name: String
+    var id: String { sourceId + ":" + typeId }
+}
+
 /// 多源查询里一个源的结果：单源失败不抛给上层，带 error 让界面如实标注。
 struct VodSourceResult {
     let source: VodSource
@@ -243,6 +252,39 @@ final class VodClient {
         return try VodParser.parseList(data, source: source)
     }
 
+    /// 最近更新：不带 wd 取详情接口的一页（MacCMS 的 ac=detail 无筛选时按入库顺序返回）。
+    func latest(source: VodSource, page: Int = 1) async throws -> [VodItem] {
+        guard let url = Self.makeURL(base: source.base,
+                                     params: ["ac": "detail",
+                                              "pg": String(max(1, page)), "at": "json"]) else {
+            throw VodError.badURL
+        }
+        let data = try await get(url)
+        return try VodParser.parseList(data, source: source)
+    }
+
+    /// 分类浏览：用该源自己的 type_id 取第 page 页（同名分类在不同源 id 不同，不能混用）。
+    func list(source: VodSource, typeId: String, page: Int = 1) async throws -> [VodItem] {
+        guard !typeId.isEmpty,
+              let url = Self.makeURL(base: source.base,
+                                     params: ["ac": "detail", "t": typeId,
+                                              "pg": String(max(1, page)), "at": "json"]) else {
+            throw VodError.badURL
+        }
+        let data = try await get(url)
+        return try VodParser.parseList(data, source: source)
+    }
+
+    /// 分类清单：`ac=list` 的 class 数组。
+    func classes(source: VodSource) async throws -> [VodClass] {
+        guard let url = Self.makeURL(base: source.base,
+                                     params: ["ac": "list", "at": "json"]) else {
+            throw VodError.badURL
+        }
+        let data = try await get(url)
+        return try VodParser.parseClasses(data, source: source)
+    }
+
     func detail(source: VodSource, vodId: String) async throws -> VodItem? {
         guard !vodId.isEmpty,
               let url = Self.makeURL(base: source.base,
@@ -271,6 +313,27 @@ final class VodClient {
 // MARK: - 解析
 
 enum VodParser {
+    /// `ac=list` 的分类：`{"class":[{"type_id":1,"type_name":"电影"}]}`，也兼容嵌在 data 下。
+    static func parseClasses(_ data: Data, source: VodSource) throws -> [VodClass] {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) else {
+            throw VodClient.VodError.decoding
+        }
+        var classes: [[String: Any]]?
+        if let root = obj as? [String: Any] {
+            classes = root["class"] as? [[String: Any]]
+            if classes == nil, let d = root["data"] as? [String: Any] {
+                classes = d["class"] as? [[String: Any]]
+            }
+        }
+        guard let rows = classes else { throw VodClient.VodError.decoding }
+        return rows.compactMap { raw in
+            let name = str(raw["type_name"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let tid = str(raw["type_id"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, !tid.isEmpty else { return nil }
+            return VodClass(sourceId: source.id, typeId: tid, name: name)
+        }
+    }
+
     /// 兼容三种返回：{list:[...]}、{data:{list:[...]}}、顶层 [...]
     static func parseList(_ data: Data, source: VodSource) throws -> [VodItem] {
         guard let obj = try? JSONSerialization.jsonObject(with: data) else {
