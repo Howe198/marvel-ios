@@ -7,12 +7,13 @@ import SwiftUI
  * (storageKey, item.id) 问 ProgressStore —— storageKey 由调用方传入，
  * 所以同一个 id 在专题和清单里走的**就是同一条记录**。
  *
- * 第五批第 3 步（wan：「剧集的集数没看到有」「专题也一起改」）查到的根因：
- * 清单 / 专题里的这一行整行都是打卡按钮，**根本没有进详情页的入口** ——
- * 逐集面板只存在 HomeDetailView 里，所以从专题或清单进来永远看不到集数进度。
- * 本步补一条明确的「详情」chevron；左侧区域与圆圈仍是打卡（p2 定的行为不改）。
- * 同时把季集文案从「年份 · 形态 · 片长 · 季集」这一行拆出来单独一行，
- * 不再出现「3 季 · 26…」被截断。
+ * 第五批第 3 步补的「详情」chevron 当时只让箭头能进详情，左侧点一下就打卡；
+ * 第七批第 1 步按 wan 的真机反馈反过来（「应该点一下进入影片详情，而不是看完，
+ * 应该是看完了再点最右边圆圈」）：
+ *   · 整行（海报 + 文字 + chevron）都是进详情的热区；
+ *   · 只有行最右的圆圈改打卡状态，热区 44×44，不因为缩小点击区而误触；
+ *   · 烟花起点仍取行坐标（勾选时从这一行炸开）。
+ * 季集文案仍是单独一行，不出现「3 季 · 26…」被截断。
  */
 struct ItemRowView: View {
     let item: Item
@@ -50,9 +51,9 @@ struct ItemRowView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            // 左侧整块（海报 + 文字）仍是打卡热区，与改前一致
-            Button {
-                toggle()
+            /* 整行进详情：点海报、片名、留白、chevron 都算。 */
+            NavigationLink {
+                HomeDetailView(item: item, listKey: storageKey)
             } label: {
                 HStack(spacing: 11) {
                     poster
@@ -92,18 +93,25 @@ struct ItemRowView: View {
                     }
 
                     Spacer(minLength: 4)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.dim)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("item-detail-link")
 
-            // 打卡圆圈：与左侧一样是 toggle，单独成按钮以便记录烟花起点
+            // 打卡圆圈：唯一能改打卡状态的地方，固定在行最右
             Button {
                 toggle()
             } label: {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 19))
                     .foregroundColor(done ? Theme.red : Theme.dim)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
                     /* 记下这一行的屏幕坐标：勾选时烟花从这一行炸开，
                      * 而不是永远从屏幕正中（小程序用鼠标点坐标，这里取行的位置）。 */
                     .background(
@@ -115,20 +123,7 @@ struct ItemRowView: View {
                     )
             }
             .buttonStyle(.plain)
-
-            /* 进详情的入口：逐集面板只在 HomeDetailView 里，没有这个箭头，
-             * 从清单 / 专题就永远看不到「已看 X / N 集」和逐集打卡。 */
-            NavigationLink {
-                HomeDetailView(item: item, listKey: storageKey)
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Theme.dim)
-                    .frame(width: 22, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("item-detail-link")
+            .accessibilityIdentifier("item-check-circle")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
