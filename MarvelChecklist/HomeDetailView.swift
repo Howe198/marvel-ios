@@ -317,7 +317,10 @@ struct HomeDetailView: View {
             case 1: v = item?.r ?? ""
             default: v = item?.i ?? ""
             }
-            return v.isEmpty ? nil : (name, v)
+            guard !v.isEmpty else { return nil }
+            /* 烂番茄是百分比（92 = 92%），补成 92.0 反而像另一个数，保持原样；
+             * 豆瓣 / IMDb 是 10 分制，统一一位小数。 */
+            return (name, idx == 1 ? v : RateText.one(v))
         }
     }
 

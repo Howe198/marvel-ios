@@ -101,7 +101,7 @@ struct ShelfView: View {
                             .foregroundColor(done ? Theme.dim : Theme.text)
                             .lineLimit(2)
                         Spacer(minLength: 6)
-                        Text(item.douban)
+                        Text(RateText.one(item.douban))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(Theme.sub)
                             .monospacedDigit()

@@ -82,7 +82,7 @@ struct ItemRowView: View {
                                 .monospacedDigit()
                         }
                         HStack(spacing: 8) {
-                            Text("豆瓣 \(item.douban)")
+                            Text("豆瓣 \(RateText.one(item.douban))")
                                 .font(.system(size: 11))
                                 .foregroundColor(Theme.sub)
                                 .monospacedDigit()
