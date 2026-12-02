@@ -131,12 +131,21 @@ struct Item: Codable, Identifiable {
     /// 而且 native-data.json 里没有这个键，Optional 让 decodeIfPresent 兜住。
     let coverRemote: String?
 
-    /// 卡片第二行：年份 · 形态 · 片长/季集。空字段直接跳过，不留「·  ·」。
-    var meta: String {
+    /// 卡片第二行去掉季集的部分：年份 · 形态 · 片长。
+    /// 第五批第 3 步：季集改由 ItemRowView 单独一行显示 —— 挤在同一条里会被
+    /// 「2021/2023/2024 · 动画剧集 · 854 分钟」推到行尾，截成「3 季 · 2…」。
+    var metaBase: String {
         var parts: [String] = []
         if !year.isEmpty { parts.append(year) }
         if !type.isEmpty { parts.append(type) }
         if let m = min { parts.append("\(m) 分钟") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 卡片第二行：年份 · 形态 · 片长/季集。空字段直接跳过，不留「·  ·」。
+    var meta: String {
+        var parts: [String] = []
+        if !metaBase.isEmpty { parts.append(metaBase) }
         if !seasonsText.isEmpty { parts.append(seasonsText) }
         return parts.joined(separator: " · ")
     }

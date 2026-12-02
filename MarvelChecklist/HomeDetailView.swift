@@ -342,61 +342,91 @@ struct HomeDetailView: View {
     /// 剧集：总集数 + 已看/总集数 + 逐集面板。
     /// 语义对齐小程序 pages/list 的 onToggleEp（实现见 ProgressStore.toggleEpisode）：
     /// 点第 N 集 → 补齐本季 1..N-1 与更早的整季；取消只退被点的那一集。
+    ///
+    /// 第五批第 3 步：原来整张卡用 `episodesTotal > 0` 当渲染条件，凡是集数没取到
+    /// （豆瓣详情失败、未加入片单的搜索条目）整块消失 —— 真机看到的就是「剧集没有集数」。
+    /// 现在只要 isSeries 就出卡：「总集数未取到」如实说；有集数时「逐集打卡」单独成标题，
+    /// 不再藏在进度条下面让人以为没有面板。
     @ViewBuilder
     private var episodeCard: some View {
-        if isSeries, episodesTotal > 0 {
+        if isSeries {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("剧集进度")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(Theme.text)
                     Spacer()
-                    Text("已看 \(episodesWatched) / \(episodesTotal) 集")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(Theme.sub)
-                        .monospacedDigit()
-                }
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.line)
-                        Capsule().fill(Theme.red)
-                            .frame(width: max(0, geo.size.width * episodePct))
+                    if episodesTotal > 0 {
+                        Text("已看 \(episodesWatched) / \(episodesTotal) 集")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Theme.sub)
+                            .monospacedDigit()
+                    } else {
+                        Text("总集数未取到")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Theme.orange)
                     }
-                }
-                .frame(height: 4)
-                HStack {
-                    Text(seasonLine)
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.dim)
-                    Spacer()
-                    Text("\(episodePctInt)%")
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.dim)
-                        .monospacedDigit()
                 }
 
-                if let ctx = episodeContext {
-                    seasonTabs
-                    seasonHeader(ctx)
-                    if currentSeasonEps > 0 {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6),
-                                  spacing: 6) {
-                            ForEach(1...currentSeasonEps, id: \.self) { e in
-                                episodeButton(e, ctx: ctx)
-                            }
+                if episodesTotal > 0 {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Theme.line)
+                            Capsule().fill(Theme.red)
+                                .frame(width: max(0, geo.size.width * episodePct))
                         }
                     }
-                    if !epNotice.isEmpty {
-                        Text(epNotice)
+                    .frame(height: 4)
+                    HStack {
+                        Text(seasonLine)
                             .font(.system(size: 10))
-                            .foregroundColor(Theme.orange)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .foregroundColor(Theme.dim)
+                        Spacer()
+                        Text("\(episodePctInt)%")
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.dim)
+                            .monospacedDigit()
+                    }
+
+                    if let ctx = episodeContext {
+                        Divider().background(Theme.line)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("逐集打卡")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(Theme.text)
+                            Spacer()
+                            Text("点第 N 集自动补齐前面")
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.dim)
+                        }
+                        seasonTabs
+                        seasonHeader(ctx)
+                        if currentSeasonEps > 0 {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6),
+                                      spacing: 6) {
+                                ForEach(1...currentSeasonEps, id: \.self) { e in
+                                    episodeButton(e, ctx: ctx)
+                                }
+                            }
+                        }
+                        if !epNotice.isEmpty {
+                            Text(epNotice)
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        Divider().background(Theme.line)
+                        // 搜索候选还没加入片单：逐集状态没有落点，先说清入口，不摆假按钮。
+                        Text("加入我的片单后可逐集打卡。")
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.dim)
                     }
                 } else {
-                    // 搜索候选还没加入片单：逐集状态没有落点，先说清入口，不摆假按钮。
-                    Text("加入我的片单后可逐集打卡。")
+                    Text("这条没有季集数据，豆瓣详情也没返回集数，暂时算不出已看进度。")
                         .font(.system(size: 10))
                         .foregroundColor(Theme.dim)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(12)
