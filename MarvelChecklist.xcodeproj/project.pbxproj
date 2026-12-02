@@ -31,6 +31,7 @@
 		A1B2C3D4E5F6000000000034 /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000033 /* ScreenshotTests.swift */; };
 		A1B2C3D4E5F6000000000040 /* VodClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000041 /* VodClient.swift */; };
 		A1B2C3D4E5F6000000000042 /* VodSourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000043 /* VodSourcesView.swift */; };
+		A1B2C3D4E5F6000000000046 /* VodImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000047 /* VodImport.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -78,6 +79,7 @@
 		A1B2C3D4E5F6000000000033 /* ScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000041 /* VodClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodClient.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000043 /* VodSourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodSourcesView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000000047 /* VodImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodImport.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000044 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -143,6 +145,7 @@
 				A1B2C3D4E5F60000000002B9 /* HotCache.swift */,
 				A1B2C3D4E5F6000000000041 /* VodClient.swift */,
 				A1B2C3D4E5F6000000000043 /* VodSourcesView.swift */,
+				A1B2C3D4E5F6000000000047 /* VodImport.swift */,
 				A1B2C3D4E5F6000000000044 /* Info.plist */,
 			);
 			path = MarvelChecklist;
@@ -278,6 +281,7 @@
 		A1B2C3D4E5F60000000002AE /* Fireworks.swift in Sources */,
 		A1B2C3D4E5F6000000000040 /* VodClient.swift in Sources */,
 		A1B2C3D4E5F6000000000042 /* VodSourcesView.swift in Sources */,
+		A1B2C3D4E5F6000000000046 /* VodImport.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
