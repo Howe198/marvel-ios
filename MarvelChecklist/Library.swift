@@ -463,6 +463,20 @@ final class PosterCache {
     private let cache = NSCache<NSString, UIImage>()
     private var missing: Set<String> = []
 
+    /// 远程海报内存缓存（搜索候选 / 我的片单的豆瓣封面）。按 URL 缓存，
+    /// 避免同一张图在候选刷新、来回导航时重复下载；失败不缓存，下次还能重试。
+    private let remoteCache = NSCache<NSString, UIImage>()
+
+    func remoteImage(_ url: String) -> UIImage? {
+        guard !url.isEmpty else { return nil }
+        return remoteCache.object(forKey: url as NSString)
+    }
+
+    func setRemoteImage(_ url: String, _ img: UIImage) {
+        guard !url.isEmpty else { return }
+        remoteCache.setObject(img, forKey: url as NSString)
+    }
+
     func image(_ name: String) -> UIImage? {
         guard !name.isEmpty else { return nil }
         if let hit = cache.object(forKey: name as NSString) { return hit }
