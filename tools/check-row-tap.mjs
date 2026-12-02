@@ -30,7 +30,7 @@ ok(/RowFrameKey\.self/.test(src), "烟花仍取行坐标（RowFrameKey 未丢）
 
 console.log("覆盖范围");
 ok(/ItemRowView\(item: item, storageKey: list\.storageKey/.test(list), "清单详情用 ItemRowView");
-ok(/ListDetailView\(list: list\)/.test(topic), "专题详情复用 ListDetailView（同一行组件，无需另改）");
+ok(/ListDetailView\(list: list(, largeRows: true)?\)/.test(topic), "专题详情复用 ListDetailView（同一行组件，第七批第 4 步只是传 largeRows）");
 ok(/item-detail-link/.test(ui), "截图测试仍通过 item-detail-link 进详情");
 
 console.log(fails === 0 ? "\nALL PASS" : "\n" + fails + " FAILED");

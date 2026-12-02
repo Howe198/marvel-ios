@@ -116,6 +116,16 @@ final class ScreenshotTests: XCTestCase {
             marvel.tap()
             _ = wait(app.navigationBars["漫威专题"], 6)
             shot(app, "06-topic-detail")
+
+            /* 06b 专题里的影片行（第七批第 4 步）：点第一个入口进清单，拍大行尺寸。
+             * 入口卡带 topic-entry-N 标识，不按片名文字找。 */
+            let firstEntry = app.descendants(matching: .any)["topic-entry-0"]
+            if firstEntry.waitForExistence(timeout: 4) {
+                firstEntry.tap()
+                _ = wait(app.navigationBars.firstMatch, 6)
+                shot(app, "06b-topic-list")
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+            }
             app.navigationBars.buttons.element(boundBy: 0).tap()
         } else {
             shot(app, "06-topic-detail-unavailable")

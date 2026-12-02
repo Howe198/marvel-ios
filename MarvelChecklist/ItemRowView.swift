@@ -23,11 +23,25 @@ struct ItemRowView: View {
     /// 2026-12-01 第二批起清单详情改为平铺，分档也由行内角标表达，不再靠分组标题。
     /// 用 var 而不是 let：let + 默认值会被排除在 memberwise init 之外，调用方就传不进来了。
     var showsTierLabel: Bool = true
+    /* 第七批第 4 步：专题里的行要放大（wan：「剧照很小，改大一点，高度跟首页剧照一样」）。
+     * 用参数而不是再写一份行：打卡口径、存档键、烟花坐标都只有一份实现。
+     * 默认 false —— 清单 tab 与「我的片单」的行尺寸一点不变。 */
+    var large: Bool = false
 
     @ObservedObject private var progress = ProgressStore.shared
     @State private var rowFrame: CGRect = .zero
 
     private var done: Bool { progress.isDone(storageKey, item.id) }
+
+    /* 大行尺寸：112×168 = 2:3，跟推荐页 3 列网格卡在 390pt 宽下的 114×171 基本对齐
+     * （差 2pt 是为了不把标题栏挤到换行）。所有行同一尺寸，不随图源比例变。 */
+    private var posterW: CGFloat { large ? 112 : 42 }
+    private var posterH: CGFloat { large ? 168 : 60 }
+    private var titleSize: CGFloat { large ? 17 : 14 }
+    private var metaSize: CGFloat { large ? 12 : 11 }
+    private var badgeSize: CGFloat { large ? 11 : 9 }
+    private var circleSize: CGFloat { large ? 22 : 19 }
+    private var chevronSize: CGFloat { large ? 14 : 12 }
 
     /// 季集结构：存档里的覆盖优先（与 HomeDetailView.seasons 同一口径），其次内置数据。
     private var seasons: [[String: Int]] {
@@ -55,35 +69,38 @@ struct ItemRowView: View {
             NavigationLink {
                 HomeDetailView(item: item, listKey: storageKey)
             } label: {
-                HStack(spacing: 11) {
+                HStack(spacing: large ? 15 : 11) {
                     poster
 
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: large ? 6 : 3) {
+                        /* 长片名（「复仇者联盟4：终局之战（加码臻享版）」）2 行显示：
+                         * 不截成一行、也不缩字号硬塞；大行再补 fixedSize 让两行都排得下。 */
                         Text(item.title)
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(size: titleSize, weight: .medium))
                             .foregroundColor(done ? Theme.dim : Theme.text)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                         if !item.metaBase.isEmpty {
                             Text(item.metaBase)
-                                .font(.system(size: 11))
+                                .font(.system(size: metaSize))
                                 .foregroundColor(Theme.dim)
                                 .lineLimit(1)
                         }
                         /* 季集单独一行：这一行不再和片长抢宽度，「3 季 · 26 集」能显示完整。 */
                         if showsEpisodes {
                             Text(seasonsLine)
-                                .font(.system(size: 11))
+                                .font(.system(size: metaSize))
                                 .foregroundColor(Theme.dim)
                                 .lineLimit(1)
                             Text("已看 \(epDone) / \(epTotal) 集")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: metaSize, weight: .medium))
                                 .foregroundColor(epDone > 0 ? Theme.red : Theme.sub)
                                 .monospacedDigit()
                         }
                         HStack(spacing: 8) {
                             Text("豆瓣 \(RateText.one(item.douban))")
-                                .font(.system(size: 11))
+                                .font(.system(size: metaSize))
                                 .foregroundColor(Theme.sub)
                                 .monospacedDigit()
                             if showsTierLabel && !item.tierLabel.isEmpty {
@@ -95,7 +112,7 @@ struct ItemRowView: View {
                     Spacer(minLength: 4)
 
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: chevronSize, weight: .semibold))
                         .foregroundColor(Theme.dim)
                 }
                 .contentShape(Rectangle())
@@ -108,7 +125,7 @@ struct ItemRowView: View {
                 toggle()
             } label: {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 19))
+                    .font(.system(size: circleSize))
                     .foregroundColor(done ? Theme.red : Theme.dim)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -125,10 +142,10 @@ struct ItemRowView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("item-check-circle")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, large ? 14 : 12)
+        .padding(.vertical, large ? 12 : 9)
         .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: large ? 12 : 10, style: .continuous))
         .padding(.horizontal, 16)
         .onPreferenceChange(RowFrameKey.self) { rowFrame = $0 }
     }
@@ -143,7 +160,7 @@ struct ItemRowView: View {
     private var tierBadge: some View {
         let tint = item.tier == "must" ? Theme.red : Theme.sub
         return Text(item.tierLabel)
-            .font(.system(size: 9, weight: .medium))
+            .font(.system(size: badgeSize, weight: .medium))
             .foregroundColor(tint)
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
@@ -157,16 +174,16 @@ struct ItemRowView: View {
             Image(uiImage: img)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(width: 42, height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .frame(width: posterW, height: posterH)
+                .clipShape(RoundedRectangle(cornerRadius: large ? 8 : 5, style: .continuous))
         } else {
             // 缺封面不外链猜图：首字占位块，与清单详情同一口径
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
+            RoundedRectangle(cornerRadius: large ? 8 : 5, style: .continuous)
                 .fill(Theme.cardHi)
-                .frame(width: 42, height: 60)
+                .frame(width: posterW, height: posterH)
                 .overlay(
                     Text(String(item.title.prefix(1)))
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: large ? 34 : 15, weight: .semibold))
                         .foregroundColor(Theme.dim)
                 )
         }

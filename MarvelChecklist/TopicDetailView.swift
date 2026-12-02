@@ -28,15 +28,18 @@ struct TopicDetailView: View {
                             .padding(.horizontal, 2)
                     }
 
-                    ForEach(rows) { row in
+                    /* 第七批第 4 步：从专题进清单用大行（largeRows），并且给入口卡一个稳定标识 ——
+                     * 截图测试要靠它拍「专题里的影片行」，不靠片名文字去碰运气。 */
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { idx, row in
                         NavigationLink {
                             if let list = store.list(row.entry.list) {
-                                ListDetailView(list: list)
+                                ListDetailView(list: list, largeRows: true)
                             }
                         } label: {
                             EntryCard(row: row)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("topic-entry-\(idx)")
                     }
 
                     Text("各清单进度独立记录，不会互相影响；数据都存在本机。")
