@@ -66,25 +66,7 @@ final class ScreenshotTests: XCTestCase {
             shot(app, "03-detail-local-unavailable")
         }
 
-        // 02 首页搜索（蜘蛛侠），等候选出现后截图；点第一条进详情补一张 03-detail
-        let field = app.textFields["home-search-field"]
-        if field.waitForExistence(timeout: 6) {
-            field.tap()
-            field.typeText("蜘蛛侠")
-            let hit = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '蜘蛛侠'")).firstMatch
-            _ = wait(hit, 12)
-            shot(app, "02-search")
-            if hit.exists {
-                hit.tap()
-                _ = wait(app.navigationBars.firstMatch, 6)
-                shot(app, "03-detail")
-                app.navigationBars.buttons.element(boundBy: 0).tap()
-            }
-        } else {
-            shot(app, "02-search-field-missing")
-        }
-
-        // 05 专题页
+        // 05 专题页（先走不依赖键盘的页面，搜索放最后，避免键盘挡住 TabBar）
         app.tabBars.buttons["专题"].tap()
         _ = wait(app.navigationBars["专题"], 6)
         shot(app, "05-topics")
@@ -125,6 +107,24 @@ final class ScreenshotTests: XCTestCase {
         app.tabBars.buttons["我的"].tap()
         _ = wait(app.navigationBars["我的"], 6)
         shot(app, "08-mine")
+
+        // 02 首页搜索（蜘蛛侠）放在最后：键盘弹出后不再切 tab，避免 TabBar 被键盘挡住。
+        app.tabBars.buttons["推荐"].tap()
+        let field = app.textFields["home-search-field"]
+        if field.waitForExistence(timeout: 8) {
+            field.tap()
+            field.typeText("蜘蛛侠")
+            let hit = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '蜘蛛侠'")).firstMatch
+            _ = wait(hit, 12)
+            shot(app, "02-search")
+            if hit.exists {
+                hit.tap()
+                _ = wait(app.navigationBars.firstMatch, 6)
+                shot(app, "03-detail")
+            }
+        } else {
+            shot(app, "02-search-field-missing")
+        }
     }
 
     // MARK: - 工具
