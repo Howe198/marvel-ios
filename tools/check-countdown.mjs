@@ -75,7 +75,7 @@ ok(/"home-countdown"/.test(hot), "倒计时卡有 accessibilityIdentifier home-c
 ok(/"home-hot-focus"/.test(hot), "热点条有 accessibilityIdentifier home-hot-focus");
 ok(/TimelineView\(\.periodic\(from: \.now, by: 1\)\)/.test(hot), "秒级刷新只走 TimelineView");
 ok(!/Timer\.publish/.test(hot), "没有常驻 Timer.publish（不拖慢首页）");
-ok(/MovieHelloNoSuchThing|private var heroHot/.test(hot) && /prefix\(8\)/.test(hot), "热点取已有热门池前 8 条，不另引接口");
+ok(/private var heroHot/.test(hot) && /prefix\(8\)/.test(hot), "heroHot 只给背景墙取前 8（首屏焦点只放一部，见 check-hot-focus）");
 ok(!/douban\.com\/j\/search|subject_search/.test(hot), "hero 没有新增豆瓣请求接口");
 ok(/heroIn \? 1 : 0/.test(hot), "入场只做一次淡入（heroIn 开关）");
 

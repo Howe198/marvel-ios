@@ -32,6 +32,8 @@ struct HotView: View {
     @State private var lastPull = Date.distantPast
     /// 首页 hero 的一次性入场（淡入 + 8pt 上移），播一次就不再动，避免常驻动画拖慢滚动
     @State private var heroIn = false
+    /// 本周焦点片（HotFocus 缓存，周内固定；跨周第一次进首页才换）
+    @State private var focusPick: HotFocusPick?
 
     // 首页搜索（第二批：搜索栏回到首页）。首页 = 第一个 tab「推荐」，
     // 与网页版 index.html 的首屏一致：搜索栏在热门海报之前。
@@ -156,14 +158,15 @@ struct HotView: View {
     /// hero 整体：倒计时卡 + 近期热点条。倒计时到点隐藏；热点没数据时整块不占位。
     @ViewBuilder
     private var homeHero: some View {
-        if MarvelCountdown.remaining() != nil || !heroHot.isEmpty {
+        if MarvelCountdown.remaining() != nil || focusPick != nil {
             VStack(spacing: 10) {
                 countdownCard
-                if !heroHot.isEmpty { hotFocusStrip }
+                if let pick = focusPick { hotFocusCard(pick) }
             }
             .opacity(heroIn ? 1 : 0)
             .offset(y: heroIn ? 0 : 8)
             .onAppear {
+                syncFocusPick()          // 跨周后第一次进首页顺手换一部
                 guard !heroIn else { return }
                 withAnimation(.easeOut(duration: 0.45)) { heroIn = true }
             }
@@ -256,38 +259,74 @@ struct HotView: View {
         }
     }
 
-    /// 近期热点横条：复用热片卡（2:3 海报 + 片名 + 豆瓣分），点进去走同一条详情路径。
-    private var hotFocusStrip: some View {
-        VStack(alignment: .leading, spacing: 7) {
+    /// 本周焦点：只放一部片（wan 2026-12-03 拍板），取 HotFocus 钉住的周内那一部。
+    /// 整卡可点，与网格同一条详情路径；下方热门网格照旧，不重复展示。
+    private func hotFocusCard(_ pick: HotFocusPick) -> some View {
+        let item = DoubanClient.HotItem(id: pick.id, title: pick.title, rate: pick.rate,
+                                        cover: pick.cover, coverSmall: pick.coverSmall,
+                                        kind: pick.kind, type: pick.type)
+        let l = land(for: item)
+        return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Text("近期热点")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(Theme.text)
-                Text("豆瓣热门 · 前 \(heroHot.count)")
+                Text("每周一换 · 豆瓣热门")
                     .font(.system(size: 10))
                     .foregroundColor(Theme.dim)
                 Spacer(minLength: 0)
-                Text("点海报看详情")
-                    .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 9) {
-                    ForEach(heroHot) { it in
-                        let l = land(for: it)
-                        NavigationLink {
-                            detail(for: it, landed: l)
-                        } label: {
-                            HotCard(item: it, land: l)
-                                .frame(width: 96)
+            NavigationLink {
+                detail(for: item, landed: l)
+            } label: {
+                HStack(spacing: 12) {
+                    HeroWallTile(url: pick.coverSmall.isEmpty ? pick.cover : pick.coverSmall)
+                        .frame(width: 84, height: 126)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(pick.title)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(Theme.text)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 6) {
+                            Text("豆瓣")
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.dim)
+                            Text(pick.rate.isEmpty ? "—" : pick.rate)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(Theme.orange)
+                                .monospacedDigit()
+                            Text(pick.kind)
+                                .font(.system(size: 10))
+                                .foregroundColor(Theme.dim)
                         }
-                        .buttonStyle(.plain)
+                        Text("本周焦点 · 点开看详情")
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.dim)
                     }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.dim)
                 }
-                .padding(.vertical, 1)
+                .padding(10)
+                .background(Theme.card)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         }
         .accessibilityIdentifier("home-hot-focus")
+    }
+
+    /// 把「本周焦点」与当前热门池对齐：周内读缓存不换；跨周才挑新的。
+    /// bootstrap 与每次刷新后各调一次，池子空时什么都不做。
+    private func syncFocusPick() {
+        guard let movie = sections.first(where: { $0.key == "movie" }) else { return }
+        focusPick = HotFocus.pick(from: movie.pool)
     }
     // MARK: - 首页搜索
 
@@ -566,6 +605,7 @@ struct HotView: View {
         } else {
             viewState = .loading
         }
+        syncFocusPick()
         Task { await refresh(force: true) }
     }
 
@@ -619,6 +659,7 @@ struct HotView: View {
             pools[s.key + ":" + s.tab] = s.pool
         }
         if anyOK { HotCache.save(pools) }
+        syncFocusPick()
 
         viewState = (anyOK || anyItems) ? .ok : .failed
         // 「更新于 HH:MM」只在**真拉到新数据**时写；否则会把「没拉到」演成「刚更新过」
