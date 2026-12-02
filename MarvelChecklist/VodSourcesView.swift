@@ -5,13 +5,22 @@ import SwiftUI
  */
 struct VodSourcesView: View {
     @ObservedObject private var store = VodSourceStore.shared
-    @State private var editor: EditorTarget?
+    /* 第六批第 1 步：一个 route 管两件模态（编辑 / 批量导入）。
+     * 不并排挂两个 .sheet —— 同一层级的两个 sheet 会互相顶掉。 */
+    @State private var route: Route?
     @State private var pendingDelete: VodSource?
     @State private var showDeleteConfirm = false
 
-    private struct EditorTarget: Identifiable {
-        let id = UUID()
-        let source: VodSource?
+    private enum Route: Identifiable {
+        case editor(VodSource?)
+        case importer
+
+        var id: String {
+            switch self {
+            case .editor(let s): return "editor-" + (s?.id ?? "new")
+            case .importer: return "importer"
+            }
+        }
     }
 
     var body: some View {
@@ -42,10 +51,13 @@ struct VodSourcesView: View {
         .toolbarBackground(Theme.bg, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    editor = EditorTarget(source: nil)
-                } label: {
-                    Image(systemName: "plus")
+                HStack(spacing: 14) {
+                    Button("导入") { route = .importer }
+                    Button {
+                        route = .editor(nil)
+                    } label: {
+                        Image(systemName: "plus")
+                    }
                 }
             }
             if !store.sources.isEmpty {
@@ -54,9 +66,14 @@ struct VodSourcesView: View {
                 }
             }
         }
-        .sheet(item: $editor) { target in
-            VodSourceEditor(source: target.source) { name, base in
-                save(target.source, name: name, base: base)
+        .sheet(item: $route) { r in
+            switch r {
+            case .editor(let target):
+                VodSourceEditor(source: target) { name, base in
+                    save(target, name: name, base: base)
+                }
+            case .importer:
+                VodImportSheet(store: store)
             }
         }
         .alert("删除这个点播源？", isPresented: $showDeleteConfirm) {
@@ -93,6 +110,10 @@ struct VodSourcesView: View {
                 .font(.system(size: 12))
                 .foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
+            Text("有清单链接或现成的一串地址？点右上角「导入」，一次批量添加并自动检测。")
+                .font(.system(size: 11))
+                .foregroundColor(Theme.sub)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -124,7 +145,7 @@ struct VodSourcesView: View {
             }
 
             HStack(spacing: 16) {
-                Button("编辑") { editor = EditorTarget(source: s) }
+                Button("编辑") { route = .editor(s) }
                     .foregroundColor(Theme.sub)
                 Button("检测") { check(s.id) }
                     .foregroundColor(Theme.sub)
@@ -277,5 +298,187 @@ private struct VodSourceEditor: View {
         }
         onSave(n, b)
         dismiss()
+    }
+}
+
+// MARK: - 批量导入（第六批第 1 步）
+
+/* 两种入口共用一套解析：链接下载的文本 / 直接粘贴的文本。
+ * 只增不减：导入只会 append；链接打不开、解析不出源时只报错，现有源不动。
+ * 导入后逐个跑现有检测（限并发 3），状态仍由 VodStatus 如实显示。
+ */
+private struct VodImportSheet: View {
+    @ObservedObject var store: VodSourceStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var link = ""
+    @State private var text = ""
+    @State private var busy = false
+    @State private var done = 0
+    @State private var total = 0
+    @State private var message: String?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("从链接导入") {
+                    TextField("https://example.test/sources.txt", text: $link)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Button("下载并导入") {
+                        Task { await importLink() }
+                    }
+                    .disabled(busy || trimmed(link).isEmpty)
+                    Text("链接要直接返回清单文本或 JSON 数组（不是网页）。App 不内置任何源地址。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+
+                Section("或粘贴清单") {
+                    TextEditor(text: $text)
+                        .frame(minHeight: 110)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Button("导入粘贴内容") {
+                        Task { await run(text) }
+                    }
+                    .disabled(busy || trimmed(text).isEmpty)
+                }
+
+                Section("格式") {
+                    Text("每行一个：「名称 | 接口地址」「名称,接口地址」或只有地址；名称缺省用域名。`#` 开头是注释。也支持 JSON 数组 [{\"name\":\"…\",\"url\":\"…\"}]。只接受 http/https；与现有源重复的会跳过。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+
+                if busy {
+                    Section {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("正在检测 \(done) / \(total) 个源…")
+                                .font(.system(size: 12))
+                        }
+                    }
+                }
+                if let m = message {
+                    Section {
+                        Text(m)
+                            .font(.system(size: 12))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let e = error {
+                    Section {
+                        Text(e)
+                            .font(.system(size: 12))
+                            .foregroundColor(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .navigationTitle("批量导入点播源")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                        .disabled(busy)
+                }
+            }
+        }
+    }
+
+    private func trimmed(_ s: String) -> String {
+        s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func importLink() async {
+        error = nil
+        message = nil
+        let raw = trimmed(link)
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              url.host?.isEmpty == false else {
+            error = "链接要以 http:// 或 https:// 开头，并且能解析出域名"
+            return
+        }
+        busy = true
+        done = 0
+        total = 0
+        defer { busy = false }
+        do {
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 20
+            req.setValue("text/plain, application/json, */*", forHTTPHeaderField: "Accept")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                error = "清单链接返回 HTTP \(http.statusCode)"
+                return
+            }
+            guard let body = String(data: data, encoding: .utf8)
+                    ?? String(data: data, encoding: .isoLatin1) else {
+                error = "下载到的内容不是文本"
+                return
+            }
+            await apply(body)
+        } catch {
+            self.error = "链接打不开：\(error.localizedDescription)"
+        }
+    }
+
+    private func run(_ raw: String) async {
+        error = nil
+        message = nil
+        busy = true
+        defer { busy = false }
+        await apply(raw)
+    }
+
+    @MainActor
+    private func apply(_ raw: String) async {
+        let outcome = VodImport.parse(raw, existing: store.sources.map { $0.base })
+        if let e = outcome.error {
+            error = e
+            return
+        }
+
+        var added: [VodSource] = []
+        for entry in outcome.entries {
+            added.append(store.add(name: entry.name, base: entry.base))
+        }
+        message = "导入 \(added.count) 个源，跳过 \(outcome.skipped) 个（重复或格式不对）。现有源未改动。"
+        guard !added.isEmpty else { return }
+
+        total = added.count
+        done = 0
+        for s in added { store.setStatus(id: s.id, status: .checking) }
+
+        /* 限并发 3：20+ 个源逐个等 15 秒超时会堆成好几分钟，全并发又会把源站打爆。 */
+        await withTaskGroup(of: (String, VodStatus).self) { group in
+            var next = 0
+            while next < 3 && next < added.count {
+                let s = added[next]
+                group.addTask {
+                    let st = await VodClient.shared.check(base: s.base)
+                    return (s.id, st)
+                }
+                next += 1
+            }
+            while let r = await group.next() {
+                store.setStatus(id: r.0, status: r.1)
+                done += 1
+                if next < added.count {
+                    let s = added[next]
+                    group.addTask {
+                        let st = await VodClient.shared.check(base: s.base)
+                        return (s.id, st)
+                    }
+                    next += 1
+                }
+            }
+        }
+        message = "导入 \(added.count) 个源，跳过 \(outcome.skipped) 个（重复或格式不对）；检测已完成。"
     }
 }
