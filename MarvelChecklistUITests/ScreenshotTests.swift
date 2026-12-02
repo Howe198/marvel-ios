@@ -89,7 +89,8 @@ final class ScreenshotTests: XCTestCase {
 
             /* 03-detail-local：从清单行尾的「详情」进本地条目详情 —— 第五批第 3 步补的那条路，
              * 也是 wan 之前从专题 / 清单进不到逐集面板的那条。进得去才截，进不去如实标。 */
-            let detailLink = app.descendants(matching: .any)["item-detail-link"].firstMatch
+            let links = app.descendants(matching: .any).matching(identifier: "item-detail-link")
+            let detailLink = links.count > 1 ? links.element(boundBy: 1) : links.firstMatch
             if detailLink.waitForExistence(timeout: 3) {
                 detailLink.tap()
                 _ = wait(app.navigationBars.firstMatch, 6)
