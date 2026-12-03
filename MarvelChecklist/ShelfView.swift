@@ -144,6 +144,9 @@ struct PosterView: View {
     let height: CGFloat
     var corner: CGFloat = 8
     var fit: Bool = false
+    /* 第八批第 3 步：网格需要固定槽位（宽 × 高）的 aspect-fill 裁剪。
+     * 不给 width 时行为与原来完全一致（只固定高度，列表缩略图都走这条）。 */
+    var width: CGFloat? = nil
 
     @State private var remote: UIImage?
     @State private var failed = false
@@ -163,7 +166,7 @@ struct PosterView: View {
                 placeholder
             }
         }
-        .frame(height: height)
+        .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .task(id: path) { await loadRemote() }
     }

@@ -22,6 +22,10 @@ struct VodMergedItem: Identifiable {
 
     var id: String { key }
     var sources: [String] { items.map { $0.sourceName } }
+    /// 网格卡片用的类型：多源合并后取第一个非空的 `type_name`（各源分类口径不同，不拼不猜）。
+    var typeText: String { items.map { $0.typeName }.first(where: { !$0.isEmpty }) ?? "" }
+    /// 网格卡片用的更新备注：同上，取第一个非空的 `vod_remarks`。
+    var remarkText: String { items.map { $0.remarks }.first(where: { !$0.isEmpty }) ?? "" }
 }
 
 /// 跨源合并规则（纯函数，便于和 tools 里的 JS 镜像对拍）。

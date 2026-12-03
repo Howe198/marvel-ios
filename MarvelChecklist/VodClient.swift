@@ -132,6 +132,9 @@ struct VodItem: Identifiable, Equatable {
     /// `vod_remarks` 原文（「更新至 12 集」「全 24 集」「HD」这类）。第七批第 7 步新增，
     /// 只用于「片单剧集有新集」的提示；解析不出数字就当没更新，不猜。
     var remarks: String = ""
+    /// `type_name` 原文（「电影」「连续剧」这类）。第八批第 3 步新增，只用于网格卡片那一行小字；
+    /// 不少源在列表接口里不回这个字段，取不到就空着、不猜。
+    var typeName: String = ""
     var id: String { sourceId + ":" + vodId }
 
     /// 从 `vod_remarks` 里取「第几集」：只认第一个连续数字（「更新至12集」→12、「全24集」→24）。
@@ -384,7 +387,8 @@ enum VodParser {
             year: str(raw["vod_year"]),
             pic: str(raw["vod_pic"]),
             lines: parseLines(from: str(raw["vod_play_from"]), url: str(raw["vod_play_url"])),
-            remarks: str(raw["vod_remarks"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            remarks: str(raw["vod_remarks"]).trimmingCharacters(in: .whitespacesAndNewlines),
+            typeName: str(raw["type_name"]).trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 
