@@ -28,6 +28,7 @@ const MP = argIdx > 0
   : path.resolve(ROOT, '..', 'marvel-checklist', 'marvel-checklist-miniprogram');
 const IMG_DIR = path.join(ROOT, 'AppData', 'img');
 const OUT = path.join(ROOT, 'AppData', 'native-data.json');
+const ENRICH = path.join(ROOT, 'AppData', 'douban-enrich.json');
 
 if (!fs.existsSync(path.join(MP, 'utils', 'lists.js'))) {
   console.error('找不到小程序源码：' + MP + '\n用 --mp 指定 marvel-checklist-miniprogram 目录');
@@ -90,6 +91,12 @@ const seasonText = (x) => {
   return eps ? seasons + ' 季 · ' + eps + ' 集' : seasons + ' 季';
 };
 
+/* 缓存读在 toItem 之前：missing 文件时就是空表，导出行为与以前完全一致。 */
+let ENRICH_MAP = {};
+if (fs.existsSync(ENRICH)) {
+  try { ENRICH_MAP = JSON.parse(fs.readFileSync(ENRICH, 'utf8')); } catch { ENRICH_MAP = {}; }
+}
+
 const lists = [];
 let total = 0;
 let missingCover = 0;
@@ -110,6 +117,9 @@ const seasonList = (raw) => {
 };
 
 const toItem = (x, i, labels) => {
+  /* 补全数据（tools/douban-enrich.mjs 的缓存）：只在源数据没有真值时填，
+   * 源数据已有的片长/地区/评分等一律不覆盖。 */
+  const e = ENRICH_MAP[str(x.id)] || {};
   const cover = localCover(x.cover || x.coverSmall);
   if (!cover) missingCover++;
   const tier = str(x.tier) || 'opt';
@@ -125,7 +135,10 @@ const toItem = (x, i, labels) => {
     why: str(x.why),
     /* 简介：源数据里大部分条目没有 intro（漫威那批只有 why），有就导出，
      * 详情页据此显示；没有时详情页不留空白段，只显示 why + 评分。 */
-    intro: str(x.intro),
+    intro: str(x.intro) || str(e.intro),
+    /* 演员表与类型：源数据没有，来自豆瓣 rexxar 详情；取不到就是空数组，界面不显示。 */
+    cast: Array.isArray(e.cast) ? e.cast.map(str).filter(Boolean) : [],
+    genres: Array.isArray(e.genres) ? e.genres.map(str).filter(Boolean) : [],
     /* 彩蛋数：null = 不知道（不显示），0 = 明确无彩蛋。详情页照小程序的口径显示。 */
     stinger: typeof x.stinger === 'number' ? x.stinger : null,
     d: str((x.ratings || {}).d),
@@ -241,6 +254,10 @@ console.log('已写入 ' + path.relative(ROOT, OUT));
 console.log('清单 ' + lists.length + ' 个 / 条目 ' + total + ' 条 / ' + kb + 'KB');
 if (missingCover) console.log('无本地封面的条目：' + missingCover + ' 条（界面显示占位，不猜）');
 console.log('专题 ' + topics.length + ' 个 / 去重条目 ' + topicItemIds.size + ' 条');
+const uniqItems = [...new Map(lists.flatMap((l) => l.items).map((x) => [x.id, x])).values()];
+const pickN = (f) => uniqItems.filter(f).length;
+console.log('补全覆盖 / ' + uniqItems.length + ' 条：简介 ' + pickN((x) => !!x.intro)
+  + ' · 主演 ' + pickN((x) => x.cast.length) + ' · 类型 ' + pickN((x) => x.genres.length));
 
 /* 自检：专题引用的每个 id 都必须在清单里存在。
  * 少了就是「专题里点不开 / 勾不上」，而这在 CI 里不报错、装到手机上才发现 —— 宁可导出就失败。 */
