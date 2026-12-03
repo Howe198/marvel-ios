@@ -128,6 +128,8 @@ struct HotView: View {
                     .padding(.bottom, 28)
                 }
                 .refreshable { await refresh(force: true) }
+                /* 第八批第 6 步：首页是长列表，手指一滚就把键盘收了（与「我的片单」同一口径）。 */
+                .scrollDismissesKeyboard(.immediately)
             }
             .navigationTitle("推荐")
             .navigationBarTitleDisplayMode(.large)
@@ -275,7 +277,11 @@ struct HotView: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onChange(of: query) { _, v in scheduleSuggest(v) }
-                .onSubmit { scheduleSuggest(query, immediate: true) }
+                /* 第八批第 6 步：提交（键盘搜索键）后收键盘；防抖/接力的调用方式不变。 */
+                .onSubmit {
+                    searchFocused = false
+                    scheduleSuggest(query, immediate: true)
+                }
             if sugLoading || vodSearching {
                 ProgressView().scaleEffect(0.6).tint(Theme.dim)
             } else if !query.isEmpty {
@@ -430,6 +436,8 @@ struct HotView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                /* 第八批第 6 步：点候选进详情时收键盘。 */
+                .simultaneousGesture(TapGesture().onEnded { searchFocused = false })
                 if s.id != suggestions.last?.id { Divider().background(Theme.line) }
             }
         }
@@ -485,6 +493,8 @@ struct HotView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                /* 第八批第 6 步：点接力结果进详情时收键盘。 */
+                .simultaneousGesture(TapGesture().onEnded { searchFocused = false })
                 if m.id != vodSuggestions.last?.id { Divider().background(Theme.line) }
             }
         }

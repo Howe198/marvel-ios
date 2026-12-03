@@ -239,6 +239,10 @@ private struct VodSourceEditor: View {
     @State private var name: String
     @State private var base: String
     @State private var error: String?
+    /* 第八批第 6 步：两个输入框各自能失焦 —— 保存时收键盘、滚动时也收。 */
+    @FocusState private var focused: Field?
+
+    private enum Field { case name, base }
 
     init(source: VodSource?, onSave: @escaping (String, String) -> Void) {
         self.source = source
@@ -252,12 +256,21 @@ private struct VodSourceEditor: View {
             Form {
                 Section("名称") {
                     TextField("例如：我的源 A", text: $name)
+                        .focused($focused, equals: .name)
+                        .submitLabel(.next)
+                        .onSubmit { focused = .base }
                 }
                 Section("接口地址") {
                     TextField("https://example.test/api.php/provide/vod/", text: $base)
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .focused($focused, equals: .base)
+                        .submitLabel(.done)
+                        .onSubmit {
+                            focused = nil
+                            save()
+                        }
                 }
                 Section {
                     Text("App 不内置任何源地址。请只添加你有权访问的接口；源配置只存本机，不随存档导出。")
@@ -272,6 +285,7 @@ private struct VodSourceEditor: View {
             }
             .navigationTitle(source == nil ? "添加点播源" : "编辑点播源")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.immediately)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
@@ -284,6 +298,7 @@ private struct VodSourceEditor: View {
     }
 
     private func save() {
+        focused = nil
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let b = base.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else {
@@ -318,6 +333,10 @@ private struct VodImportSheet: View {
     @State private var total = 0
     @State private var message: String?
     @State private var error: String?
+    /* 第八批第 6 步：链接框与粘贴框各自能失焦，提交（下载/导入）时先收键盘。 */
+    @FocusState private var focused: Field?
+
+    private enum Field { case link, text }
 
     var body: some View {
         NavigationStack {
@@ -327,7 +346,15 @@ private struct VodImportSheet: View {
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .focused($focused, equals: .link)
+                        .submitLabel(.go)
+                        .onSubmit {
+                            focused = nil
+                            guard !busy, !trimmed(link).isEmpty else { return }
+                            Task { await importLink() }
+                        }
                     Button("下载并导入") {
+                        focused = nil
                         Task { await importLink() }
                     }
                     .disabled(busy || trimmed(link).isEmpty)
@@ -341,7 +368,9 @@ private struct VodImportSheet: View {
                         .frame(minHeight: 110)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .focused($focused, equals: .text)
                     Button("导入粘贴内容") {
+                        focused = nil
                         Task { await run(text) }
                     }
                     .disabled(busy || trimmed(text).isEmpty)
@@ -380,6 +409,7 @@ private struct VodImportSheet: View {
             }
             .navigationTitle("批量导入点播源")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.immediately)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
