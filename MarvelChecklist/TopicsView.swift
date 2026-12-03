@@ -1,6 +1,6 @@
 import SwiftUI
 
-/* 「专题」tab：5 个专题 + 8 份清单的**同一列**目录。
+/* 「专题」tab：5 个专题的目录（第八批第 5 步去重后）。
  * 对应小程序 pages/topics（专题索引页）。
  *
  * 2026-12-03 第七批第 4 步（wan：「专题栏里，应该全是专题，不是我的清单」
@@ -8,6 +8,12 @@ import SwiftUI
  *   · 不再分「专题区 / 全部清单区」，也去掉两套卡片样式 —— 一种卡、一套字号；
  *   · 先后顺序保持原样：专题在前、清单在后（这条是现有信息架构，不是新决定）；
  *   · 数据、打卡、进度口径全部不动，只动呈现。
+ *
+ * 2026-12-03 第八批第 5 步：按条目集合关系去重（两两关系表见 PR）。
+ *   · 8 份清单里有 7 份与某个专题的条目集合相同或被完全包含 → 不再单独出卡（专题优先）；
+ *   · 「我的片单」入口卡去掉（tab 栏已有「我的片单」）；
+ *   · 仍是纯呈现层：清单数据、顺序、必看/选看筛选、打卡进度一概不动，
+ *     点专题卡进去照样能拿到（单入口专题直接 redirect 到那份清单，点击步数不变）。
  *
  * 卡片上的口径仍与小程序 topics.js 的 renderTopics 一致：
  *   · 进度 = 该专题条目**按 id 去重**后的已看数（漫威两个子清单重叠 40 部，不能直接相加）
@@ -69,6 +75,19 @@ struct TopicsView: View {
         let list: ListDef?
     }
 
+    /* 第八批第 5 步：这 7 份清单的条目集合，被同 tab 里的专题卡完全覆盖（相同或完全包含），
+     * 目录里不再单独出卡 —— 保留优先级「专题 > 清单」。键名与 AppData/native-data.json 的 lists[].key 对齐。
+     * 清单本体、顺序、必看/选看、打卡照旧；从专题卡进去仍在（单入口专题直接 redirect）。 */
+    private static let listCardsAbsorbedByTopic: Set<String> = [
+        "endgame",      // 40 部 ⊂ 漫威专题 62 部（也是「从没看过复联」的子集）
+        "beginner",     // 与漫威专题同为 62 部
+        "swOrder",      // 与星球大战专题同为 24 部
+        "annualMovie",  // 39 部 ⊂ 2025 豆瓣年度榜单 99 部
+        "annualTv",     // 60 部 ⊂ 2025 豆瓣年度榜单 99 部
+        "emmy",         // 与艾美奖专题同为 20 部
+        "appletv",      // 与 Apple TV+ 专题同为 92 部
+    ]
+
     /// 专题在前、清单在后：顺序沿用第 2 步（2026-12-01）把清单搬进本 tab 时的排布。
     private var cards: [Catalog] {
         var out: [Catalog] = []
@@ -87,7 +106,10 @@ struct TopicsView: View {
                                list: nil))
         }
 
-        for list in store.lists {
+        /* 第八批第 5 步：清单卡只留「没被任何专题覆盖」的（当前为 0 张）；
+         * 「我的片单」入口也不再出现在这里 —— tab 栏已经有同名 tab。 */
+        for list in store.lists where !Self.listCardsAbsorbedByTopic.contains(list.key) {
+            guard list.storageKey != WatchlistStore.storageKey else { continue }
             out.append(Catalog(id: "l:" + list.key,
                                icon: listIcon(list.key),
                                tone: listTone(list.key),
