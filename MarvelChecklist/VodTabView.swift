@@ -20,6 +20,8 @@ struct VodTabView: View {
     @State private var query = ""
     @State private var mode = 0          // 0 最近更新 / 1 分类
     @State private var pickedCategory: String?
+    /* 第八批第 6 步：键盘自动收起。只让输入框自己失焦，不监听键盘通知、不动 UIKit。 */
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -100,6 +102,8 @@ struct VodTabView: View {
             .padding(.top, 6)
             .padding(.bottom, 30)
         }
+        /* 第八批第 6 步：结果列表一滚动就收键盘（SwiftUI 自带口径，不自己算偏移）。 */
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private var searchBar: some View {
@@ -115,7 +119,12 @@ struct VodTabView: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .accessibilityIdentifier("vod-search-field")
-                .onSubmit { runSearch() }
+                .focused($searchFocused)
+                /* 提交（键盘搜索键）后先收键盘再发请求：请求逻辑本身一行没改。 */
+                .onSubmit {
+                    searchFocused = false
+                    runSearch()
+                }
             if !query.isEmpty {
                 Button {
                     query = ""
@@ -127,7 +136,10 @@ struct VodTabView: View {
                 }
                 .buttonStyle(.plain)
             }
-            Button("搜索") { runSearch() }
+            Button("搜索") {
+                searchFocused = false
+                runSearch()
+            }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Theme.red)
                 .buttonStyle(.plain)
@@ -285,6 +297,8 @@ struct VodTabView: View {
                                    note: item.lines.isEmpty ? "无播放地址" : "\(item.lines.count) 条线路")
                         }
                         .buttonStyle(.plain)
+                        /* 第八批第 6 步：点结果进详情时收键盘（与滚动收起同一套口径）。 */
+                        .simultaneousGesture(TapGesture().onEnded { searchFocused = false })
                     }
                 }
             }

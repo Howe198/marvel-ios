@@ -101,6 +101,8 @@ struct WatchlistView: View {
                     .padding(.top, 6)
                     .padding(.bottom, 28)
                 }
+                /* 第八批第 6 步：滚动即收键盘。 */
+                .scrollDismissesKeyboard(.immediately)
             }
             .navigationTitle("我的片单")
             .navigationBarTitleDisplayMode(.large)
@@ -138,7 +140,11 @@ struct WatchlistView: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onChange(of: query) { _, v in scheduleSuggest(v) }
-                .onSubmit { scheduleSuggest(query, immediate: true) }
+                /* 第八批第 6 步：提交后收键盘（与首页同一套口径）。 */
+                .onSubmit {
+                    searchFocused = false
+                    scheduleSuggest(query, immediate: true)
+                }
             if sugLoading {
                 ProgressView().scaleEffect(0.6).tint(Theme.dim)
             } else if !query.isEmpty {
@@ -250,6 +256,8 @@ struct WatchlistView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                /* 第八批第 6 步：点候选进详情时收键盘。 */
+                .simultaneousGesture(TapGesture().onEnded { searchFocused = false })
                 if s.id != suggestions.last?.id { Divider().background(Theme.line) }
             }
         }
