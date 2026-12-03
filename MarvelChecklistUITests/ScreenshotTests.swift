@@ -123,6 +123,7 @@ final class ScreenshotTests: XCTestCase {
             if firstEntry.waitForExistence(timeout: 4) {
                 firstEntry.tap()
                 _ = wait(app.navigationBars.firstMatch, 6)
+                settle(0.6)          // 推送转场没有可断言的完成信号，等它走完再拍，免得拍到中间帧
                 shot(app, "06b-topic-list")
                 /* 06c 简介展开态（第八批第 2 步）：第一行若有「展开」就点开再截一张。
                  * 找不到按钮（该条没有简介）就如实标 unavailable，不伪造。 */
@@ -204,6 +205,13 @@ final class ScreenshotTests: XCTestCase {
         if element.exists { return true }
         let exp = expectation(for: NSPredicate(format: "exists == true"), evaluatedWith: element)
         return XCTWaiter().wait(for: [exp], timeout: timeout) == .completed
+    }
+
+    /// 等转场动画走完。系统没给「动画结束」这类可断言的信号，只能给一个短固定等待，
+    /// 仅用于截图前（第八批第 2 步：06b 曾拍到推送中间帧）。不改任何界面行为。
+    private func settle(_ seconds: TimeInterval) {
+        let exp = expectation(description: "settle")
+        XCTWaiter().wait(for: [exp], timeout: seconds)   // 期望不会 fulfill，就是纯粹的等待
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
