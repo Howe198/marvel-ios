@@ -72,10 +72,16 @@ if (mpIdx > -1) {
 
 console.log("首页 hero 的结构要求");
 ok(/"home-countdown"/.test(hot), "倒计时卡有 accessibilityIdentifier home-countdown");
-ok(/"home-hot-focus"/.test(hot), "热点条有 accessibilityIdentifier home-hot-focus");
 ok(/TimelineView\(\.periodic\(from: \.now, by: 1\)\)/.test(hot), "秒级刷新只走 TimelineView");
 ok(!/Timer\.publish/.test(hot), "没有常驻 Timer.publish（不拖慢首页）");
-ok(/private var heroHot/.test(hot) && /prefix\(8\)/.test(hot), "heroHot 只给背景墙取前 8（首屏焦点只放一部，见 check-hot-focus）");
+ok(/private var heroHot/.test(hot) && /prefix\(8\)/.test(hot), "heroHot 只给背景墙取前 8");
+
+// 第八批第 4 步：hero 改名 + 删掉「每周一换」单片区块，HotFocus 选片停用
+ok(/Text\("近期热点"\)/.test(hot), "hero 左上角红标是「近期热点」");
+ok(!/漫威主线/.test(hot), "hero 不再出现「漫威主线」");
+ok(!/"home-hot-focus"/.test(hot), "已删掉 hero 下方独立的「近期热点 · 每周一换」区块");
+ok(!/hotFocusCard|syncFocusPick|HotFocus\.pick/.test(hot), "HotFocus 选片调用全部停用");
+ok(/static let releaseText = "2026-12-16 上映"/.test(swift), "hero 本体仍是复联 5 倒计时（日期未变）");
 ok(!/douban\.com\/j\/search|subject_search/.test(hot), "hero 没有新增豆瓣请求接口");
 ok(/heroIn \? 1 : 0/.test(hot), "入场只做一次淡入（heroIn 开关）");
 
