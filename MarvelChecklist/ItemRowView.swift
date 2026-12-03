@@ -30,6 +30,9 @@ struct ItemRowView: View {
 
     @ObservedObject private var progress = ProgressStore.shared
     @State private var rowFrame: CGRect = .zero
+    /* 第八批第 2 步：简介默认截断 3 行，点「展开」在行内展开全文。
+     * 只是这一行的渲染状态，不写任何存储 —— 换页回来就是收起的。 */
+    @State private var introOpen = false
 
     private var done: Bool { progress.isDone(storageKey, item.id) }
 
@@ -63,13 +66,100 @@ struct ItemRowView: View {
         item.seasonsText.contains("集") ? item.seasonsText : "共 \(epTotal) 集"
     }
 
+    // MARK: - 第八批第 2 步：推荐理由 / 简介（只有大行显示）
+
+    /// 简介：第 1 步导出时从豆瓣补的，没补到的就是空串（整段不显示，不留空位）。
+    private var introText: String {
+        (item.intro ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 推荐理由：**先用小程序 topics-data 里现成的 why**（86 条有真值，是人工写的）；
+    /// 没有 why 的条目只按已有字段拼一句事实描述，不编剧情。
+    /// 拼的是「档位 + 豆瓣分 + 类型 + 主演」—— 每一项都能在数据里对上，没有推断成分。
+    private var reasonText: String {
+        let w = item.why.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !w.isEmpty { return w }
+        var parts: [String] = []
+        if !item.tierLabel.isEmpty { parts.append(item.tierLabel) }
+        if !item.d.isEmpty { parts.append("豆瓣 " + RateText.one(item.d)) }
+        let gs = (item.genres ?? []).prefix(2).joined(separator: " / ")
+        if !gs.isEmpty { parts.append(gs) }
+        let cs = (item.cast ?? []).prefix(2).joined(separator: "、")
+        if !cs.isEmpty { parts.append("主演 " + cs) }
+        return parts.isEmpty ? "" : parts.joined(separator: "，") + "。"
+    }
+
+    private var hasFooter: Bool { !reasonText.isEmpty || !introText.isEmpty }
+
+    /// 行脚：推荐理由 → 简介（截断 3 行 + 展开）。刻意放在 NavigationLink **外面**，
+    /// 「展开」才可能独立命中（和右侧打卡圆圈同理：嵌在 label 里的按钮拿不到点击）。
+    @ViewBuilder
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !reasonText.isEmpty {
+                Text(reasonText)
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.sub)
+                    .lineSpacing(1)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("item-reason")
+            }
+            if !introText.isEmpty {
+                Text(introText)
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.dim)
+                    .lineSpacing(2)
+                    .lineLimit(introOpen ? nil : 3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("item-intro")
+                Button {
+                    withAnimation(.easeInOut(duration: 0.12)) { introOpen.toggle() }
+                } label: {
+                    Text(introOpen ? "收起" : "展开")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Theme.red)
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("intro-toggle")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 打卡圆圈：唯一能改打卡状态的地方，固定在行最右。
+    private var checkCircle: some View {
+        Button {
+            toggle()
+        } label: {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: circleSize))
+                .foregroundColor(done ? Theme.red : Theme.dim)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                /* 记下这一行的屏幕坐标：勾选时烟花从这一行炸开，
+                 * 而不是永远从屏幕正中（小程序用鼠标点坐标，这里取行的位置）。 */
+                .background(
+                    GeometryReader { geo in
+                        Color.clear.preference(
+                            key: RowFrameKey.self,
+                            value: geo.frame(in: .global))
+                    }
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("item-check-circle")
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
+        HStack(alignment: large ? .top : .center, spacing: 8) {
             /* 整行进详情：点海报、片名、留白、chevron 都算。 */
             NavigationLink {
                 HomeDetailView(item: item, listKey: storageKey)
             } label: {
-                HStack(spacing: large ? 15 : 11) {
+                HStack(alignment: large ? .top : .center, spacing: large ? 15 : 11) {
                     poster
 
                     VStack(alignment: .leading, spacing: large ? 6 : 3) {
@@ -108,6 +198,9 @@ struct ItemRowView: View {
                             }
                         }
                     }
+                    /* 大行右列顶对齐后给足海报高度：推荐理由 / 简介正好从海报下沿开始，
+                     * 不在「评分」和「理由」之间留一截空白；小行不吃这个约束，尺寸不变。 */
+                    .frame(minHeight: large ? posterH : 0, alignment: .top)
 
                     Spacer(minLength: 4)
 
@@ -120,27 +213,15 @@ struct ItemRowView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("item-detail-link")
 
-            // 打卡圆圈：唯一能改打卡状态的地方，固定在行最右
-            Button {
-                toggle()
-            } label: {
-                Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: circleSize))
-                    .foregroundColor(done ? Theme.red : Theme.dim)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                    /* 记下这一行的屏幕坐标：勾选时烟花从这一行炸开，
-                     * 而不是永远从屏幕正中（小程序用鼠标点坐标，这里取行的位置）。 */
-                    .background(
-                        GeometryReader { geo in
-                            Color.clear.preference(
-                                key: RowFrameKey.self,
-                                value: geo.frame(in: .global))
-                        }
-                    )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("item-check-circle")
+            checkCircle
+        }
+
+        /* 大行才有脚注（推荐理由 + 简介）。小行（清单 / 我的片单）完全不差样。 */
+        if large && hasFooter {
+            footer
+                .padding(.leading, posterW + 15)
+                .padding(.top, 8)
+        }
         }
         .padding(.horizontal, large ? 14 : 12)
         .padding(.vertical, large ? 12 : 9)

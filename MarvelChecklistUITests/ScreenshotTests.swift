@@ -124,9 +124,27 @@ final class ScreenshotTests: XCTestCase {
                 firstEntry.tap()
                 _ = wait(app.navigationBars.firstMatch, 6)
                 shot(app, "06b-topic-list")
+                /* 06c 简介展开态（第八批第 2 步）：第一行若有「展开」就点开再截一张。
+                 * 找不到按钮（该条没有简介）就如实标 unavailable，不伪造。 */
+                let toggle = app.buttons["intro-toggle"].firstMatch
+                if toggle.waitForExistence(timeout: 4) {
+                    toggle.tap()
+                    shot(app, "06c-topic-intro-open")
+                } else {
+                    shot(app, "06c-topic-intro-unavailable")
+                }
                 app.navigationBars.buttons.element(boundBy: 0).tap()
             }
             app.navigationBars.buttons.element(boundBy: 0).tap()
+
+            /* 06d 另一个专题（星战，单子清单）：确认大行改动不只在漫威专题里成立。 */
+            let sw = app.staticTexts["星球大战专题"]
+            if sw.waitForExistence(timeout: 5) {
+                sw.tap()
+                _ = wait(app.navigationBars.firstMatch, 6)
+                shot(app, "06d-topic-other")
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+            }
         } else {
             shot(app, "06-topic-detail-unavailable")
         }
