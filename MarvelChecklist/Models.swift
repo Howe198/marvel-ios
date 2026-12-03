@@ -144,6 +144,12 @@ struct Item: Codable, Identifiable {
     /// 必须放在最后：Item 用的是合成的 memberwise init，参数顺序就是这里的声明顺序，
     /// 而且 native-data.json 里没有这个键，Optional 让 decodeIfPresent 兜住。
     let coverRemote: String?
+    /// 主演（豆瓣 rexxar 的 actors[].name，最多 8 个）。
+    /// 第八批第 1 步起由导出脚本一次性补全；老数据没有这个键就是 nil，界面不显示。
+    /// 用 var（而不是 let + 默认值）：let 带初值会被 Codable 合成跳过，永远解不出来。
+    var cast: [String]? = nil
+    /// 类型（豆瓣 genres，如「科幻 / 冒险」）。同上，缺了不显示。
+    var genres: [String]? = nil
 
     /// 卡片第二行去掉季集的部分：年份 · 形态 · 片长。
     /// 第五批第 3 步：季集改由 ItemRowView 单独一行显示 —— 挤在同一条里会被
