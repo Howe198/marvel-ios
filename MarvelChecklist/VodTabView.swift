@@ -37,6 +37,9 @@ struct VodTabView: View {
         }
         .onAppear {
             model.loadLatest(sources: store.sources)
+            /* 第八批第 3 步：分类 chips 直接排在搜索栏下，进 tab 就得有名字可点。
+             * 仍然走 VodBrowseModel 的串行限速与内存缓存，不是全量预同步。 */
+            model.loadCategories(sources: store.sources)
         }
         .onChange(of: store.sources) { _, _ in
             // 源增删改后回来：结果全部作废重拉，不留在旧源的结果上
@@ -87,7 +90,7 @@ struct VodTabView: View {
             VStack(alignment: .leading, spacing: 12) {
                 searchBar
                 if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    modeBar
+                    chipBar
                     if mode == 0 { latestBlock } else { categoryBlock }
                 } else {
                     searchBlock
@@ -135,35 +138,45 @@ struct VodTabView: View {
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
-    private var modeBar: some View {
-        HStack(spacing: 8) {
-            modeButton("最近更新", 0)
-            modeButton("分类", 1)
-            Spacer()
-            if mode == 0, model.latestTotal > 0, model.latestLoading {
-                Text("已取 \(model.latestDone) / \(model.latestTotal) 个源")
-                    .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
-                    .monospacedDigit()
+    /* 第八批第 3 步：搜索栏下面一行可横滑的 chips —— 「最近更新」+ 各源合并后的分类名。
+     * 原来的「最近更新 / 分类」两段式切走，分类 chip 选中即切到该分类（选中态就是红底）。 */
+    private var chipBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                chip("最近更新", on: mode == 0) { mode = 0 }
+                ForEach(model.categories) { c in
+                    chip(c.name, on: mode == 1 && pickedCategory == c.name) {
+                        mode = 1
+                        pickedCategory = c.name
+                        model.selectCategory(c)
+                    }
+                }
+                if model.categoriesLoading && model.categories.isEmpty {
+                    HStack(spacing: 5) {
+                        ProgressView().scaleEffect(0.5).tint(Theme.dim)
+                        Text("正在汇总各源的分类…")
+                            .font(.system(size: 10))
+                            .foregroundColor(Theme.dim)
+                    }
+                    .padding(.leading, 2)
+                }
             }
+            .padding(.vertical, 1)
         }
     }
 
-    private func modeButton(_ title: String, _ value: Int) -> some View {
-        Button {
-            guard mode != value else { return }
-            mode = value
-            if value == 1 { model.loadCategories(sources: store.sources) }
-        } label: {
+    private func chip(_ title: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
             Text(title)
-                .font(.system(size: 11, weight: mode == value ? .semibold : .regular))
-                .foregroundColor(mode == value ? .white : Theme.sub)
+                .font(.system(size: 11, weight: on ? .semibold : .regular))
+                .foregroundColor(on ? .white : Theme.sub)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(mode == value ? Theme.red : Theme.cardHi)
+                .background(on ? Theme.red : Theme.cardHi)
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("vod-chip-" + title)
     }
 
     // MARK: - 最近更新
@@ -178,8 +191,16 @@ struct VodTabView: View {
                 Text("各源最新一页都没有可显示的条目。")
                     .font(.system(size: 11))
                     .foregroundColor(Theme.sub)
+            } else {
+                /* 第八批第 3 步：最近更新改 3 列 2:3 网格（原来是一行一张的长列表）。 */
+                vodGrid(model.latest)
+                if model.latestLoading {
+                    Text("已取 \(model.latestDone) / \(model.latestTotal) 个源")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.dim)
+                        .monospacedDigit()
+                }
             }
-            itemRows(model.latest, emptyNote: nil)
             errorNotes(model.latestErrors)
         }
     }
@@ -188,36 +209,11 @@ struct VodTabView: View {
 
     private var categoryBlock: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if model.categoriesLoading && model.categories.isEmpty {
-                Text("正在汇总各源的分类…")
-                    .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
-            } else if model.categories.isEmpty {
+            /* 分类 chips 已提到搜索栏下（chipBar），这里只留「取不到分类」的说明与数据。 */
+            if model.categories.isEmpty && !model.categoriesLoading {
                 Text("各源都没有返回分类（ac=list 无 class 数组）。")
                     .font(.system(size: 11))
                     .foregroundColor(Theme.sub)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(model.categories) { chip in
-                            Button {
-                                pickedCategory = chip.name
-                                model.selectCategory(chip)
-                            } label: {
-                                Text(chip.name)
-                                    .font(.system(size: 11,
-                                                  weight: pickedCategory == chip.name ? .semibold : .regular))
-                                    .foregroundColor(pickedCategory == chip.name ? .white : Theme.sub)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(pickedCategory == chip.name ? Theme.red : Theme.cardHi)
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 1)
-                }
             }
             errorNotes(model.categoryErrors)
 
@@ -227,7 +223,7 @@ struct VodTabView: View {
                         .font(.system(size: 11))
                         .foregroundColor(Theme.dim)
                 }
-                itemRows(model.categoryItems, emptyNote: nil)
+                vodGrid(model.categoryItems)
                 HStack(spacing: 8) {
                     if model.categoryLoading {
                         ProgressView().scaleEffect(0.6).tint(Theme.dim)
@@ -309,24 +305,50 @@ struct VodTabView: View {
 
     // MARK: - 列表行
 
-    @ViewBuilder
-    private func itemRows(_ list: [VodMergedItem], emptyNote: String?) -> some View {
-        if let note = emptyNote, list.isEmpty {
-            Text(note)
-                .font(.system(size: 11))
-                .foregroundColor(Theme.sub)
-        }
-        LazyVStack(spacing: 7) {
+    /* 第八批第 3 步：3 列 2:3 海报网格（与首页网格同尺寸口径）。
+     * 卡片只留：海报 / 片名（≤2 行）/ 一行「年份 · 更新备注」。
+     * 「N 个源」不再进网格 —— 那是详情里才需要的信息。 */
+    private var gridWidth: CGFloat {
+        max(72, (UIScreen.main.bounds.width - 32 - 20) / 3)
+    }
+
+    private func vodGrid(_ list: [VodMergedItem]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
+                  spacing: 12) {
             ForEach(list) { m in
                 NavigationLink {
                     VodItemDetailView(merged: m)
                 } label: {
-                    vodRow(name: m.name, year: m.year, pic: m.pic,
-                           note: m.items.count > 1 ? "\(m.items.count) 个源" : (m.sources.first ?? ""))
+                    vodCard(m)
                 }
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    private func vodCard(_ m: VodMergedItem) -> some View {
+        let w = gridWidth
+        var meta: [String] = []
+        if !m.year.isEmpty { meta.append(m.year) }
+        if !m.typeText.isEmpty { meta.append(m.typeText) }
+        let remark = m.remarkText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !remark.isEmpty { meta.append(remark) }
+        return VStack(alignment: .leading, spacing: 5) {
+            PosterView(path: m.pic, height: w * 3 / 2, corner: 7, width: w)
+            Text(m.name)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(Theme.text)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if !meta.isEmpty {
+                Text(meta.joined(separator: " · "))
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+                    .lineLimit(1)
+            }
+        }
+        .frame(width: w, alignment: .leading)
     }
 
     private func vodRow(name: String, year: String, pic: String, note: String) -> some View {
