@@ -31,6 +31,18 @@ enum PlayerOrientation {
         }
     }
 
+    /// 强制切到某个方向（播放页的全屏按钮用）。
+    /// 用的还是系统公开的 requestGeometryUpdate —— 和「退出播放转回竖屏」同一条路；
+    /// 系统锁定旋转时，App 自己的方向掩码（allowLandscape）仍然放开横屏，
+    /// 所以这里请求横屏不受「控制中心锁竖排」影响（这一条要真机验，见 README）。
+    static func request(_ mask: UIInterfaceOrientationMask) {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first else { return }
+        topMost(scene.keyWindow?.rootViewController)?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+    }
+
     /// 顺着 presented / nav / tab 链找到当前最上层 VC。
     private static func topMost(_ base: UIViewController?) -> UIViewController? {
         guard let base else { return nil }
