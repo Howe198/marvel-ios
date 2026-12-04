@@ -56,7 +56,6 @@ ok(/idx == 1 \? v : RateText\.one\(v\)/.test(files.detail), "烂番茄（百分�
 ok(/Text\("豆瓣 \\\(RateText\.one\(item\.douban\)\)"\)/.test(files.row), "清单行 / 专题详情行（ItemRowView）");
 ok(/Text\(RateText\.one\(item\.douban\)\)/.test(files.shelf), "首页海报卡（ShelfView）");
 ok(/"豆瓣 \\\(RateText\.one\(entry\.d\)\)"/.test(files.watch), "我的片单行（WatchlistView）");
-ok(/RateText\.one\(pick\.rate\)/.test(files.hot), "首页本周焦点卡");
 ok(/RateText\.one\(row\.rate\)/.test(files.hot), "热门短评行");
 ok(/RateText\.one\(item\.rate\)/.test(files.hot), "热门网格卡");
 

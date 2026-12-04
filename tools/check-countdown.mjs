@@ -16,6 +16,7 @@ const ok = (cond, name) => {
 const root = process.cwd();
 const swift = fs.readFileSync(path.join(root, "MarvelChecklist/MarvelCountdown.swift"), "utf8");
 const hot = fs.readFileSync(path.join(root, "MarvelChecklist/HotView.swift"), "utf8");
+const library = fs.readFileSync(path.join(root, "MarvelChecklist/Library.swift"), "utf8");
 
 // ---- 1. JS 镜像 ----
 const TARGET = new Date(2026, 11, 16, 0, 0, 0).getTime();   // 与 lists.js RELEASE 同口径（本地时区）
@@ -94,7 +95,15 @@ ok(/suggestionList/.test(hot) && /vodRelayList/.test(hot), "第 3 步的搜索�
 ok(/func grid\(/.test(hot) && /HotCard\(item: it, land: l\)/.test(hot), "热门网格与可点卡片仍在");
 ok(/NavigationLink \{\n\s+detail\(for: it, landed: l\)/.test(hot), "热点条每张卡可点进详情");
 ok(/\.refreshable \{ await refresh\(force: true\) \}/.test(hot), "下拉刷新仍在");
-ok(/HotCache\.save\(pools\)/.test(hot), "缓存与「更新于」逻辑未动");
+ok(/HotCache\.save\(allPools\)/.test(hot), "缓存写全量池子（allPools）");
+
+// 4.3：专题卡片的倒计时读 native-data.json 的 release，不再写死 2026-12-16
+console.log("\n专题倒计时（ProgressStore.daysToRelease）");
+ok(/static var daysToRelease: Int\?/.test(library), "daysToRelease 返回可选值");
+ok(/DataStore\.shared\.data\?\.release/.test(library), "目标日读 native-data.release");
+ok(!/year: 2026, month: 12, day: 16/.test(library), "不再硬编码 2026-12-16");
+ok(/guard secs > 0 else \{ return nil \}/.test(library), "过期返回 nil（不显示 0 天）");
+ok(/ceil\(secs \/ 86_400\)/.test(library), "公式仍是 ceil(秒/86400)");
 
 console.log(fails === 0 ? "\nALL PASS" : "\n" + fails + " FAILED");
 process.exit(fails === 0 ? 0 : 1);

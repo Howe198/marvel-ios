@@ -64,6 +64,8 @@ enum Archive {
                 if !items.isEmpty { one["items"] = items }
                 if let d = progress.done[list.storageKey], !d.isEmpty { one["done"] = d }
                 if let s = progress.sting[list.storageKey], !s.isEmpty { one["sting"] = s }
+                if let e = progress.eps[list.storageKey], !e.isEmpty { one["eps"] = e }
+                if let ss = progress.seasons[list.storageKey], !ss.isEmpty { one["seasons"] = ss }
                 listsOut[list.storageKey] = one
                 continue
             }

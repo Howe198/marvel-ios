@@ -180,7 +180,7 @@ final class ProgressStore: ObservableObject {
         var byId: [String: (ts: Int, min: Int?, series: Bool)] = [:]
         for list in lists {
             let map = done[list.storageKey] ?? [:]
-            for item in list.items {
+            for item in DataStore.shared.displayItems(list) {
                 guard let ts = map[item.id], ts > 0 else { continue }
                 var cur = byId[item.id] ?? (0, nil, false)
                 if ts > cur.ts { cur.ts = ts }
@@ -206,7 +206,7 @@ final class ProgressStore: ObservableObject {
         var byId: [String: (min: Int?, series: Bool, done: Bool, epsDone: Int, epsTotal: Int)] = [:]
         for list in lists {
             let map = done[list.storageKey] ?? [:]
-            for item in list.items {
+            for item in DataStore.shared.displayItems(list) {
                 var cur = byId[item.id] ?? (nil, false, false, 0, 0)
                 if cur.min == nil, let mn = item.min { cur.min = mn }
                 if item.isSeries {
@@ -226,16 +226,22 @@ final class ProgressStore: ObservableObject {
             if r.done { doneN += 1; minutes += r.min ?? 0 }
             if r.series && r.epsTotal > 0 && r.epsDone > 0 && r.epsDone < r.epsTotal { watching += 1 }
         }
-        return (byId.count, doneN, watching, 0, minutes, lists.filter { !$0.items.isEmpty }.count)
+        return (byId.count, doneN, watching, 0, minutes, lists.filter { !DataStore.shared.displayItems($0).isEmpty }.count)
     }
 
-    /// 倒计时天数（漫威主线卡片用）：目标日按**本机日历**算，与小程序同一公式
-    /// `Math.ceil((RELEASE - now) / 86400000)`，不过 0。
-    static var daysToRelease: Int {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = .current
-        let target = cal.date(from: DateComponents(year: 2026, month: 12, day: 16)) ?? Date()
+    /// 倒计时天数（漫威主线卡片用）：目标日读 native-data.json 的 `release`，
+    /// 按**本机日历**解析，公式仍是 `ceil((target-now)/86400)` 且不小于 0。
+    /// 解析失败或已经过期返回 nil —— 调用方不显示倒计时，而不是永远挂「还有 0 天」。
+    static var daysToRelease: Int? {
+        guard let raw = DataStore.shared.data?.release, !raw.isEmpty else { return nil }
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd"
+        guard let target = f.date(from: raw) else { return nil }
         let secs = target.timeIntervalSince(Date())
+        guard secs > 0 else { return nil }
         return max(0, Int(ceil(secs / 86_400)))
     }
 
@@ -508,7 +514,7 @@ final class ProgressStore: ObservableObject {
     // MARK: - 徽章（stats.js 的 evalBadges，同一批规则）
 
     func badges(for list: ListDef) -> [(icon: String, name: String, got: Bool)] {
-        let rows = list.items
+        let rows = DataStore.shared.displayItems(list)
         let doneN = rows.filter { isDone(list.storageKey, $0.id) }.count
         let allDone = !rows.isEmpty && doneN == rows.count
         let mustRows = rows.filter { $0.tier == "must" }

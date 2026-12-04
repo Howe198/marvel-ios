@@ -90,7 +90,7 @@ struct WatchlistView: View {
                             }
 
                             if !watchlist.entries.isEmpty {
-                                Text("列表存在本机（键名与小程序一致：mcu_movies_v1），导出存档时会一并带走。")
+                                Text("列表存在本机，导出存档时会一并带走。")
                                     .font(.system(size: 10))
                                     .foregroundColor(Theme.dim)
                                     .padding(.top, 6)

@@ -27,11 +27,19 @@ enum HotCache {
         return p
     }
 
-    /// 只写非空池子；一条都没有就不覆盖旧缓存
+    /// 只写非空池子；一条都没有就不覆盖旧缓存。
+    /// 与磁盘上现有缓存**合并**：部分板块限流/只切了一个 tab 时，不能把其它板块上次拉到的池子抹掉。
+    /// 旧缓存已经过期就不合并 —— 过期数据不该被这次成功顺手「续命」。
     static func save(_ pools: [String: [DoubanClient.HotItem]]) {
         let slim = pools.filter { !$0.value.isEmpty }
         guard !slim.isEmpty else { return }
-        let p = Payload(at: Date(), pools: slim)
+        var merged = slim
+        if let raw = UserDefaults.standard.data(forKey: key),
+           let old = try? JSONDecoder().decode(Payload.self, from: raw),
+           Date().timeIntervalSince(old.at) <= ttl {
+            for (k, v) in old.pools where merged[k] == nil { merged[k] = v }
+        }
+        let p = Payload(at: Date(), pools: merged)
         guard let raw = try? JSONEncoder().encode(p) else { return }
         UserDefaults.standard.set(raw, forKey: key)
     }

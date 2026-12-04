@@ -161,6 +161,36 @@ check('第二次四张表完全一致',
   JSON.stringify({ d: once.done, s: once.sting, e: once.eps, ss: once.seasons }) ===
   JSON.stringify({ d: twice.done, s: twice.sting, e: twice.eps, ss: twice.seasons }));
 
+/* ---------- Archive.export：movies 必须带 eps/seasons ---------- */
+function swiftExport(state) {
+  const listsOut = {};
+  data.lists.forEach((l) => {
+    const one = {};
+    if (l.storageKey === 'mcu_movies_v1') {
+      one.items = [{ id: 'mv1', title: '沙丘' }];
+    }
+    if (state.done[l.storageKey] && Object.keys(state.done[l.storageKey]).length) one.done = state.done[l.storageKey];
+    if (state.sting[l.storageKey] && Object.keys(state.sting[l.storageKey]).length) one.sting = state.sting[l.storageKey];
+    if (state.eps[l.storageKey] && Object.keys(state.eps[l.storageKey]).length) one.eps = state.eps[l.storageKey];
+    if (state.seasons[l.storageKey] && Object.keys(state.seasons[l.storageKey]).length) one.seasons = state.seasons[l.storageKey];
+    listsOut[l.storageKey] = one;
+  });
+  return listsOut;
+}
+const TS = Date.UTC(2026, 11, 1, 10, 0, 0);
+const exported = swiftExport({
+  done: { mcu_movies_v1: { mv1: TS } },
+  sting: { mcu_movies_v1: { mv1: 1 } },
+  eps: { mcu_movies_v1: { mv1: { '1-1': TS, '1-2': TS } } },
+  seasons: { mcu_movies_v1: { mv1: [{ n: 1, eps: 8 }] } },
+});
+const mvOut = exported.mcu_movies_v1 || {};
+say('\n导出：movies 的逐集/季集');
+check('movies done 带出', !!mvOut.done && mvOut.done.mv1 === TS);
+check('movies eps 带出', !!mvOut.eps && Object.keys(mvOut.eps.mv1 || {}).length === 2);
+check('movies seasons 带出', Array.isArray(mvOut.seasons?.mv1) && mvOut.seasons.mv1[0].eps === 8);
+check('存档键是 storageKey 不是短键', !('movies' in exported) && 'mcu_movies_v1' in exported);
+
 /* ---------- Swift 静态核对 ---------- */
 const library = fs.readFileSync(path.join(ROOT, 'MarvelChecklist', 'Library.swift'), 'utf8');
 const archive = fs.readFileSync(path.join(ROOT, 'MarvelChecklist', 'Archive.swift'), 'utf8');
@@ -172,6 +202,8 @@ check('迁移保留 v1 老格式路径', /legacy\.mapValues/.test(library));
 check('统计/徽章读 storageKey', /done\[list\.storageKey\]/.test(library) &&
   /streak\(for: \[list\.storageKey\]\)/.test(library));
 check('Archive 按 storageKey 导出', /progress\.done\[list\.storageKey\]/.test(archive));
+check('Archive movies 分支也带 eps/seasons',
+  /if list\.storageKey == WatchlistStore\.storageKey[\s\S]*?one\["eps"\][\s\S]*?one\["seasons"\][\s\S]*?continue/.test(archive));
 check('没有残留 progress[...][list.key]', !/progress\.(done|eps|sting|seasons)\[list\.key\]/.test(archive));
 
 say('');
