@@ -10,10 +10,20 @@ import SwiftUI
  * 第五批第 3 步补的「详情」chevron 当时只让箭头能进详情，左侧点一下就打卡；
  * 第七批第 1 步按 wan 的真机反馈反过来（「应该点一下进入影片详情，而不是看完，
  * 应该是看完了再点最右边圆圈」）：
- *   · 整行（海报 + 文字 + chevron）都是进详情的热区；
+ *   · 整行（海报 + 文字 + 留白 + chevron）都是进详情的热区；
  *   · 只有行最右的圆圈改打卡状态，热区 44×44，不因为缩小点击区而误触；
  *   · 烟花起点仍取行坐标（勾选时从这一行炸开）。
  * 季集文案仍是单独一行，不出现「3 季 · 26…」被截断。
+ *
+ * 2026-12-04 第八批返工（p10 真机反馈）：大行的推荐理由/简介原来被贴到卡片底部、
+ * 中间空一大段。根因是右侧文字列上加了「最小高度 = 海报高、顶部对齐」的 frame 约束
+ * —— 文字撑不到海报高时由这个约束把列撑满，而 footer 又在列**外面**（HStack 下方），
+ * 列尾到 footer 之间就是那段空白，卡片也被撑得比内容高。
+ * 修法：大行改成**一列连续文字**（信息 → 推荐理由 → 简介，间距统一 5pt），footer 放进
+ * 同一列、紧跟评分；卡片高度自然等于 max(海报 168, 文字列高)，不再有任何 minHeight。
+ * 「展开」仍要独立命中，所以大行不再用 NavigationLink 包整行 —— 改成海报 / 文字列 /
+ * chevron 三个等价热区，统一回调 onOpen，由列表页统一 push（行会被 LazyVStack 回收，
+ * destination 挂在行上会在滚动后丢状态）。
  */
 struct ItemRowView: View {
     let item: Item
@@ -27,6 +37,8 @@ struct ItemRowView: View {
      * 用参数而不是再写一份行：打卡口径、存档键、烟花坐标都只有一份实现。
      * 默认 false —— 清单 tab 与「我的片单」的行尺寸一点不变。 */
     var large: Bool = false
+    /// 大行的「进详情」回调（小行不用，仍走行内 NavigationLink）。
+    var onOpen: (() -> Void)? = nil
 
     @ObservedObject private var progress = ProgressStore.shared
     @State private var rowFrame: CGRect = .zero
@@ -91,11 +103,11 @@ struct ItemRowView: View {
 
     private var hasFooter: Bool { !reasonText.isEmpty || !introText.isEmpty }
 
-    /// 行脚：推荐理由 → 简介（截断 3 行 + 展开）。刻意放在 NavigationLink **外面**，
-    /// 「展开」才可能独立命中（和右侧打卡圆圈同理：嵌在 label 里的按钮拿不到点击）。
+    /// 行脚：推荐理由 → 简介（截断 3 行 + 展开）。**放在文字列里面、紧跟评分** ——
+    /// 「简介放最后」是顺序最后，不是位置贴底。间距与上方信息行一致（5pt）。
     @ViewBuilder
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             if !reasonText.isEmpty {
                 Text(reasonText)
                     .font(.system(size: 12))
@@ -128,6 +140,50 @@ struct ItemRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // MARK: - 文字列
+
+    /// 标题 → 年份·类型·片长 → 季集 → 已看进度 → 评分+必看/选看。
+    /// 大行与小行共用这一份，只有间距不同（大行 5pt）。推荐理由/简介接在它后面，同属一列。
+    private var infoColumn: some View {
+        VStack(alignment: .leading, spacing: large ? 5 : 3) {
+            /* 长片名（「复仇者联盟4：终局之战（加码臻享版）」）2 行显示：
+             * 不截成一行、也不缩字号硬塞；大行再补 fixedSize 让两行都排得下。 */
+            Text(item.title)
+                .font(.system(size: titleSize, weight: .medium))
+                .foregroundColor(done ? Theme.dim : Theme.text)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if !item.metaBase.isEmpty {
+                Text(item.metaBase)
+                    .font(.system(size: metaSize))
+                    .foregroundColor(Theme.dim)
+                    .lineLimit(1)
+            }
+            /* 季集单独一行：这一行不再和片长抢宽度，「3 季 · 26 集」能显示完整。 */
+            if showsEpisodes {
+                Text(seasonsLine)
+                    .font(.system(size: metaSize))
+                    .foregroundColor(Theme.dim)
+                    .lineLimit(1)
+                Text("已看 \(epDone) / \(epTotal) 集")
+                    .font(.system(size: metaSize, weight: .medium))
+                    .foregroundColor(epDone > 0 ? Theme.red : Theme.sub)
+                    .monospacedDigit()
+            }
+            HStack(spacing: 8) {
+                Text("豆瓣 \(RateText.one(item.douban))")
+                    .font(.system(size: metaSize))
+                    .foregroundColor(Theme.sub)
+                    .monospacedDigit()
+                if showsTierLabel && !item.tierLabel.isEmpty {
+                    tierBadge
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     /// 打卡圆圈：唯一能改打卡状态的地方，固定在行最右。
     private var checkCircle: some View {
         Button {
@@ -152,61 +208,44 @@ struct ItemRowView: View {
         .accessibilityIdentifier("item-check-circle")
     }
 
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: chevronSize, weight: .semibold))
+            .foregroundColor(Theme.dim)
+            .frame(width: large ? 18 : 16, height: large ? 28 : 24, alignment: .top)
+            .contentShape(Rectangle())
+    }
+
+    /// 大行的一个「进详情」热区。三个热区（海报 / 文字列 / chevron）等价，
+    /// 都不包 footer —— 这样「展开」才能独立命中。
+    private func openArea<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Button { onOpen?() } label: { content() }
+            .buttonStyle(.plain)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-        HStack(alignment: large ? .top : .center, spacing: 8) {
-            /* 整行进详情：点海报、片名、留白、chevron 都算。 */
+        Group {
+            if large { largeRow } else { smallRow }
+        }
+        .padding(.horizontal, large ? 14 : 12)
+        .padding(.vertical, large ? 12 : 9)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: large ? 12 : 10, style: .continuous))
+        .padding(.horizontal, 16)
+        .onPreferenceChange(RowFrameKey.self) { rowFrame = $0 }
+    }
+
+    /// 小行：清单 tab / 我的片单的老样子 —— 整行一个 NavigationLink，没有 footer。
+    private var smallRow: some View {
+        HStack(alignment: .center, spacing: 8) {
             NavigationLink {
                 HomeDetailView(item: item, listKey: storageKey)
             } label: {
-                HStack(alignment: large ? .top : .center, spacing: large ? 15 : 11) {
+                HStack(alignment: .center, spacing: 11) {
                     poster
-
-                    VStack(alignment: .leading, spacing: large ? 6 : 3) {
-                        /* 长片名（「复仇者联盟4：终局之战（加码臻享版）」）2 行显示：
-                         * 不截成一行、也不缩字号硬塞；大行再补 fixedSize 让两行都排得下。 */
-                        Text(item.title)
-                            .font(.system(size: titleSize, weight: .medium))
-                            .foregroundColor(done ? Theme.dim : Theme.text)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if !item.metaBase.isEmpty {
-                            Text(item.metaBase)
-                                .font(.system(size: metaSize))
-                                .foregroundColor(Theme.dim)
-                                .lineLimit(1)
-                        }
-                        /* 季集单独一行：这一行不再和片长抢宽度，「3 季 · 26 集」能显示完整。 */
-                        if showsEpisodes {
-                            Text(seasonsLine)
-                                .font(.system(size: metaSize))
-                                .foregroundColor(Theme.dim)
-                                .lineLimit(1)
-                            Text("已看 \(epDone) / \(epTotal) 集")
-                                .font(.system(size: metaSize, weight: .medium))
-                                .foregroundColor(epDone > 0 ? Theme.red : Theme.sub)
-                                .monospacedDigit()
-                        }
-                        HStack(spacing: 8) {
-                            Text("豆瓣 \(RateText.one(item.douban))")
-                                .font(.system(size: metaSize))
-                                .foregroundColor(Theme.sub)
-                                .monospacedDigit()
-                            if showsTierLabel && !item.tierLabel.isEmpty {
-                                tierBadge
-                            }
-                        }
-                    }
-                    /* 大行右列顶对齐后给足海报高度：推荐理由 / 简介正好从海报下沿开始，
-                     * 不在「评分」和「理由」之间留一截空白；小行不吃这个约束，尺寸不变。 */
-                    .frame(minHeight: large ? posterH : 0, alignment: .top)
-
+                    infoColumn
                     Spacer(minLength: 4)
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: chevronSize, weight: .semibold))
-                        .foregroundColor(Theme.dim)
+                    chevron
                 }
                 .contentShape(Rectangle())
             }
@@ -215,20 +254,25 @@ struct ItemRowView: View {
 
             checkCircle
         }
+    }
 
-        /* 大行才有脚注（推荐理由 + 简介）。小行（清单 / 我的片单）完全不差样。 */
-        if large && hasFooter {
-            footer
-                .padding(.leading, posterW + 15)
-                .padding(.top, 8)
+    /// 大行：海报 + **一列连续文字**（信息 → 推荐理由 → 简介），全部顶对齐、间距 5pt。
+    /// 卡片高 = max(海报 168, 文字列高)：不写 minHeight，列里也没有任何往下推的 Spacer。
+    private var largeRow: some View {
+        HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: 15) {
+                openArea { poster }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    openArea { infoColumn }
+                        .accessibilityIdentifier("item-detail-link")
+                    if hasFooter { footer }
+                }
+            }
+            Spacer(minLength: 4)
+            openArea { chevron }
+            checkCircle
         }
-        }
-        .padding(.horizontal, large ? 14 : 12)
-        .padding(.vertical, large ? 12 : 9)
-        .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: large ? 12 : 10, style: .continuous))
-        .padding(.horizontal, 16)
-        .onPreferenceChange(RowFrameKey.self) { rowFrame = $0 }
     }
 
     private func toggle() {

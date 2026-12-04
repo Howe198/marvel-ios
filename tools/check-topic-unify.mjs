@@ -40,7 +40,7 @@ ok(!/Text\("全部清单"\)/.test(topics), "没有残留分区标题文本");
 
 console.log("③ 大行只作用于专题");
 ok(/var largeRows: Bool = false/.test(listDetail), "ListDetailView 默认 largeRows = false");
-ok(/ItemRowView\(item: item, storageKey: list\.storageKey, showsTierLabel: true, large: largeRows\)/.test(listDetail), "行尺寸由调用方决定");
+ok(/ItemRowView\(item: item, storageKey: list\.storageKey, showsTierLabel: true,\s*\n?\s*large: largeRows, onOpen: open\)/.test(listDetail), "行尺寸由调用方决定");
 ok(/ListDetailView\(list: list, largeRows: true\)/.test(topics), "单子清单专题 → 大行");
 ok(/ListDetailView\(list: list, largeRows: true\)/.test(topicDetail), "专题二级页 → 大行");
 ok(!/largeRows: true/.test(shelf) && !/largeRows: true/.test(watch), "清单 tab / 我的片单没有开大行");
