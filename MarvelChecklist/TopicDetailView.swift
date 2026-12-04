@@ -245,7 +245,7 @@ struct TopicDetailView: View {
             let parts = [
                 row.mustTotal > 0 ? "必看 \(row.mustDone) / \(row.mustTotal)" : "",
                 row.entry.meta,
-                row.entry.countdown ? "距上映还有 \(ProgressStore.daysToRelease) 天" : ""
+                row.entry.countdown ? (ProgressStore.daysToRelease.map { "距上映还有 \($0) 天" } ?? "") : ""
             ].filter { !$0.isEmpty }
             if !parts.isEmpty {
                 Text(parts.joined(separator: " · "))

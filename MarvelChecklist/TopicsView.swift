@@ -200,7 +200,7 @@ struct TopicsView: View {
     private func metaLine(_ topic: TopicDef, _ summary: TopicSummary) -> String {
         let must = summary.mustTotal > 0 ? "必看 \(summary.mustDone) / \(summary.mustTotal)" : ""
         let cd = topic.entries.contains(where: { $0.countdown })
-            ? "距上映还有 \(ProgressStore.daysToRelease) 天" : ""
+            ? (ProgressStore.daysToRelease.map { "距上映还有 \($0) 天" } ?? "") : ""
         return [must, cd].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 

@@ -24,6 +24,9 @@ struct HotView: View {
     @ObservedObject private var watchlist = WatchlistStore.shared
 
     @State private var sections: [Section] = []
+    /// 全量池子（键 "row:tab"）。sections 只持有当前 tab 的 pool；切 tab / 单板块失败时，
+    /// 这里保留已经取到的其它 tab，写缓存时不会被当前快照抹掉。
+    @State private var allPools: [String: [DoubanClient.HotItem]] = [:]
     @State private var viewState: ViewState = .idle
     @State private var atText = ""
     @State private var reviews: [ReviewRow] = []
@@ -531,6 +534,7 @@ struct HotView: View {
                     more: false, loading: true, failed: false, stale: false)
         }
         if let cache = HotCache.load() {
+            allPools = cache.pools
             for i in sections.indices {
                 let k = sections[i].key + ":" + sections[i].tab
                 if let pool = cache.pools[k], !pool.isEmpty {
@@ -557,21 +561,23 @@ struct HotView: View {
         var anyOK = false
         var anyItems = sections.contains { !$0.items.isEmpty }
 
-        await withTaskGroup(of: (String, Result<[DoubanClient.HotItem], Error>).self) { group in
+        await withTaskGroup(of: (String, String, Result<[DoubanClient.HotItem], Error>).self) { group in
             for sec in sections {
                 let key = sec.key
                 let tab = sec.tab
                 group.addTask {
                     do {
                         let items = try await DoubanClient.shared.hotExplore(rowKey: key, tabKey: tab)
-                        return (key, .success(items))
+                        return (key, tab, .success(items))
                     } catch {
-                        return (key, .failure(error))
+                        return (key, tab, .failure(error))
                     }
                 }
             }
-            for await (key, result) in group {
+            for await (key, tab, result) in group {
                 guard let i = sections.firstIndex(where: { $0.key == key }) else { continue }
+                // 切 tab 后旧请求可能才回来：不能把旧 tab 的结果写进新 tab（否则 UI 与 allPools 都会串）。
+                guard sections[i].tab == tab else { continue }
                 switch result {
                 case .success(let items):
                     anyOK = true
@@ -591,12 +597,10 @@ struct HotView: View {
             }
         }
 
-        // 成功的池子写缓存；失败的板块不进缓存（否则下次冷启动会把「没拉到」当「上次就是这些」）
-        var pools: [String: [DoubanClient.HotItem]] = [:]
-        for s in sections where !s.items.isEmpty {
-            pools[s.key + ":" + s.tab] = s.pool
-        }
-        if anyOK { HotCache.save(pools) }
+        // 成功的池子写缓存；失败的板块不进缓存（否则下次冷启动会把「没拉到」当「上次就是这些」）。
+        // 传全量 allPools 而不是当前 sections：18 行只有 2 个大板块，sections 只装当前 tab，
+        // 只存当前 tab 会把其它 tab 已经拉到的池子一起丢掉。
+        if anyOK { HotCache.save(allPools) }
 
         viewState = (anyOK || anyItems) ? .ok : .failed
         // 「更新于 HH:MM」只在**真拉到新数据**时写；否则会把「没拉到」演成「刚更新过」
@@ -611,6 +615,7 @@ struct HotView: View {
         let eligible = raw.filter { (Double($0.rate) ?? 0) >= 7.5 }
         let shuffled = eligible.shuffled()
         sections[index].pool = shuffled
+        allPools[sections[index].key + ":" + sections[index].tab] = shuffled
         sections[index].items = Array(shuffled.prefix(Self.shown))
         sections[index].more = false
         sections[index].failed = false
@@ -777,9 +782,7 @@ struct HotView: View {
             let items = try await DoubanClient.shared.hotExplore(rowKey: key, tabKey: tab)
             guard sections[i].tab == tab else { return }
             apply(items, to: i)
-            var pools: [String: [DoubanClient.HotItem]] = [:]
-            for s in sections where !s.items.isEmpty { pools[s.key + ":" + s.tab] = s.pool }
-            HotCache.save(pools)
+            HotCache.save(allPools)
             if viewState == .failed { viewState = .ok }
         } catch {
             guard sections[i].tab == tab else { return }

@@ -1,9 +1,10 @@
 import Foundation
 import Combine
 
-/* 「我的片单」（待看清单）—— 严格复用小程序已有的存档键 mcu_movies_v1。
+/* 「我的片单」（待看清单）—— 条目存在本机 UserDefaults 的 native_watchlist_v1；
+ * 存档互通与打卡状态沿用小程序 mcu_movies_v1（storageKey），两者不是同一个键。
  *
- * 为什么必须复用而不是新开一个键：
+ * 为什么存档必须复用而不是新开一个键：
  *   · 小程序的 utils/lists.js 里 movies 就是「用户自建/待看清单」，存档键 mcu_movies_v1；
  *   · archive.js 的 groups() 会把它的 state.items 一并写进存档，两端靠这个键互通；
  *   · 新开键 = 存档里多一份没人认的数据，且「加入片单」在小程序和 iOS 之间无法共享。
