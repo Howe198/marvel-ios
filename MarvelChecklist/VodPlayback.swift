@@ -62,16 +62,44 @@ struct VodPlayerSheet: View {
 
     @State private var alertText = ""
     @State private var asked = false
+    /// 填充模式（resizeAspectFill 裁切铺满）。不持久化：退出播放页回默认适配，不新增本地 key。
+    @State private var fillMode = false
+
+    /// 画面重力：默认适配（整幅可见，源本身带黑边就还是黑边）；填充模式裁切铺满。
+    private var gravity: AVLayerVideoGravity { fillMode ? .resizeAspectFill : .resizeAspect }
 
     var body: some View {
-        VodPlayerView(url: target.url,
-                      startAt: target.startAt,
-                      onMilestone: { milestone in
-            guard !asked, milestone == target.promptOn, let text = promptText() else { return }
-            asked = true
-            alertText = text
-        },
-                      onProgress: onProgress)
+        GeometryReader { geo in
+            let wide = geo.size.width > geo.size.height
+            ZStack(alignment: .topTrailing) {
+                VodPlayerView(url: target.url,
+                              startAt: target.startAt,
+                              gravity: gravity,
+                              onMilestone: { milestone in
+                    guard !asked, milestone == target.promptOn, let text = promptText() else { return }
+                    asked = true
+                    alertText = text
+                },
+                              onProgress: onProgress)
+                    .frame(width: geo.size.width, height: geo.size.height)
+
+                /* 播放页两个明确的控制按钮：
+                 *   · 全屏 / 竖屏 —— requestGeometryUpdate 强制切方向，系统锁定旋转时也能进；
+                 *   · 填充 / 适配 —— 源本身是 16:9 里套 2.35 画幅（四周黑边）时，填充裁切铺满。
+                 * 常显，不做自动隐藏：AVPlayerViewController 是 UIKit 视图，SwiftUI 覆盖层
+                 * 拿不到它控制层的显隐事件；常显比猜一个假的「点画面呼出」可靠。 */
+                HStack(spacing: 8) {
+                    playerChip(fillMode ? "适配" : "填充") { fillMode.toggle() }
+                        .accessibilityIdentifier("player-fill-toggle")
+                    playerChip(wide ? "竖屏" : "全屏") {
+                        PlayerOrientation.request(wide ? .portrait : .landscapeRight)
+                    }
+                    .accessibilityIdentifier("player-fullscreen-toggle")
+                }
+                .padding(.top, 14)
+                .padding(.trailing, 24)
+            }
+        }
         .ignoresSafeArea()
         /* 播放页在屏上才放开横屏；退出时收回并把界面转回竖屏（规则见 PlayerOrientation）。 */
         .onAppear { PlayerOrientation.setPlaying(true) }
@@ -88,6 +116,19 @@ struct VodPlayerSheet: View {
             Text("只在你点「标记」时写打卡；剧集按逐集规则补齐前面的集，不会按时长自动标记。")
         }
     }
+
+    private func playerChip(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(.black.opacity(0.45))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
 }
 
 /// 系统 AVPlayerViewController 全屏播放（m3u8 / mp4 等由 AVFoundation 决定）。
@@ -96,6 +137,8 @@ struct VodPlayerSheet: View {
 struct VodPlayerView: UIViewControllerRepresentable {
     let url: URL
     var startAt: Double = 0
+    /// 画面重力（p11 返工）：默认 resizeAspect 整幅可见；resizeAspectFill 裁切铺满。
+    var gravity: AVLayerVideoGravity = .resizeAspect
     let onMilestone: (VodMilestone) -> Void
     var onProgress: ((Double, Double) -> Void)? = nil
 
@@ -108,11 +151,14 @@ struct VodPlayerView: UIViewControllerRepresentable {
         let player = AVPlayer(url: url)
         context.coordinator.attach(player)
         vc.player = player
+        vc.videoGravity = gravity
         player.play()
         return vc
     }
 
-    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
+    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
+        uiViewController.videoGravity = gravity
+    }
 
     static func dismantleUIViewController(_ uiViewController: AVPlayerViewController,
                                           coordinator: Coordinator) {
