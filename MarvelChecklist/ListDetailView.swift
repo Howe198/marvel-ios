@@ -17,6 +17,15 @@ struct ListDetailView: View {
 
     @ObservedObject private var progress = ProgressStore.shared
 
+    /* 2026-12-04 第八批返工：大行改成按钮热区 + 回调，进详情由这一页统一 push。
+     * 不把 destination 挂在行里 —— 行会被 LazyVStack 回收，滚动后状态会丢。 */
+    @State private var openedItem: Item?
+
+    private var detailPresented: Binding<Bool> {
+        Binding(get: { openedItem != nil },
+                set: { if !$0 { openedItem = nil } })
+    }
+
     /// 档位筛选：只对分档清单出现；默认「全部」。
     private enum TierFilter: String, CaseIterable, Identifiable {
         case all, must, opt
@@ -95,6 +104,12 @@ struct ListDetailView: View {
         .navigationTitle(list.short)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.bg, for: .navigationBar)
+        /* 大行点海报 / 文字 / chevron 都走这里进详情（同一份 HomeDetailView）。 */
+        .navigationDestination(isPresented: detailPresented) {
+            if let item = openedItem {
+                HomeDetailView(item: item, listKey: list.storageKey)
+            }
+        }
     }
 
     private var header: some View {
@@ -173,6 +188,9 @@ struct ListDetailView: View {
     }
 
     private func row(_ item: Item) -> some View {
-        ItemRowView(item: item, storageKey: list.storageKey, showsTierLabel: true, large: largeRows)
+        var open: (() -> Void)? = nil
+        if largeRows { open = { openedItem = item } }
+        return ItemRowView(item: item, storageKey: list.storageKey, showsTierLabel: true,
+                           large: largeRows, onOpen: open)
     }
 }

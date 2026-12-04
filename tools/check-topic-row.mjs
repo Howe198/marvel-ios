@@ -29,10 +29,12 @@ const exp = read('tools/export-data.mjs');
 check(/@State private var introOpen = false/.test(row), '简介展开态用 @State（不持久化）');
 check(!/UserDefaults/.test(row), 'ItemRowView 不碰 UserDefaults');
 
-/* 2. 展开按钮在 NavigationLink 之外：详情 link 的标识必须出现在 footer 之前 */
-const iLink = row.indexOf('accessibilityIdentifier("item-detail-link")');
-const iFooter = row.indexOf('footer\n                .padding(.leading');
-check(iLink > 0 && iFooter > iLink, '「展开」所在的 footer 排在 NavigationLink 之后（独立命中）');
+/* 2. 展开按钮不在任何详情热区里：小行唯一一个 NavigationLink 只包小行内容，
+ *    大行的 footer 跟在「文字列」按钮后面（按钮不含 footer，展开才拿得到点击） */
+const iDetail = row.indexOf('openArea { infoColumn }');
+const iFooterInCol = row.indexOf('if hasFooter { footer }');
+check(iDetail > 0 && iFooterInCol > iDetail, 'footer 排在「文字列」热区之后（独立命中）');
+check(/\n\s*if hasFooter \{ footer \}\n/.test(row), 'footer 只在大行列里渲染一次');
 check(/\.accessibilityIdentifier\("intro-toggle"\)/.test(row), '展开按钮有稳定标识 intro-toggle');
 
 /* 3. 简介默认 3 行、展开后不限 */
@@ -47,15 +49,18 @@ check(/let w = item\.why\.trimmingCharacters/.test(row), '推荐理由先读小�
 check(/if !w\.isEmpty \{ return w \}/.test(row), 'why 有值就直接用，不叠加模板');
 check(/parts\.append\("豆瓣 " \+ RateText\.one\(item\.d\)\)/.test(row), '模板里评分走 RateText.one（一位小数口径不回退）');
 
-/* 6. 顶格紧排：大行 HStack 顶对齐 + 右列给足海报高度 */
-check(/HStack\(alignment: large \? \.top : \.center, spacing: large \? 15 : 11\)/.test(row), '大行右列顶对齐');
-check(/frame\(minHeight: large \? posterH : 0, alignment: \.top\)/.test(row), '大行右列高度对齐海报，理由紧贴评分');
+/* 6. 顶格紧排：大行是一列连续文字（信息 → 理由 → 简介），不再用 minHeight 把列撑到海报高 */
+check(/HStack\(alignment: \.top, spacing: 15\)/.test(row), '大行右列顶对齐');
+check(!/\.frame\(\s*minHeight/.test(row), '大行不再用 frame(minHeight:) 撑高（第八批返工：那正是空白的根因）');
+check(/VStack\(alignment: \.leading, spacing: 5\) \{\s*\n\s*openArea \{ infoColumn \}[\s\S]{0,200}if hasFooter \{ footer \}/.test(row), 'footer 在同一个 VStack 里紧跟文字列（顺序最后 ≠ 贴底）');
+check(/VStack\(alignment: \.leading, spacing: 5\) \{\s*\n\s*if !reasonText\.isEmpty/.test(row), '推荐理由/简介统一 5pt 间距');
+check(!/footer\s*\n\s*\.padding\(\.leading, posterW \+ 15\)/.test(row), 'footer 不再靠 leading padding 模拟第二列');
 
 /* 7. 海报尺寸未动 */
 check(/large \? 112 : 42/.test(row) && /large \? 168 : 60/.test(row), '海报尺寸仍是 112×168（大行）/ 42×60（小行）');
 
-/* 8. 小行不受影响：footer 只在 large 下出现 */
-check(/if large && hasFooter \{/.test(row), '推荐理由/简介只在大行渲染');
+/* 8. 小行不受影响：footer 只在大行那一列里出现 */
+check((row.match(/if hasFooter \{ footer \}/g) || []).length === 1, '推荐理由/简介只在大行渲染');
 
 /* 9. 数据来源：Item 能解出 cast / genres，导出脚本把缓存并进产物 */
 check(/var cast: \[String\]\? = nil/.test(models), 'Item.cast 可选、老数据缺键不炸');

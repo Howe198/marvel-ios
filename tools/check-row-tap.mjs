@@ -14,22 +14,24 @@ const ui = fs.readFileSync(path.join(process.cwd(), "MarvelChecklistUITests/Scre
 const count = (s, needle) => s.split(needle).length - 1;
 
 console.log("ItemRowView 的点击分区");
-ok(count(src, "toggle()") === 2, "toggle() 只有 1 处调用 + 1 处定义（实际 " + count(src, "toggle()") + "）");
-ok(count(src, "Button {") === 1, "行内只剩 1 个 Button（打卡圆圈）");
-ok(count(src, "NavigationLink {") === 1, "行内只有 1 个 NavigationLink（整行）");
+ok(count(src, "toggle()") === 3 && count(src, "introOpen.toggle()") === 1,
+   "toggle() 只有打卡 1 处调用 + 1 处定义（另 1 处是简介展开）");
+ok(count(src, "NavigationLink {") === 1, "只有小行还走 NavigationLink（大行改按钮回调）");
+ok(count(src, 'accessibilityIdentifier("item-detail-link")') === 2, "小行 / 大行各一个 item-detail-link（每行仍只有一个）");
+ok(count(src, "openArea {") === 3, "大行三处热区都走 openArea（海报 / 文字 / chevron）");
+ok(/var onOpen: \(\(\) -> Void\)\? = nil/.test(src), "大行进详情走 onOpen 回调（destination 挂在列表页）");
 
-const navIdx = src.indexOf("NavigationLink {");
-const btnIdx = src.indexOf("Button {");
-ok(navIdx > -1 && btnIdx > navIdx, "NavigationLink 在前、打卡 Button 在后（圆圈固定在行最右）");
-ok(/NavigationLink \{\s*\n\s*HomeDetailView\(item: item, listKey: storageKey\)/.test(src), "整行 NavigationLink 进 HomeDetailView（同一份详情）");
-ok(/\.accessibilityIdentifier\("item-detail-link"\)/.test(src), "详情链接保留 item-detail-link（截图测试还在点它）");
-ok(/\.accessibilityIdentifier\("item-check-circle"\)/.test(src), "圆圈有 item-check-circle 标识");
+const btnIdx = src.indexOf('accessibilityIdentifier("item-check-circle")');
+const cirIdx = src.indexOf("private var checkCircle");
+ok(btnIdx > -1 && cirIdx > -1, "打卡圆圈仍在，且固定行尾");
 ok(/\.frame\(width: 44, height: 44\)\s*\n\s*\.contentShape\(Rectangle\(\)\)/.test(src), "圆圈热区 44×44，没缩小");
 ok(/Image\(systemName: "chevron\.right"\)/.test(src), "行内保留 chevron 作为「可点进详情」的视觉提示");
 ok(/RowFrameKey\.self/.test(src), "烟花仍取行坐标（RowFrameKey 未丢）");
 
 console.log("覆盖范围");
 ok(/ItemRowView\(item: item, storageKey: list\.storageKey/.test(list), "清单详情用 ItemRowView");
+ok(/large: largeRows, onOpen: open\)/.test(list), "大行由清单页传入 onOpen（统一 push）");
+ok(/navigationDestination\(isPresented: detailPresented\)/.test(list), "详情 destination 挂在清单页，不挂在行上");
 ok(/ListDetailView\(list: list(, largeRows: true)?\)/.test(topic), "专题详情复用 ListDetailView（同一行组件，第七批第 4 步只是传 largeRows）");
 ok(/item-detail-link/.test(ui), "截图测试仍通过 item-detail-link 进详情");
 
