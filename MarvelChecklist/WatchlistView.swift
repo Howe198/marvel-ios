@@ -317,70 +317,95 @@ private struct WatchRow: View {
     let onDelete: () -> Void
 
     var body: some View {
-        HStack(spacing: 11) {
-            // 海报：本地清单条目带过来的本地图优先，其次远程豆瓣封面
-            PosterView(path: entry.cover.isEmpty ? entry.coverRemote : entry.cover, height: 68, corner: 6)
-                .frame(width: 48)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 11) {
+                /* 海报 + 文字整块是详情入口；打卡 / 删除 / 更新提示仍是兄弟按钮，
+                 * 不塞进 NavigationLink 的 label —— 否则手势互抢，点打卡可能跳详情。 */
+                NavigationLink {
+                    detail
+                } label: {
+                    HStack(spacing: 11) {
+                        // 海报：本地清单条目带过来的本地图优先，其次远程豆瓣封面
+                        PosterView(path: entry.cover.isEmpty ? entry.coverRemote : entry.cover, height: 68, corner: 6)
+                            .frame(width: 48)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(entry.title)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(done ? Theme.dim : Theme.text)
-                    .lineLimit(2)
-                let bits = [entry.year, entry.type, entry.d.isEmpty ? "" : "豆瓣 \(RateText.one(entry.d))"]
-                    .filter { !$0.isEmpty }
-                if !bits.isEmpty {
-                    Text(bits.joined(separator: " · "))
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.dim)
-                        .lineLimit(1)
-                }
-                if let up = update {
-                    Button(action: onAck) {
-                        HStack(spacing: 4) {
-                            Circle().fill(Theme.red).frame(width: 6, height: 6)
-                            Text("更新到第 \(up) 集")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundColor(Theme.red)
-                            Text("点掉")
-                                .font(.system(size: 9))
-                                .foregroundColor(Theme.dim)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(entry.title)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(done ? Theme.dim : Theme.text)
+                                .lineLimit(2)
+                            let bits = [entry.year, entry.type, entry.d.isEmpty ? "" : "豆瓣 \(RateText.one(entry.d))"]
+                                .filter { !$0.isEmpty }
+                            if !bits.isEmpty {
+                                Text(bits.joined(separator: " · "))
+                                    .font(.system(size: 10))
+                                    .foregroundColor(Theme.dim)
+                                    .lineLimit(1)
+                            }
+                            if !entry.note.isEmpty {
+                                Text(entry.note)
+                                    .font(.system(size: 10))
+                                    .foregroundColor(Theme.sub)
+                                    .lineLimit(1)
+                            }
                         }
-                        .padding(.vertical, 1)
-                        .contentShape(Rectangle())
+
+                        Spacer(minLength: 4)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("update-badge-\(entry.id)")
+                    .contentShape(Rectangle())
                 }
-                if !entry.note.isEmpty {
-                    Text(entry.note)
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.sub)
-                        .lineLimit(1)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("watch-detail-link-\(entry.id)")
+
+                // 标记已看：与清单页的勾选是同一份记录
+                Button(action: onToggle) {
+                    Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 20))
+                        .foregroundColor(done ? Theme.red : Theme.dim)
                 }
+                .buttonStyle(.plain)
+
+                Button(action: onDelete) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(Theme.dim)
+                        .padding(6)
+                }
+                .buttonStyle(.plain)
             }
 
-            Spacer(minLength: 4)
-
-            // 标记已看：与清单页的勾选是同一份记录
-            Button(action: onToggle) {
-                Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20))
-                    .foregroundColor(done ? Theme.red : Theme.dim)
+            // 更新提示放在内容行下面：不挤占片名，也不让「点掉」和进详情抢手势。
+            if let up = update {
+                Button(action: onAck) {
+                    HStack(spacing: 4) {
+                        Circle().fill(Theme.red).frame(width: 6, height: 6)
+                        Text("更新到第 \(up) 集")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(Theme.red)
+                        Text("点掉")
+                            .font(.system(size: 9))
+                            .foregroundColor(Theme.dim)
+                    }
+                    .padding(.vertical, 1)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 59)
+                .accessibilityIdentifier("update-badge-\(entry.id)")
             }
-            .buttonStyle(.plain)
-
-            Button(action: onDelete) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(Theme.dim)
-                    .padding(6)
-            }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 9)
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    /// 已加条目 → 详情。HomeDetailView 通过「片单里有同 id/同片名」识别出
+    /// watchlistEntry，逐集面板与播放都走它已经支持的那条分支。
+    private var detail: some View {
+        HomeDetailView(suggestion: DoubanClient.Suggestion(
+            id: entry.doubanId, title: entry.title, subTitle: "", year: entry.year,
+            type: entry.isSeries ? "tv" : "movie",
+            cover: entry.coverRemote, episode: 0))
     }
 }
