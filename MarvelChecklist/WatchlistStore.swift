@@ -183,4 +183,11 @@ final class WatchlistStore: ObservableObject {
         entries = []
         ingest(items)
     }
+
+    /// 导入失败回滚：把内存里的条目整份换回快照。
+    /// 走 `entries` 而不是存档形状，避免 cover / doubanId 这类存档不带的字段被清洗掉。
+    func restore(_ snapshot: [Entry]) {
+        entries = snapshot
+        save()
+    }
 }

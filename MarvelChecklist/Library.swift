@@ -451,6 +451,17 @@ final class ProgressStore: ObservableObject {
         UserDefaults.standard.set(raw, forKey: defaultsKey)
     }
 
+    /// 落盘校验：从 UserDefaults 重新解码，和内存里的四张表**逐项**比较。
+    /// 只比 count 查不出「写失败但旧数据还在」—— 那种情况计数常常正好相等。
+    func persistedMatchesMemory() -> Bool {
+        guard let raw = UserDefaults.standard.data(forKey: defaultsKey),
+              let snap = try? JSONDecoder().decode(Snapshot.self, from: raw) else { return false }
+        return (snap.done ?? [:]) == done
+            && (snap.sting ?? [:]) == sting
+            && (snap.eps ?? [:]) == eps
+            && (snap.seasons ?? [:]) == seasons
+    }
+
     // MARK: - 存档互通（utils/archive.js 的格式）
 
     func replaceAll(done: [String: [String: Int]], sting: [String: [String: Int]],

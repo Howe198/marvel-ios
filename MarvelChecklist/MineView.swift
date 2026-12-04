@@ -520,6 +520,7 @@ struct MineView: View {
         // 先拍快照，写完没落盘就整份恢复 —— 半份存档比导入失败更糟（archive.js 同一处理）
         let snapDone = progress.done, snapSting = progress.sting
         let snapEps = progress.eps, snapSeasons = progress.seasons
+        let snapWatch = watchlist.entries
 
         if mode == "replace" {
             // 覆盖：备份里没有的清单要清空（与 applyArchive('replace') 的语义一致）
@@ -541,14 +542,12 @@ struct MineView: View {
             if p.itemsPresent { WatchlistStore.shared.ingest(p.items) }
         }
 
-        // 落盘校验：写完读回来，勾选数与预期不符就整份回滚。UserDefaults 写失败是静默的，
-        // 不主动核对的话表现就是「点了导入、界面没变、也没报错」。
-        let expect = mode == "replace"
-            ? p.done.values.reduce(0) { $0 + $1.count }
-            : progress.done.values.reduce(0) { $0 + $1.count }
-        let actual = progress.done.values.reduce(0) { $0 + $1.count }
-        if mode == "replace" && expect != actual {
+        /* 落盘校验：写完从 UserDefaults 重新解码，和内存逐项比。
+         * 旧实现拿 payload 和刚 replaceAll 过的同一份内存字典比，恒等，永远不会回滚；
+         * merge 分支更是完全没校验。两条路径都必须真的读回磁盘。 */
+        guard progress.persistedMatchesMemory() else {
             progress.replaceAll(done: snapDone, sting: snapSting, eps: snapEps, seasons: snapSeasons)
+            if p.itemsPresent { watchlist.restore(snapWatch) }
             alert = AlertText(title: "导入失败", message: "本机记录已恢复，未受影响。")
             return
         }
