@@ -3,7 +3,7 @@
 SwiftUI 原生实现，**不再用 WKWebView 壳**。数据来自小程序源码导出的 `AppData/native-data.json`，
 不上架 App Store，个人自用，免费签名 7 天。
 
-## 现状（2026-12-03 · p10）
+## 现状（2026-12-04 · p11）
 
 | 模块 | 状态 |
 |---|---|
@@ -164,7 +164,7 @@ node tools/check-keyboard.mjs               # 键盘收起
 > 这一版是「第六批：点播与首页」之后的结构：tab = 推荐 / 我的片单 / 专题 / **点播** / 我的。
 > **首页 = 第一个 tab「推荐」**（搜索栏 + 热门海报）；清单入口在「专题」tab。
 > App **不内置任何点播源**；源由你在「我的 → 点播源」里自行添加。
-> 安装包：`p10`（见 `Howe198/marvel-ios-dist` 的 Release）。
+> 安装包：`p11`（**16,119,525 字节**，SHA256 `9F78EA90A48B46CC6A837D35303FCD7727837DBB87A742CEAC10061BA9DFE9C8`，见 `Howe198/marvel-ios-dist` 的 Release）。
 
 **第八批（p10）新增 —— 先验这一组**
 
