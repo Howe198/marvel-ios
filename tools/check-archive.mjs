@@ -44,12 +44,12 @@ function swiftExport(done, sting, eps, seasons) {
   const listsOut = {};
   data.lists.forEach((l) => {
     const one = {};
-    // 存储层按清单短键（endgame）存，存档按 storageKey（mcu_endgame_v1）写 ——
-    // 与 Swift 的 Archive.export 同一处理：读短键，写长键。
-    if (done[l.key] && Object.keys(done[l.key]).length) one.done = done[l.key];
-    if (sting[l.key] && Object.keys(sting[l.key]).length) one.sting = sting[l.key];
-    if (eps[l.key] && Object.keys(eps[l.key]).length) one.eps = eps[l.key];
-    if (seasons[l.key] && Object.keys(seasons[l.key]).length) one.seasons = seasons[l.key];
+    // 存储层与存档层统一按 storageKey（mcu_endgame_v1）读写 ——
+    // 与 Swift 的 Archive.export 同一处理：不再读清单短键（endgame）。
+    if (done[l.storageKey] && Object.keys(done[l.storageKey]).length) one.done = done[l.storageKey];
+    if (sting[l.storageKey] && Object.keys(sting[l.storageKey]).length) one.sting = sting[l.storageKey];
+    if (eps[l.storageKey] && Object.keys(eps[l.storageKey]).length) one.eps = eps[l.storageKey];
+    if (seasons[l.storageKey] && Object.keys(seasons[l.storageKey]).length) one.seasons = seasons[l.storageKey];
     // 我的片单：条目来自用户自建（不是 native-data.json），第 2 步起打进存档
     if (l.storageKey === 'mcu_movies_v1' && WATCH_ITEMS.length) one.items = WATCH_ITEMS;
     listsOut[l.storageKey] = one;   // 空清单也留键，覆盖导入靠它决定清不清
@@ -151,15 +151,15 @@ const WATCH_ITEMS = [{
 const endgame = data.lists.find((l) => l.key === 'endgame');
 const tv = data.lists.find((l) => l.key === 'annualTv');
 const TS = Date.UTC(2026, 11, 1, 10, 0, 0);
-// 存储层按清单短键（endgame / annualTv）存 —— 与 Swift 的 done[key] 一致
+// 存储层与 Swift 一致按 storageKey（mcu_endgame_v1 / annual25_tv_v1）存
 const swiftDone = {
   mcu_endgame_v1: Object.fromEntries(endgame.items.slice(0, 7).map((x, i) => [x.id, TS + i * 1000])),
   annual25_tv_v1: Object.fromEntries(tv.items.slice(0, 3).map((x) => [x.id, TS])),
 };
-const swiftDoneByKey = { endgame: swiftDone.mcu_endgame_v1, annualTv: swiftDone.annual25_tv_v1 };
-const swiftStingByKey = { endgame: { [endgame.items[0].id]: 1 } };
-const swiftEpsByKey = { annualTv: { [tv.items[0].id]: { '1-1': TS, '1-2': TS } } };
-const swiftSeasonsByKey = { annualTv: { [tv.items[0].id]: [{ n: 1, eps: 12 }] } };
+const swiftDoneByKey = swiftDone;
+const swiftStingByKey = { mcu_endgame_v1: { [endgame.items[0].id]: 1 } };
+const swiftEpsByKey = { annual25_tv_v1: { [tv.items[0].id]: { '1-1': TS, '1-2': TS } } };
+const swiftSeasonsByKey = { annual25_tv_v1: { [tv.items[0].id]: [{ n: 1, eps: 12 }] } };
 
 /* ---------- 方向 1：iOS 导出 → 小程序导入 ---------- */
 say('');
@@ -198,12 +198,11 @@ say('方向 2：小程序导出 → iOS 导入');
 // 用小程序自己的 archiveOf 造一份（先把它读到打桩 storage 里）
 const store = {};
 Object.keys(swiftDone).forEach((k) => {
-  const shortKey = data.lists.find((l) => l.storageKey === k).key;
   store[k] = {
     done: swiftDone[k],
-    sting: swiftStingByKey[shortKey] || {},
-    eps: swiftEpsByKey[shortKey] || {},
-    seasons: swiftSeasonsByKey[shortKey] || {},
+    sting: swiftStingByKey[k] || {},
+    eps: swiftEpsByKey[k] || {},
+    seasons: swiftSeasonsByKey[k] || {},
   };
 });
 globalThis.wx.getStorageSync = (k) => store[k] || null;

@@ -175,9 +175,10 @@ struct MineView: View {
 
     @ViewBuilder
     private func recentRow(_ m: PlayMark) -> some View {
-        if let it = store.list(m.key)?.items.first(where: { $0.id == m.itemId }) {
+        if let list = store.lists.first(where: { $0.storageKey == m.key || $0.key == m.key }),
+           let it = list.items.first(where: { $0.id == m.itemId }) {
             NavigationLink {
-                HomeDetailView(item: it, listKey: m.key)
+                HomeDetailView(item: it, listKey: list.storageKey)
             } label: { recentRowLabel(m) }
             .buttonStyle(.plain)
         } else if let e = watchlist.entries.first(where: { $0.id == m.itemId }) {
@@ -266,9 +267,9 @@ struct MineView: View {
         var out: [TonightPick] = []
         var seen = Set<String>()
         for list in store.lists {
-            for it in list.items where !progress.isDone(list.key, it.id) {
+            for it in list.items where !progress.isDone(list.storageKey, it.id) {
                 if seen.insert(MatchKey.norm(it.title)).inserted {
-                    out.append(.list(it, list.key))
+                    out.append(.list(it, list.storageKey))
                 }
             }
         }

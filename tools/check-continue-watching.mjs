@@ -60,7 +60,7 @@ ok(/onProgress: \{ pos, dur in recordProgress\(target, pos, dur\) \}/.test(detai
 
 console.log("⑤ 我的 → 最近观看");
 ok(/recentCard/.test(mine) && /playMarks\.recent\(5\)/.test(mine), "「我的」页有最近观看（最多 5 条）");
-ok(/HomeDetailView\(item: it, listKey: m\.key\)/.test(mine), "清单条目可直接点回详情页");
+ok(/HomeDetailView\(item: it, listKey: list\.storageKey\)/.test(mine), "清单条目可直接点回详情页");
 ok(/HomeDetailView\(suggestion: DoubanClient\.Suggestion\(/.test(mine), "片单条目也能点回详情页");
 ok(/已不在清单里/.test(mine), "条目被移除时明说，不给点不动的行");
 ok(/打卡仍按 90% 弹确认，跟这里无关/.test(mine), "界面上写清与打卡无关");
