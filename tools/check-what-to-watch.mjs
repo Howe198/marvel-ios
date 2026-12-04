@@ -18,7 +18,7 @@ const ok = (cond, name) => {
 console.log("① 池子：只放没看过的");
 ok(/private var tonightPool: \[TonightPick\]/.test(mine), "有抽签池");
 ok(/watchlist\.entries\.filter \{\s*!progress\.isDone\(WatchlistStore\.storageKey, \$0\.id\)/.test(mine), "片单里只看没打卡的");
-ok(/for it in list\.items where !progress\.isDone\(list\.key, it\.id\)/.test(mine), "清单里也只看没打卡的");
+ok(/for it in list\.items where !progress\.isDone\(list\.storageKey, it\.id\)/.test(mine), "清单里也只看没打卡的");
 ok(/if !undone\.isEmpty \{ return undone\.map \{ \.watch\(\$0\) \} \}/.test(mine), "片单优先");
 ok(/seen\.insert\(MatchKey\.norm\(it\.title\)\)\.inserted/.test(mine), "跨清单按片名去重（同片只出现一次）");
 

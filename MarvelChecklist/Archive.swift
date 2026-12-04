@@ -62,17 +62,17 @@ enum Archive {
             if list.storageKey == WatchlistStore.storageKey {
                 let items = WatchlistStore.shared.archiveItems()
                 if !items.isEmpty { one["items"] = items }
-                if let d = progress.done[list.key], !d.isEmpty { one["done"] = d }
-                if let s = progress.sting[list.key], !s.isEmpty { one["sting"] = s }
+                if let d = progress.done[list.storageKey], !d.isEmpty { one["done"] = d }
+                if let s = progress.sting[list.storageKey], !s.isEmpty { one["sting"] = s }
                 listsOut[list.storageKey] = one
                 continue
             }
             // ★ 存档里的键是 storageKey（mcu_endgame_v1），不是清单短键（endgame）——
             //   两端靠这个键对齐，写错了小程序一个清单都认不出来。
-            if let d = progress.done[list.key], !d.isEmpty { one["done"] = d }
-            if let s = progress.sting[list.key], !s.isEmpty { one["sting"] = s }
-            if let e = progress.eps[list.key], !e.isEmpty { one["eps"] = e }
-            if let ss = progress.seasons[list.key], !ss.isEmpty { one["seasons"] = ss }
+            if let d = progress.done[list.storageKey], !d.isEmpty { one["done"] = d }
+            if let s = progress.sting[list.storageKey], !s.isEmpty { one["sting"] = s }
+            if let e = progress.eps[list.storageKey], !e.isEmpty { one["eps"] = e }
+            if let ss = progress.seasons[list.storageKey], !ss.isEmpty { one["seasons"] = ss }
             // 空清单也写一个空对象：小程序那边 applyArchive('replace') 靠「键在不在」决定清不清
             listsOut[list.storageKey] = one
         }

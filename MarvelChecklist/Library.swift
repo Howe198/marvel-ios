@@ -139,7 +139,7 @@ final class ProgressStore: ObservableObject {
 
     /// 全部清单合计的连续打卡（「我的」页用）：只算 movies 的话，只用专题的人永远是 0 天。
     func streakAll(_ lists: [ListDef]) -> Int {
-        streak(for: lists.map { $0.key })
+        streak(for: lists.map { $0.storageKey })
     }
 
     static func dayKey(_ ts: Int) -> String {
@@ -179,7 +179,7 @@ final class ProgressStore: ObservableObject {
 
         var byId: [String: (ts: Int, min: Int?, series: Bool)] = [:]
         for list in lists {
-            let map = done[list.key] ?? [:]
+            let map = done[list.storageKey] ?? [:]
             for item in list.items {
                 guard let ts = map[item.id], ts > 0 else { continue }
                 var cur = byId[item.id] ?? (0, nil, false)
@@ -205,14 +205,14 @@ final class ProgressStore: ObservableObject {
     func summarize(_ lists: [ListDef]) -> (films: Int, done: Int, watching: Int, notes: Int, minutes: Int, lists: Int) {
         var byId: [String: (min: Int?, series: Bool, done: Bool, epsDone: Int, epsTotal: Int)] = [:]
         for list in lists {
-            let map = done[list.key] ?? [:]
+            let map = done[list.storageKey] ?? [:]
             for item in list.items {
                 var cur = byId[item.id] ?? (nil, false, false, 0, 0)
                 if cur.min == nil, let mn = item.min { cur.min = mn }
                 if item.isSeries {
                     cur.series = true
                     // 逐集进度：原生端不编辑，但从小程序导入的要能算进「在看」
-                    let e = eps[list.key]?[item.id] ?? [:]
+                    let e = eps[list.storageKey]?[item.id] ?? [:]
                     let total = item.seasonList.reduce(0) { $0 + ($1["eps"] ?? 0) }
                     if e.count > cur.epsDone { cur.epsDone = e.count }
                     if total > cur.epsTotal { cur.epsTotal = total }
@@ -367,13 +367,82 @@ final class ProgressStore: ObservableObject {
             sting = snap.sting ?? [:]
             eps = snap.eps ?? [:]
             seasons = snap.seasons ?? [:]
+            migrateShortKeysIfNeeded()
             return
         }
         // v1：{ storageKey: [id] }
         if let legacy = try? dec.decode([String: [String]].self, from: raw) {
             done = legacy.mapValues { ids in ids.reduce(into: [String: Int]()) { $0[$1] = 0 } }
             save()
+            migrateShortKeysIfNeeded()
         }
+    }
+
+    /* 2026-12-04：p11 及更早的版本把「清单短键」当存储键写（endgame），而统计、徽章与存档
+     * 读的是 storageKey（mcu_endgame_v1），两边各记一套。这里把短键并进长键，逐 id 合并：
+     *   · done 同一 id 取较晚时间戳（两边都勾过不丢日期）
+     *   · eps 同一集取较晚时间戳，短键独有的条目照样搬过去
+     *   · sting / seasons 同一 id 以长键为准，长键没有的 id 才从短键补
+     * 迁完删除短键并立即落盘。短键不存在时直接返回，所以重复执行结果不变（幂等）；
+     * 逐 id 合并而不是整表覆盖，保证迁移前后每张表的 id 并集不缩水。 */
+    private func migrateShortKeysIfNeeded() {
+        let pairs = DataStore.shared.lists.compactMap { list -> (String, String)? in
+            guard list.key != list.storageKey else { return nil }
+            return (list.key, list.storageKey)
+        }
+        guard !pairs.isEmpty else { return }
+
+        var newDone = done
+        var newSting = sting
+        var newEps = eps
+        var newSeasons = seasons
+        var changed = false
+
+        for (short, long) in pairs {
+            if let map = newDone.removeValue(forKey: short) {
+                if !map.isEmpty {
+                    var target = newDone[long] ?? [:]
+                    for (id, ts) in map { target[id] = max(target[id] ?? 0, ts) }
+                    newDone[long] = target
+                }
+                changed = true
+            }
+            if let map = newSting.removeValue(forKey: short) {
+                if !map.isEmpty {
+                    var target = newSting[long] ?? [:]
+                    for (id, v) in map where target[id] == nil { target[id] = v }
+                    newSting[long] = target
+                }
+                changed = true
+            }
+            if let map = newEps.removeValue(forKey: short) {
+                if !map.isEmpty {
+                    var target = newEps[long] ?? [:]
+                    for (id, inner) in map {
+                        var cur = target[id] ?? [:]
+                        for (ep, ts) in inner { cur[ep] = max(cur[ep] ?? 0, ts) }
+                        target[id] = cur
+                    }
+                    newEps[long] = target
+                }
+                changed = true
+            }
+            if let map = newSeasons.removeValue(forKey: short) {
+                if !map.isEmpty {
+                    var target = newSeasons[long] ?? [:]
+                    for (id, ss) in map where target[id] == nil { target[id] = ss }
+                    newSeasons[long] = target
+                }
+                changed = true
+            }
+        }
+
+        guard changed else { return }
+        done = newDone
+        sting = newSting
+        eps = newEps
+        seasons = newSeasons
+        save()
     }
 
     private func save() {
@@ -429,22 +498,22 @@ final class ProgressStore: ObservableObject {
 
     func badges(for list: ListDef) -> [(icon: String, name: String, got: Bool)] {
         let rows = list.items
-        let doneN = rows.filter { isDone(list.key, $0.id) }.count
+        let doneN = rows.filter { isDone(list.storageKey, $0.id) }.count
         let allDone = !rows.isEmpty && doneN == rows.count
         let mustRows = rows.filter { $0.tier == "must" }
         let optRows = rows.filter { $0.tier == "opt" }
         let highRows = rows.filter { (Double($0.d) ?? 0) >= 8.5 }
-        let s = streak(for: [list.key])
+        let s = streak(for: [list.storageKey])
 
         return list.badges.map { b in
             var got = false
             switch b.kind {
             case "streak7": got = s >= 7
             case "all": got = allDone
-            case "must": got = !mustRows.isEmpty && mustRows.allSatisfy { isDone(list.key, $0.id) }
-            case "opt": got = !optRows.isEmpty && optRows.allSatisfy { isDone(list.key, $0.id) }
+            case "must": got = !mustRows.isEmpty && mustRows.allSatisfy { isDone(list.storageKey, $0.id) }
+            case "opt": got = !optRows.isEmpty && optRows.allSatisfy { isDone(list.storageKey, $0.id) }
             case "done": got = doneN >= (b.need ?? 10)
-            case "high": got = !highRows.isEmpty && highRows.allSatisfy { isDone(list.key, $0.id) }
+            case "high": got = !highRows.isEmpty && highRows.allSatisfy { isDone(list.storageKey, $0.id) }
             case "stinger":
                 // 彩蛋：原生端没有彩蛋编辑入口，只能看导入的存档；没有标记就判未获得（不猜）
                 got = false

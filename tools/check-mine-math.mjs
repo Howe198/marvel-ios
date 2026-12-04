@@ -28,7 +28,7 @@ const check = (name, ok, extra) => { say((ok ? '  ✓ ' : '  ✗ ') + name + (ex
 function swiftSummarize(done) {
   const byId = new Map();
   data.lists.forEach((l) => {
-    const map = done[l.key] || {};
+    const map = done[l.storageKey] || {};
     l.items.forEach((it) => {
       const cur = byId.get(it.id) || { min: null, series: false, done: false, epsDone: 0, epsTotal: 0 };
       if (cur.min == null && typeof it.min === 'number') cur.min = it.min;
@@ -63,7 +63,7 @@ function swiftStreak(done, now) {
   return n;
 }
 function swiftBadges(list, done, streak) {
-  const map = done[list.key] || {};
+  const map = done[list.storageKey] || {};
   const rows = list.items;
   const doneN = rows.filter((r) => map[r.id] != null).length;
   const allDone = rows.length > 0 && doneN === rows.length;
@@ -102,10 +102,7 @@ function scenario(name, build, now) {
   const miniStreak = Stats.calcStreakAll(groups);
 
   const doneByKey = {};
-  Object.keys(store).forEach((k) => {
-    const shortKey = data.lists.find((l) => l.storageKey === k).key;
-    doneByKey[shortKey] = store[k].done;
-  });
+  Object.keys(store).forEach((k) => { doneByKey[k] = store[k].done; });
   const swift = swiftSummarize(doneByKey);
   const swStreak = swiftStreak(doneByKey, now || Date.now());
 
@@ -129,8 +126,12 @@ function mkDone(pick, baseTs) {
   return store;
 }
 
-const NOW = new Date(2026, 11, 1, 12, 0, 0).getTime();
-const TODAY = new Date(2026, 11, 1, 0, 0, 0).getTime();
+// 用「今天」而不是写死日期：小程序 stats.js 的连续打卡按真实当前日算，
+// 固定成某一天会让这个测试在第二天自动变红（2026-12-04 修）。
+const NOW = Date.now();
+const todayStart = new Date();
+todayStart.setHours(0, 0, 0, 0);
+const TODAY = todayStart.getTime();
 
 const s1 = scenario('全空', () => ({}), NOW);
 const s2 = scenario('每份清单勾一半', () => mkDone((k, i) => i % 2 === 0, TODAY), NOW);
@@ -160,7 +161,7 @@ const storeA = { mcu_endgame_v1: { done: doneAllMust, sting: {}, eps: {}, season
 globalThis.wx.getStorageSync = (k) => storeA[k] || null;
 const miniA = Stats.evalBadges(miniLists.LISTS.endgame.badges, miniLists.itemsOf('endgame'),
   { done: doneAllMust }, Stats.calcStreak(doneAllMust));
-const swA = swiftBadges(endgame, { endgame: doneAllMust }, 0);
+const swA = swiftBadges(endgame, { mcu_endgame_v1: doneAllMust }, 0);
 const mA = miniA.find((b) => b.n === '主线通关');
 const sA = swA.find((b) => b.name === '主线通关');
 check('「主线通关」(must) 在必看全勾时点亮', !!mA.got && sA.got, '小程序 ' + mA.got + ' / Swift ' + sA.got);
@@ -174,7 +175,7 @@ const storeB = { sw_order_v1: { done: Object.fromEntries(swList.items.map((x) =>
 globalThis.wx.getStorageSync = (k) => storeB[k] || null;
 const miniB = Stats.evalBadges(miniLists.LISTS.swOrder.badges, miniLists.itemsOf('swOrder'),
   { done: Object.fromEntries(swList.items.map((x) => [x.id, TODAY])) }, 1);
-const swB = swiftBadges(swList, { swOrder: Object.fromEntries(swList.items.map((x) => [x.id, TODAY])) }, 1);
+const swB = swiftBadges(swList, { sw_order_v1: Object.fromEntries(swList.items.map((x) => [x.id, TODAY])) }, 1);
 ['天行者传奇', '银河漫游者'].forEach((nm) => {
   const a = miniB.find((b) => b.n === nm);
   const b = swB.find((x) => x.name === nm);

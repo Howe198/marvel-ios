@@ -814,7 +814,8 @@ struct HotView: View {
         let k = MatchKey.norm(hot.title)
         for list in store.lists {
             for item in list.items where item.matchKey == k {
-                return Landed(listKey: list.key, itemId: item.id, done: progress.isDone(list.key, item.id))
+                return Landed(listKey: list.storageKey, itemId: item.id,
+                              done: progress.isDone(list.storageKey, item.id))
             }
         }
         return Landed(listKey: nil, itemId: nil, done: false)

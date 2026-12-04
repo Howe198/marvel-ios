@@ -456,11 +456,11 @@ struct VodItemDetailView: View {
         var fallback: (key: String, item: Item)?
         for list in store.lists {
             for item in list.items where item.matchKey == k {
-                guard let y else { return (key: list.key, item: item) }
+                guard let y else { return (key: list.storageKey, item: item) }
                 if let iy = VodMerge.firstYear(item.year) {
-                    if iy == y { return (key: list.key, item: item) }
+                    if iy == y { return (key: list.storageKey, item: item) }
                 } else if fallback == nil {
-                    fallback = (key: list.key, item: item)
+                    fallback = (key: list.storageKey, item: item)
                 }
             }
         }

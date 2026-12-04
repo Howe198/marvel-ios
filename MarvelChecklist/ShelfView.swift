@@ -53,14 +53,14 @@ struct ShelfView: View {
         if !watchlist.entries.isEmpty, let myList = store.list("movies") {
             sectionHeader("我的片单", count: watchlist.entries.count)
             ForEach(store.watchlistItems()) { item in
-                card(item, listKey: myList.key)
+                card(item, listKey: myList.storageKey)
             }
         }
 
         ForEach(store.lists.filter { $0.storageKey != WatchlistStore.storageKey }) { list in
             sectionHeader(list.short.isEmpty ? list.title : list.short, count: list.count)
             ForEach(list.items) { item in
-                card(item, listKey: list.key)
+                card(item, listKey: list.storageKey)
             }
         }
     }
