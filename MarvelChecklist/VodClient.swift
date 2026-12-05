@@ -25,6 +25,13 @@ enum VodStatus: String, Codable {
     }
 }
 
+enum VodSourceOrigin: String, Codable {
+    case manual
+    case subscription
+
+    var text: String { self == .subscription ? "订阅" : "手动" }
+}
+
 struct VodSource: Identifiable, Codable, Equatable {
     let id: String
     var name: String
@@ -33,14 +40,43 @@ struct VodSource: Identifiable, Codable, Equatable {
     var status: VodStatus
     /// 上次检测时间（ms）；未检测为 nil
     var checkedAt: Int?
+    /// 来源：手动添加 / 订阅同步。缺省 .manual（旧 JSON 没有这个字段也能解出来）。
+    var origin: VodSourceOrigin
+    /// 是否启用。缺省 true。停用只影响查询与计数，不删除源。
+    var isEnabled: Bool
+    /// 停用原因（例如「清单已移除」）；启用时为 nil。
+    var disabledReason: String?
 
     init(id: String = UUID().uuidString, name: String, base: String,
-         status: VodStatus = .unknown, checkedAt: Int? = nil) {
+         status: VodStatus = .unknown, checkedAt: Int? = nil,
+         origin: VodSourceOrigin = .manual, isEnabled: Bool = true,
+         disabledReason: String? = nil) {
         self.id = id
         self.name = name
         self.base = base
         self.status = status
         self.checkedAt = checkedAt
+        self.origin = origin
+        self.isEnabled = isEnabled
+        self.disabledReason = disabledReason
+    }
+
+    /// 向后兼容：旧 JSON 只有 id / name / base / status / checkedAt，
+    /// 新增字段一律 decodeIfPresent + 缺省值，不靠换 storageKey 做迁移。
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        base = try c.decode(String.self, forKey: .base)
+        status = try c.decodeIfPresent(VodStatus.self, forKey: .status) ?? .unknown
+        checkedAt = try c.decodeIfPresent(Int.self, forKey: .checkedAt)
+        origin = try c.decodeIfPresent(VodSourceOrigin.self, forKey: .origin) ?? .manual
+        isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        disabledReason = try c.decodeIfPresent(String.self, forKey: .disabledReason)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, base, status, checkedAt, origin, isEnabled, disabledReason
     }
 }
 
@@ -50,6 +86,9 @@ final class VodSourceStore: ObservableObject {
     static let storageKey = "native_vod_sources_v1"
 
     @Published private(set) var sources: [VodSource] = []
+
+    /// 查询与计数只认启用的源；管理列表仍用全量 sources（要能看到被停用的源）。
+    var activeSources: [VodSource] { sources.filter { $0.isEnabled } }
 
     private init() { load() }
 
@@ -86,7 +125,72 @@ final class VodSourceStore: ObservableObject {
         if status != .checking {
             sources[i].checkedAt = Int(Date().timeIntervalSince1970 * 1000)
         }
-        save()
+        saveVerified()
+    }
+
+    /// 启停一个源。停用不删除；恢复启用时清空停用原因。
+    func setEnabled(id: String, enabled: Bool, reason: String? = nil) {
+        guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        sources[i].isEnabled = enabled
+        sources[i].disabledReason = enabled ? nil : reason
+        saveVerified()
+    }
+
+    /// 订阅合并：只增、只停用，永不删除。
+    /// 幂等：同一份清单连跑两次，源集合与字段完全一致。
+    /// - 返回 nil 表示落盘校验失败并已回滚（调用方据此记 lastError）。
+    @discardableResult
+    func mergeSubscription(entries: [VodImport.Entry]) -> (added: Int, updated: Int, disabled: Int)? {
+        let snapshot = sources
+        var merged = sources
+
+        var indexByKey: [String: Int] = [:]
+        for (i, s) in merged.enumerated() {
+            let k = VodImport.normalize(s.base)
+            if indexByKey[k] == nil { indexByKey[k] = i }
+        }
+
+        var seen = Set<String>()
+        var added = 0
+        var updated = 0
+        for e in entries {
+            let k = VodImport.normalize(e.base)
+            seen.insert(k)
+            if let i = indexByKey[k] {
+                // 手动源永远不动；订阅源以清单为准。
+                guard merged[i].origin == .subscription else { continue }
+                if merged[i].name != e.name { merged[i].name = e.name }
+                if !merged[i].isEnabled || merged[i].disabledReason != nil {
+                    merged[i].isEnabled = true
+                    merged[i].disabledReason = nil
+                    updated += 1
+                }
+            } else {
+                merged.append(VodSource(name: e.name, base: e.base,
+                                        status: .unknown, checkedAt: nil,
+                                        origin: .subscription, isEnabled: true))
+                indexByKey[k] = merged.count - 1
+                added += 1
+            }
+        }
+
+        // 清单里没有的订阅源：停用不删，状态不动。
+        var disabled = 0
+        for i in merged.indices where merged[i].origin == .subscription {
+            let k = VodImport.normalize(merged[i].base)
+            if !seen.contains(k) && merged[i].isEnabled {
+                merged[i].isEnabled = false
+                merged[i].disabledReason = "清单已移除"
+                disabled += 1
+            }
+        }
+
+        sources = merged
+        guard saveVerified() else {
+            sources = snapshot
+            return nil
+        }
+        return (added, updated, disabled)
     }
 
     private func load() {
@@ -101,8 +205,203 @@ final class VodSourceStore: ObservableObject {
     }
 
     private func save() {
-        guard let raw = try? JSONEncoder().encode(sources) else { return }
+        saveVerified()
+    }
+
+    /// 写盘后读回校验：重读 UserDefaults 与内存逐项比对，不一致就回滚到写前快照。
+    @discardableResult
+    private func saveVerified() -> Bool {
+        guard let raw = try? JSONEncoder().encode(sources) else { return false }
+        let old = UserDefaults.standard.data(forKey: Self.storageKey)
         UserDefaults.standard.set(raw, forKey: Self.storageKey)
+        guard let back = UserDefaults.standard.data(forKey: Self.storageKey),
+              let decoded = try? JSONDecoder().decode([VodSource].self, from: back),
+              decoded == sources else {
+            if let old {
+                UserDefaults.standard.set(old, forKey: Self.storageKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.storageKey)
+            }
+            print("[VodSourceStore] 落盘校验失败，已回滚到写前快照")
+            return false
+        }
+        return true
+    }
+}
+
+// MARK: - 订阅设置与同步
+
+struct VodSubscriptionSettings: Codable, Equatable {
+    var url: String
+    var etag: String?
+    var lastModified: String?
+    var lastSyncedAt: Int?
+    var lastError: String?
+}
+
+/* 订阅链接指向的清单由用户自己维护；App 只按链接同步，不内置任何源地址。
+ * 同步只增、只停用，永不删除；手动源永远不被覆盖或停用。
+ * 只发生在用户打开「点播源」页时（外加页面上的「立即同步」按钮），没有后台任务。 */
+final class VodSubscriptionStore: ObservableObject {
+    static let shared = VodSubscriptionStore()
+    static let storageKey = "native_vod_subscription_v1"
+    static let defaultURL = "https://raw.githubusercontent.com/Howe198/marvel-vod-sources/main/sources.json"
+    static let mirrorURL = "https://cdn.jsdelivr.net/gh/Howe198/marvel-vod-sources@main/sources.json"
+
+    @Published private(set) var settings: VodSubscriptionSettings
+    @Published private(set) var syncing = false
+
+    private let session: URLSession
+
+    private enum SyncOutcome {
+        case ok(added: Int, updated: Int, disabled: Int, etag: String?, lastModified: String?)
+        case notModified
+        case failed(String)
+    }
+
+    private init() {
+        settings = Self.load()
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 20
+        cfg.timeoutIntervalForResource = 20
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        session = URLSession(configuration: cfg)
+    }
+
+    // MARK: 设置
+
+    func setURL(_ raw: String) {
+        settings.url = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        settings.etag = nil
+        settings.lastModified = nil
+        settings.lastError = nil
+        save()
+    }
+
+    func restoreDefault() {
+        setURL(Self.defaultURL)
+    }
+
+    /// 清空 = 关闭订阅，只用手动源；已同步的源一个不动。
+    func clear() {
+        settings = VodSubscriptionSettings(url: "", etag: nil, lastModified: nil, lastSyncedAt: nil, lastError: nil)
+        save()
+    }
+
+    // MARK: 同步
+
+    /// 返回 nil 表示成功（含未设置订阅链接）；返回字符串表示失败原因（不弹窗，只给状态行）。
+    @MainActor
+    func sync() async -> String? {
+        let raw = settings.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
+        guard !syncing else { return nil }
+
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              url.host?.isEmpty == false else {
+            let msg = "订阅链接不合法"
+            settings.lastError = msg
+            save()
+            return msg
+        }
+
+        syncing = true
+        let etag = settings.etag
+        let modified = settings.lastModified
+
+        var outcome = await fetch(url: url, conditional: true,
+                                  etag: etag, lastModified: modified)
+        var usedMirror = false
+
+        // 只有默认清单链接才去试备用镜像；用户自定义的链接不越俎代庖。
+        if case .failed = outcome, raw == Self.defaultURL,
+           let mirror = URL(string: Self.mirrorURL) {
+            usedMirror = true
+            outcome = await fetch(url: mirror, conditional: false, etag: nil, lastModified: nil)
+            if case .ok(let a, let u, let d, _, _) = outcome {
+                outcome = .ok(added: a, updated: u, disabled: d, etag: nil, lastModified: nil)
+            }
+        }
+
+        syncing = false
+        switch outcome {
+        case .ok(let a, let u, let d, let newTag, let newModified):
+            settings.lastSyncedAt = Int(Date().timeIntervalSince1970 * 1000)
+            settings.lastError = nil
+            settings.url = raw
+            if !usedMirror {
+                settings.etag = newTag
+                settings.lastModified = newModified
+            }
+            save()
+            print("[VodSubscription] 同步完成：新增 \(a) / 恢复 \(u) / 停用 \(d)")
+        case .notModified:
+            settings.lastSyncedAt = Int(Date().timeIntervalSince1970 * 1000)
+            settings.lastError = nil
+            save()
+        case .failed(let msg):
+            settings.lastError = msg
+            save()
+        }
+
+        if case .failed(let msg) = outcome { return msg }
+        return nil
+    }
+
+    @MainActor
+    private func fetch(url: URL, conditional: Bool, etag: String?, lastModified: String?) async -> SyncOutcome {
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 20
+        req.setValue("text/plain, application/json, */*", forHTTPHeaderField: "Accept")
+        if conditional {
+            if let etag, !etag.isEmpty { req.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+            if let lastModified, !lastModified.isEmpty { req.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since") }
+        }
+
+        do {
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { return .failed("没有收到 HTTP 响应") }
+            if http.statusCode == 304 { return .notModified }
+            guard (200...299).contains(http.statusCode) else {
+                return .failed("清单链接返回 HTTP \(http.statusCode)")
+            }
+            guard let body = String(data: data, encoding: .utf8)
+                    ?? String(data: data, encoding: .isoLatin1) else {
+                return .failed("下载到的内容不是文本")
+            }
+
+            // 解析复用 VodImport，不另写解析器；同步过程不做任何网络探测。
+            let parsed = VodImport.parse(body, existing: [])
+            if let err = parsed.error { return .failed(err) }
+            if parsed.entries.isEmpty { return .failed("清单解析结果为空") }
+            if parsed.entries.count > 200 { return .failed("清单超过 200 条，按异常处理") }
+
+            let merged = VodSourceStore.shared.mergeSubscription(entries: parsed.entries)
+            guard let merged else { return .failed("合并后落盘校验失败") }
+            return .ok(added: merged.added, updated: merged.updated, disabled: merged.disabled,
+                       etag: http.value(forHTTPHeaderField: "ETag"),
+                       lastModified: http.value(forHTTPHeaderField: "Last-Modified"))
+        } catch {
+            return .failed("链接打不开：\(error.localizedDescription)")
+        }
+    }
+
+    // MARK: 落盘
+
+    private static func load() -> VodSubscriptionSettings {
+        guard let raw = UserDefaults.standard.data(forKey: storageKey),
+              let decoded = try? JSONDecoder().decode(VodSubscriptionSettings.self, from: raw) else {
+            return VodSubscriptionSettings(url: defaultURL, etag: nil, lastModified: nil,
+                                           lastSyncedAt: nil, lastError: nil)
+        }
+        return decoded
+    }
+
+    private func save() {
+        guard let data = try? JSONEncoder().encode(settings) else { return }
+        UserDefaults.standard.set(data, forKey: Self.storageKey)
     }
 }
 

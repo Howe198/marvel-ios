@@ -380,7 +380,7 @@ struct MineView: View {
     // MARK: - 点播源
 
     private var vodCard: some View {
-        Card(title: "📺 点播源", sub: "\(vodSources.sources.count) 个源") {
+        Card(title: "📺 点播源", sub: "\(vodSources.activeSources.count) 个源") {
             NavigationLink {
                 VodSourcesView()
             } label: {

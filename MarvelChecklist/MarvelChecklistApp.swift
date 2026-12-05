@@ -69,7 +69,7 @@ struct RootView: View {
          * 6 小时内不重复打源站；没有源 / 查不到就静默跳过，不挂错提醒）。 */
         .task {
             await UpdateAlertStore.shared.check(entries: WatchlistStore.shared.entries,
-                                                sources: VodSourceStore.shared.sources)
+                                                sources: VodSourceStore.shared.activeSources)
         }
     }
 }

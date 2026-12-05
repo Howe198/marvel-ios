@@ -362,7 +362,7 @@ struct HotView: View {
     /// 搜索接力：豆瓣无结果或失败时，用同一关键词逐源查已配置的点播源，
     /// 跨源合并（VodMerge）后接进首页结果区。没配源就什么都不做，不弹空卡片。
     private func relayVod(_ q: String, seq: Int) async {
-        let sources = VodSourceStore.shared.sources
+        let sources = VodSourceStore.shared.activeSources
         guard !sources.isEmpty else { return }
         await MainActor.run {
             guard seq == sugSeq else { return }
@@ -513,7 +513,7 @@ struct HotView: View {
     private var vodRelayLoading: some View {
         HStack(spacing: 8) {
             ProgressView().scaleEffect(0.7).tint(Theme.dim)
-            Text("豆瓣没有结果，正在查 \(vodSources.sources.count) 个点播源…")
+            Text("豆瓣没有结果，正在查 \(vodSources.activeSources.count) 个点播源…")
                 .font(.system(size: 11))
                 .foregroundColor(Theme.dim)
             Spacer()

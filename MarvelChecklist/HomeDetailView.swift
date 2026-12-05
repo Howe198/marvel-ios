@@ -538,8 +538,8 @@ struct HomeDetailView: View {
                 Spacer()
                 if playbackLoading {
                     ProgressView().scaleEffect(0.6).tint(Theme.dim)
-                } else if !vodSources.sources.isEmpty {
-                    Text("\(vodSources.sources.count) 个源")
+                } else if !vodSources.activeSources.isEmpty {
+                    Text("\(vodSources.activeSources.count) 个源")
                         .font(.system(size: 10))
                         .foregroundColor(Theme.dim)
                 }
@@ -548,7 +548,7 @@ struct HomeDetailView: View {
             /* 第七批第 6 步：本地有「看到第几秒」就出一行「继续第 N 集 · 还剩 X 分钟」。
              * 只用本地记录（native_play_marks_v1），点它按记下的线路/序号重新查源拿地址，
              * 不存任何源站 URL；查不到就明确报错，不悄悄从头播。 */
-            if let mark = resumeMark, !vodSources.sources.isEmpty {
+            if let mark = resumeMark, !vodSources.activeSources.isEmpty {
                 Button {
                     resume(mark)
                 } label: {
@@ -579,7 +579,7 @@ struct HomeDetailView: View {
                 .accessibilityIdentifier("resume-play")
             }
 
-            if vodSources.sources.isEmpty {
+            if vodSources.activeSources.isEmpty {
                 Text("未添加点播源")
                     .font(.system(size: 12))
                     .foregroundColor(Theme.sub)
@@ -600,7 +600,7 @@ struct HomeDetailView: View {
                 }
                 .buttonStyle(.plain)
             } else if playbackLoading && playback.isEmpty {
-                Text("正在查询 \(vodSources.sources.count) 个源…")
+                Text("正在查询 \(vodSources.activeSources.count) 个源…")
                     .font(.system(size: 11))
                     .foregroundColor(Theme.dim)
             } else if let sp = selectedPlayback {
@@ -611,7 +611,7 @@ struct HomeDetailView: View {
                 Text("未找到播放源")
                     .font(.system(size: 12))
                     .foregroundColor(Theme.sub)
-                Text("已查 \(vodSources.sources.count) 个源，没有片名完全一致的结果。")
+                Text("已查 \(vodSources.activeSources.count) 个源，没有片名完全一致的结果。")
                     .font(.system(size: 10))
                     .foregroundColor(Theme.dim)
                 failureNotes
@@ -951,7 +951,7 @@ struct HomeDetailView: View {
         if !force && playbackQueried { return }
         playbackQueried = true
 
-        let sources = vodSources.sources
+        let sources = vodSources.activeSources
         guard !sources.isEmpty else {
             await MainActor.run {
                 playback = []

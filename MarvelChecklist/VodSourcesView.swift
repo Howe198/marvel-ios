@@ -5,6 +5,7 @@ import SwiftUI
  */
 struct VodSourcesView: View {
     @ObservedObject private var store = VodSourceStore.shared
+    @ObservedObject private var sub = VodSubscriptionStore.shared
     /* 第六批第 1 步：一个 route 管两件模态（编辑 / 批量导入）。
      * 不并排挂两个 .sheet —— 同一层级的两个 sheet 会互相顶掉。 */
     @State private var route: Route?
@@ -14,11 +15,13 @@ struct VodSourcesView: View {
     private enum Route: Identifiable {
         case editor(VodSource?)
         case importer
+        case subscription
 
         var id: String {
             switch self {
             case .editor(let s): return "editor-" + (s?.id ?? "new")
             case .importer: return "importer"
+            case .subscription: return "subscription"
             }
         }
     }
@@ -29,6 +32,7 @@ struct VodSourcesView: View {
 
             ScrollView {
                 LazyVStack(spacing: 10) {
+                    subscriptionCard
                     header
 
                     if store.sources.isEmpty {
@@ -60,7 +64,7 @@ struct VodSourcesView: View {
                     }
                 }
             }
-            if !store.sources.isEmpty {
+            if !store.activeSources.isEmpty {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("全部重检") { recheckAll() }
                 }
@@ -74,7 +78,14 @@ struct VodSourcesView: View {
                 }
             case .importer:
                 VodImportSheet(store: store)
+            case .subscription:
+                VodSubscriptionEditor(store: sub)
             }
+        }
+        .task {
+            let raw = sub.settings.url.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !raw.isEmpty else { return }
+            _ = await sub.sync()
         }
         .alert("删除这个点播源？", isPresented: $showDeleteConfirm) {
             Button("删除", role: .destructive) {
@@ -87,9 +98,68 @@ struct VodSourcesView: View {
         }
     }
 
+    // MARK: - 订阅区
+
+    private var subscriptionCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(subscriptionStatusText)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                Spacer(minLength: 4)
+                if sub.syncing {
+                    ProgressView().scaleEffect(0.6).tint(Theme.dim)
+                }
+            }
+
+            if !sub.settings.url.isEmpty {
+                Text(sub.settings.url)
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.dim)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            }
+
+            if let err = sub.settings.lastError, !err.isEmpty {
+                Text("同步失败：\(err)")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 14) {
+                Button("立即同步") { Task { _ = await sub.sync() } }
+                    .disabled(sub.syncing || sub.settings.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("订阅设置") { route = .subscription }
+                Spacer()
+            }
+            .font(.system(size: 12, weight: .medium))
+            .buttonStyle(.plain)
+            .foregroundColor(Theme.sub)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var subscriptionStatusText: String {
+        let s = sub.settings
+        if s.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "订阅：未设置订阅链接"
+        }
+        if sub.syncing { return "订阅：同步中…" }
+        if let e = s.lastError, !e.isEmpty { return "订阅：同步失败" }
+        if let t = s.lastSyncedAt {
+            let n = store.activeSources.filter { $0.origin == .subscription }.count
+            return "订阅：已同步 \(timeText(t)) · \(n) 个源"
+        }
+        return "订阅：尚未同步"
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("已保存 \(store.sources.count) 个源")
+            Text("已保存 \(store.sources.count) 个源" + (store.activeSources.count != store.sources.count ? "（启用 \(store.activeSources.count)）" : ""))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Theme.text)
             Text("点右上角 + 添加接口地址；保存后会自动检测一次，失败也允许保存并如实显示状态。")
@@ -128,6 +198,7 @@ struct VodSourcesView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
+                originBadge(s.origin)
                 statusBadge(s.status)
                 Spacer(minLength: 4)
             }
@@ -138,6 +209,12 @@ struct VodSourcesView: View {
                 .lineLimit(2)
                 .textSelection(.enabled)
 
+            if !s.isEnabled {
+                Text(s.disabledReason ?? "已停用")
+                    .font(.system(size: 10))
+                    .foregroundColor(Theme.orange)
+            }
+
             if let t = s.checkedAt, s.status != .checking {
                 Text("上次检测 \(timeText(t))")
                     .font(.system(size: 9))
@@ -145,6 +222,10 @@ struct VodSourcesView: View {
             }
 
             HStack(spacing: 16) {
+                if !s.isEnabled {
+                    Button("恢复启用") { store.setEnabled(id: s.id, enabled: true) }
+                        .foregroundColor(Theme.orange)
+                }
                 Button("编辑") { route = .editor(s) }
                     .foregroundColor(Theme.sub)
                 Button("检测") { check(s.id) }
@@ -162,6 +243,17 @@ struct VodSourcesView: View {
         .padding(12)
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .opacity(s.isEnabled ? 1 : 0.55)
+    }
+
+    private func originBadge(_ o: VodSourceOrigin) -> some View {
+        Text(o.text)
+            .font(.system(size: 9, weight: .medium))
+            .foregroundColor(o == .subscription ? Theme.orange : Theme.sub)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background((o == .subscription ? Theme.orange : Theme.sub).opacity(0.14))
+            .clipShape(Capsule())
     }
 
     private func statusBadge(_ st: VodStatus) -> some View {
@@ -192,7 +284,7 @@ struct VodSourcesView: View {
     }
 
     private var legalNote: some View {
-        Text("App 不内置、也不分发任何源地址。源由你自己添加，请只添加你有权访问的接口；源配置只存本机，不随存档导出/导入。")
+        Text("App 不内置、也不分发任何源地址。订阅链接指向的清单由你自己维护，App 只按链接同步；可随时清空链接只用手动源。源配置只存本机，不随存档导出/导入。")
             .font(.system(size: 10))
             .foregroundColor(Theme.dim)
             .fixedSize(horizontal: false, vertical: true)
@@ -225,7 +317,7 @@ struct VodSourcesView: View {
     }
 
     private func recheckAll() {
-        for s in store.sources { check(s.id) }
+        for s in store.activeSources { check(s.id) }
     }
 }
 
@@ -273,7 +365,7 @@ private struct VodSourceEditor: View {
                         }
                 }
                 Section {
-                    Text("App 不内置任何源地址。请只添加你有权访问的接口；源配置只存本机，不随存档导出。")
+                    Text("App 不内置任何源地址。请只添加你有权访问的接口；订阅 / 手动源都只存本机，不随存档导出。")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                 }
@@ -313,6 +405,94 @@ private struct VodSourceEditor: View {
         }
         onSave(n, b)
         dismiss()
+    }
+}
+
+// MARK: - 订阅设置
+
+private struct VodSubscriptionEditor: View {
+    @ObservedObject var store: VodSubscriptionStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var url: String
+
+    init(store: VodSubscriptionStore) {
+        _store = ObservedObject(wrappedValue: store)
+        _url = State(initialValue: store.settings.url)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("清单链接") {
+                    TextField("https://example.test/sources.json", text: $url)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .submitLabel(.done)
+                        .onSubmit { save() }
+                    Button("保存链接") { save() }
+                        .disabled(trimmed(url) == store.settings.url)
+                }
+
+                Section {
+                    Button("恢复默认") {
+                        store.restoreDefault()
+                        url = store.settings.url
+                    }
+                    Button("清空（关闭订阅）", role: .destructive) {
+                        store.clear()
+                        url = ""
+                    }
+                }
+
+                Section {
+                    Text("订阅链接指向的清单由你自己维护，App 只按链接同步；可随时清空链接只用手动源。同步只增、只停用，不删除手动源。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let err = store.settings.lastError, !err.isEmpty {
+                    Section {
+                        Text(err)
+                            .font(.system(size: 11))
+                            .foregroundColor(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                if let t = store.settings.lastSyncedAt {
+                    Section {
+                        Text("上次同步：\(timeText(t))")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("订阅设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func trimmed(_ s: String) -> String {
+        s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func save() {
+        store.setURL(url)
+        url = store.settings.url
+        dismiss()
+    }
+
+    private func timeText(_ ms: Int) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "M-d HH:mm"
+        return f.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
     }
 }
 

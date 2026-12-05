@@ -35,7 +35,7 @@ ok(/ForEach\(model\.categories\)/.test(tab), '分类 chip 来自合并后的 cat
 ok(/ScrollView\(\.horizontal, showsIndicators: false\)/.test(tab), 'chips 一行可横滑');
 ok(/"vod-chip-" \+ title/.test(tab), 'chip 有 accessibilityIdentifier vod-chip-*');
 ok(/on: mode == 1 && pickedCategory == c\.name/.test(tab), '选中态明确（选中的分类红底）');
-ok(/model\.loadCategories\(sources: store\.sources\)/.test(tab), '进 tab 即取分类（否则 chip 无名可点）');
+ok(/model\.loadCategories\(sources: store\.activeSources\)/.test(tab), '进 tab 即取分类（否则 chip 无名可点）');
 ok(!/modeButton/.test(tab), '旧的「最近更新 / 分类」两段式按钮已去掉');
 ok((tab.match(/ForEach\(model\.categories\)/g) || []).length === 1, '分类 chips 只在搜索栏下出现一次（不再内嵌重复一段）');
 

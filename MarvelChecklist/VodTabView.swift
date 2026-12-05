@@ -27,7 +27,7 @@ struct VodTabView: View {
         NavigationStack {
             ZStack {
                 Theme.bg.ignoresSafeArea()
-                if store.sources.isEmpty {
+                if store.activeSources.isEmpty {
                     emptyState
                 } else {
                     content
@@ -38,17 +38,17 @@ struct VodTabView: View {
             .toolbarBackground(Theme.bg, for: .navigationBar)
         }
         .onAppear {
-            model.loadLatest(sources: store.sources)
+            model.loadLatest(sources: store.activeSources)
             /* 第八批第 3 步：分类 chips 直接排在搜索栏下，进 tab 就得有名字可点。
              * 仍然走 VodBrowseModel 的串行限速与内存缓存，不是全量预同步。 */
-            model.loadCategories(sources: store.sources)
+            model.loadCategories(sources: store.activeSources)
         }
         .onChange(of: store.sources) { _, _ in
             // 源增删改后回来：结果全部作废重拉，不留在旧源的结果上
             model.invalidate()
             pickedCategory = nil
-            model.loadLatest(sources: store.sources)
-            if mode == 1 { model.loadCategories(sources: store.sources, force: true) }
+            model.loadLatest(sources: store.activeSources)
+            if mode == 1 { model.loadCategories(sources: store.activeSources, force: true) }
         }
     }
 
@@ -56,10 +56,11 @@ struct VodTabView: View {
 
     private var emptyState: some View {
         VStack(spacing: 10) {
-            Text("还没有点播源")
+            Text(store.sources.isEmpty ? "还没有点播源" : "没有启用的点播源")
                 .font(.system(size: 20, weight: .bold))
                 .foregroundColor(Theme.text)
-            Text("点播片库靠你自己添加的源来供片；App 不内置任何源地址。")
+            Text(store.sources.isEmpty ? "点播片库靠你自己添加的源来供片；App 不内置任何源地址。"
+                                       : "源都停用了。去「点播源」里恢复启用，或添加 / 同步新的源。")
                 .font(.system(size: 12))
                 .foregroundColor(Theme.sub)
                 .multilineTextAlignment(.center)
@@ -314,7 +315,7 @@ struct VodTabView: View {
     private func runSearch() {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
-        model.search(q, sources: store.sources)
+        model.search(q, sources: store.activeSources)
     }
 
     // MARK: - 列表行
