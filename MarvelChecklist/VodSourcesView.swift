@@ -213,6 +213,11 @@ struct VodSourcesView: View {
                 Text(s.disabledReason ?? "已停用")
                     .font(.system(size: 10))
                     .foregroundColor(Theme.orange)
+                if s.origin == .subscription {
+                    Text("恢复启用后，清单再次移出它时仍会被停用；想永久保留请转为手动源。")
+                        .font(.system(size: 10))
+                        .foregroundColor(Theme.dim)
+                }
             }
 
             if let t = s.checkedAt, s.status != .checking {
@@ -225,6 +230,10 @@ struct VodSourcesView: View {
                 if !s.isEnabled {
                     Button("恢复启用") { store.setEnabled(id: s.id, enabled: true) }
                         .foregroundColor(Theme.orange)
+                }
+                if s.origin == .subscription {
+                    Button("转为手动源") { store.convertToManual(id: s.id) }
+                        .foregroundColor(Theme.sub)
                 }
                 Button("编辑") { route = .editor(s) }
                     .foregroundColor(Theme.sub)

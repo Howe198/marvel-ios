@@ -110,6 +110,19 @@ function merge(sources, entries) {
   return merged;
 }
 
+/** 转为手动源：origin 改 manual；被「清单已移除」停用的同时恢复启用。 */
+function convertToManual(sources, id) {
+    const next = sources.map((s) => ({ ...s }));
+    const s = next.find((x) => x.id === id);
+    if (!s || s.origin !== 'subscription') return next;
+    s.origin = 'manual';
+    if (s.disabledReason === '清单已移除') {
+        s.isEnabled = true;
+        s.disabledReason = null;
+    }
+    return next;
+}
+
 /** 模拟一次同步：返回新的 sources / settings；失败时 sources 必须原样返回。 */
 function syncOnce({ status, body, sources, settings }) {
   if (status === 304) {
@@ -205,6 +218,37 @@ say('幂等');
   const second = syncOnce({ status: 200, body: manifest, sources: first.sources, settings: first.settings });
   check('连跑两次结果完全一致', JSON.stringify(first.sources) === JSON.stringify(second.sources));
   check('第二次没有新增', second.sources.length === first.sources.length);
+}
+
+say('转为手动源');
+{
+    const s1 = sub('订阅源', 'https://s1.example.test/api.php/provide/vod',
+        { isEnabled: false, disabledReason: '清单已移除', checkedAt: 444 });
+    const before = [s1];
+    const after = convertToManual(before, s1.id);
+    check('转为手动源：origin 变成 manual', after[0].origin === 'manual');
+    check('转为手动源：被停用的同时恢复启用、清空原因',
+        after[0].isEnabled === true && after[0].disabledReason === null);
+    check('转为手动源：name / base / status / checkedAt 不动',
+        after[0].name === s1.name && after[0].base === s1.base
+        && after[0].status === s1.status && after[0].checkedAt === s1.checkedAt);
+    check('转为手动源：不改写原数组（写盘前快照仍可回滚）',
+        s1.origin === 'subscription' && s1.isEnabled === false);
+
+    // 清单里仍然没有它 → 旧逻辑会再次停用，转为手动后必须留得住
+    const gone = JSON.stringify([entry('别的源', 'https://other.example.test/api.php/provide/vod')]);
+    const r1 = syncOnce({ status: 200, body: gone, sources: after, settings });
+    const kept = r1.sources.find((s) => normalize(s.base) === normalize(s1.base));
+    check('转为手动后再次同步（清单里没有它）→ 保持启用', kept && kept.isEnabled === true);
+    check('转为手动后再次同步 → 名称与状态不变',
+        kept && kept.name === s1.name && kept.status === s1.status && kept.checkedAt === s1.checkedAt);
+    check('转为手动后不因「清单已移除」被停用', kept && kept.disabledReason === null);
+
+    // 清单里它的名字改了 → 手动源名称不被改
+    const renamed = JSON.stringify([entry('改名后的源', s1.base)]);
+    const r2 = syncOnce({ status: 200, body: renamed, sources: after, settings });
+    const kept2 = r2.sources.find((s) => normalize(s.base) === normalize(s1.base));
+    check('转为手动后清单改名 → 名称不被改', kept2 && kept2.name === s1.name, kept2 && kept2.name);
 }
 
 say('失败护栏：一个源都不许动');

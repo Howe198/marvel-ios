@@ -136,6 +136,20 @@ final class VodSourceStore: ObservableObject {
         saveVerified()
     }
 
+    /// 把订阅源转为手动源：此后清单同步再也管不到它（mergeSubscription 只动订阅源）。
+    /// 被「清单已移除」停用的源同时恢复启用——否则转完还是灰的，等于没转。
+    /// name / base / status / checkedAt 一律不动，走 saveVerified() 写盘后读回校验。
+    func convertToManual(id: String) {
+        guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        guard sources[i].origin == .subscription else { return }
+        sources[i].origin = .manual
+        if sources[i].disabledReason == "清单已移除" {
+            sources[i].isEnabled = true
+            sources[i].disabledReason = nil
+        }
+        saveVerified()
+    }
+
     /// 订阅合并：只增、只停用，永不删除。
     /// 幂等：同一份清单连跑两次，源集合与字段完全一致。
     /// - 返回 nil 表示落盘校验失败并已回滚（调用方据此记 lastError）。
@@ -331,7 +345,12 @@ final class VodSubscriptionStore: ObservableObject {
             settings.lastSyncedAt = Int(Date().timeIntervalSince1970 * 1000)
             settings.lastError = nil
             settings.url = raw
-            if !usedMirror {
+            if usedMirror {
+                // 走备用镜像成功：主链接的 ETag / Last-Modified 已经过时。
+                // 必须清空，否则下次主链接恢复时会带上旧条件头，可能收到 304 而跳过更新。
+                settings.etag = nil
+                settings.lastModified = nil
+            } else {
                 settings.etag = newTag
                 settings.lastModified = newModified
             }
