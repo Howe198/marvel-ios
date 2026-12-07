@@ -79,7 +79,9 @@ struct VodPlayerSheet: View {
                 VodPlayerView(url: target.url,
                               startAt: target.startAt,
                               gravity: gravity,
-                              paused: cast.isCasting,
+                              /* p15 修正：暂停绑定必须用 phoneShouldPause（只在收到 dlnaStartPlay 后为 true），
+                                * 不能用 isCasting —— 那个从「选设备」起就为 true，会让手机端过早静音。 */
+                              paused: cast.phoneShouldPause,
                               onMilestone: { milestone in
                     guard !asked, milestone == target.promptOn, let text = promptText() else { return }
                     asked = true
@@ -108,37 +110,84 @@ struct VodPlayerSheet: View {
                 .padding(.top, 14)
                 .padding(.trailing, 24)
 
-                /* 投屏中常驻一行：电视自己报的名字可能同名，IP 必须一起显示。 */
-                if cast.isCasting {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("正在投屏到：\(cast.castingName ?? "")（\(cast.castingHost ?? "")）")
+                /* 投屏状态行（p15 修正）：连接中 / 投屏中 / 失败 三态。
+                 * 空闲时整块 opacity 0 且不吃点击（不拆 ZStack 结构，避免外层重排）；
+                 * 电视自己报的名字可能同名，IP 必须一起显示。 */
+                VStack(alignment: .leading, spacing: 8) {
+                    if cast.phase == .connecting {
+                        /* 已选设备、等电视响应：手机端**仍在播放**，不要静音。 */
+                        HStack(spacing: 10) {
+                            Text("正在连接：\(cast.castingName ?? "")（\(cast.castingHost ?? "")）…")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundColor(.white)
-                            if cast.phonePlaybackStopped {
+                            Button("取消") { cast.stopCasting() }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .frame(height: 32)
+                                .background(Color.black.opacity(0.45))
+                                .clipShape(Capsule())
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("dlna-cancel-cast")
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(0.55))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    } else if cast.phase == .playing {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("正在投屏到：\(cast.castingName ?? "")（\(cast.castingHost ?? "")）")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(.white)
                                 Text("电视已开始播放，手机端已停止播放")
                                     .font(.system(size: 11))
                                     .foregroundColor(.white.opacity(0.78))
                             }
+                            Button("停止投屏") { cast.stopCasting() }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .frame(height: 32)
+                                .background(Color.black.opacity(0.45))
+                                .clipShape(Capsule())
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("dlna-stop-cast")
                         }
-                        Button("停止投屏") { cast.stopCasting() }
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
-                            .background(Color.black.opacity(0.45))
-                            .clipShape(Capsule())
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("dlna-stop-cast")
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(0.55))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.black.opacity(0.55))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .padding(.leading, 20)
-                    .padding(.bottom, 40)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+
+                    /* 失败提示：独立一行，不复用打卡确认的 alertText（语义不同）。 */
+                    if let error = cast.castError {
+                        HStack(spacing: 10) {
+                            Text(error)
+                                .font(.system(size: 11))
+                                .foregroundColor(.white.opacity(0.9))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("关闭") { cast.dismissError() }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .frame(height: 28)
+                                .background(Color.black.opacity(0.45))
+                                .clipShape(Capsule())
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("dlna-dismiss-error")
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(0.35))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
                 }
+                .padding(.leading, 20)
+                .padding(.bottom, 40)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .opacity(cast.isCasting || cast.castError != nil ? 1 : 0)
+                .allowsHitTesting(cast.isCasting || cast.castError != nil)
             }
         }
         .ignoresSafeArea()

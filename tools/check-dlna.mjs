@@ -2,12 +2,14 @@
  *
  * 本机没有 Swift / ObjC 工具链，DLNA 真实投屏也需要同一局域网里的真实电视，
  * 所以这里只钉**静态结构**：文件齐全、工程接线完整、权限只加该加的、
- * 入口与回调挂在正确的位置、没有引入 Pod / SPM、没有把 MRC/GData 带进来。
+ * 入口与回调挂在正确的位置、投屏状态机三态正确、没有引入 Pod / SPM、
+ * 第三方源码没被改动（SHA256 基线）。
  *
  * 用法：node tools/check-dlna.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,9 +24,26 @@ const check = (name, ok, extra = '') => {
   if (ok) passed++; else bad++;
 };
 
+/// 取出 Swift / ObjC 函数体（从签名后的第一个 '{' 起按大括号配平）。
+/// 只用于静态断言，不解析字符串里的括号（本文件里没有会破坏配平的字符串）。
+const bodyOf = (src, sig) => {
+  const i = src.indexOf(sig);
+  if (i < 0) return '';
+  const start = src.indexOf('{', i);
+  if (start < 0) return '';
+  let depth = 0;
+  for (let j = start; j < src.length; j++) {
+    if (src[j] === '{') depth++;
+    else if (src[j] === '}') {
+      depth--;
+      if (depth === 0) return src.slice(start, j + 1);
+    }
+  }
+  return src.slice(start);
+};
+
 say('\nDLNA 文件与许可');
 // 上游 MRDLNA/Classes/ARC：MRDLNA.h/.m（1+1）+ DLNA/ 下 10 个 .h + 8 个 .m（共 20 个）
-// 提示词里写的「9+9」是拆分估算；实际 upstream 目录就是 11 个头 + 9 个实现，按实际核对。
 const mrRoot = ['MRDLNA.h', 'MRDLNA.m'];
 const mrLib = [
   'CLUPnP.h', 'CLUPnPAVPositionInfo.h', 'CLUPnPAVPositionInfo.m',
@@ -50,6 +69,40 @@ check('未带入运行时根本不读的 Device.xml / SetUrl.xml',
   !exists('MarvelChecklist/DLNA/DLNA/Device.xml') &&
   !exists('MarvelChecklist/DLNA/DLNA/SetUrl.xml'));
 
+say('\n第三方源码 SHA256 基线（改库即失败）');
+const baseline = {
+  'MRDLNA.h': '0b535825f8c2880c4c4ee5a2631c83035c91862c7929c338b1f132e917038f13',
+  'MRDLNA.m': 'b4cdcfeb391af4845751997f6b8721c1906de5f7189126628968489d364b35e0',
+  'GCDAsyncUdpSocket.h': 'b8d566e726748c18460d766e0329cf5ef7a6d6a701bc055d59701ec107496e1f',
+  'GCDAsyncUdpSocket.m': 'b8943892794085a6e8a450cec69cae1540d200bee178c497b908b8c47f8ac371',
+  'LICENSE-MRDLNA': 'd0b383d8bc2fbb9eca254035ac7c2ca08b67b083baa43b7d33148ee551264ccc',
+  'LICENSE-CocoaAsyncSocket.txt': 'a591e14acf21833e30d4dc8206bbbeaa36bc29e0447c6d05e544ea2f3ae4581d',
+  'DLNA/CLUPnP.h': '200fc23c53016b26ac94166e42f414c43830b1f5110103bc6ccfd78b407241d9',
+  'DLNA/CLUPnPAVPositionInfo.h': 'eeb0600bc50bbbacf86a36683e703ee904889c97b213293ded997efaa6dd6a78',
+  'DLNA/CLUPnPAction.h': 'd57fccdc4b7528bccf8620d6ffe3eaf401020cbcefcbfdffed0674bec8bcddc7',
+  'DLNA/CLUPnPDevice.h': '7b0d61f11f0e348a4ab4d3f8b4464dc5339456cb7b48bba291ef5a0ec2e03928',
+  'DLNA/CLUPnPRenderer.h': 'b010dc7a10031c5326ec417c552498b0cc9ebc40b72cf6a16a67c2025011b97e',
+  'DLNA/CLUPnPResponseDelegate.h': '07ddbfc37e46671c76da715acd6f17f1f596deffef362d0d9f436139c7ee2b48',
+  'DLNA/CLUPnPServer.h': '2052e222f3b3db3060e8928de4c8a76e6091cc43bb5ebdf61c0a4b4c44997ec2',
+  'DLNA/CLXMLDocument.h': '136e9e3b3c7839fe7825af2a2774e012064f5ca2a56943d2acca3f8f789c8834',
+  'DLNA/CLXMLParser.h': 'a1e980f938aceaa38a73ab3618d0c6bd9918f377d2a24d9e580606e597470b02',
+  'DLNA/StopAction.h': '02fcf7ec0705de87ad1014020fecdefd40ebabb37869d446f841b18a6b66d021',
+  'DLNA/CLUPnPAVPositionInfo.m': '95dbe7a8df7bf4506744bfe5e5af38260dfd9829f142cd3dfe078642b477b34a',
+  'DLNA/CLUPnPAction.m': '5d114d77d0ce198f7862de34e4d5f3056630665faaa1b292d198a8e7fe166ffc',
+  'DLNA/CLUPnPDevice.m': '2d1f20e0e03110925dd15dd1c3544a06cb23fa90bf3e15580044f2684de64dd0',
+  'DLNA/CLUPnPRenderer.m': '095eb122ca33d6ae70509c43b38205be0f7833b5fe3c72e8f842c903d2c15368',
+  'DLNA/CLUPnPServer.m': 'a08408f49cc6bd88e02cda11928614486c183b6a2570ba6d0b4ed281b76b45be',
+  'DLNA/CLXMLDocument.m': 'f3e17c1714969983e16a3859499786296707f14f6200f8e6fccca0d5a2cd9559',
+  'DLNA/CLXMLParser.m': 'f1a0d48c1510de58468155df021105017c651ac4ccf9f20bd9eae43b3cf4ab90',
+  'DLNA/StopAction.m': 'c7374833b4aa8ea525c5285b411f563d19d3b5c2b84b990687ecfdbc4e9668f5',
+};
+const hashOf = (rel) => crypto.createHash('sha256')
+  .update(fs.readFileSync(path.join(root, 'MarvelChecklist/DLNA', rel)))
+  .digest('hex');
+const tampered = Object.keys(baseline).filter((rel) => hashOf(rel) !== baseline[rel]);
+check(`第三方源码 ${Object.keys(baseline).length} 个文件哈希与基线一致`,
+  tampered.length === 0, tampered.length ? '被改：' + tampered.join(', ') : '');
+
 say('\n工程接线');
 const pbx = read('MarvelChecklist.xcodeproj/project.pbxproj');
 check('桥接头文件存在', exists('MarvelChecklist/MarvelChecklist-Bridging-Header.h'));
@@ -73,7 +126,8 @@ check('工程设置了 DLNA 头文件搜索路径', pbx.includes('$(SRCROOT)/Mar
 check('CLUPnPServer 仍直接 import GCDAsyncUdpSocket',
   read('MarvelChecklist/DLNA/DLNA/CLUPnPServer.m').includes('#import "GCDAsyncUdpSocket.h"'));
 check('未引入 CocoaPods', !exists('Podfile') && !exists('Podfile.lock') && !exists('MarvelChecklist.xcworkspace'));
-check('未引入 SPM 依赖', !exists('Package.swift') && !exists('MarvelChecklist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') &&
+check('未引入 SPM 依赖', !exists('Package.swift') &&
+  !exists('MarvelChecklist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') &&
   !pbx.includes('XCRemoteSwiftPackageReference'));
 check('未引入 libxml2 / GData 依赖',
   !/libxml2|GData|CLGDataXML/.test(pbx) &&
@@ -104,22 +158,59 @@ check('搜索用 MRDLNA 单例、delegate、searchTime = 5',
   cast.includes('static let searchWindow: TimeInterval = 5'));
 check('搜索超时用自己的定时器（库的错误回调是空实现）',
   cast.includes('DispatchWorkItem') && cast.includes('asyncAfter') &&
-  read('MarvelChecklist/DLNA/MRDLNA.m').includes('- (void)upnpSearchErrorWithError:(NSError *)error{\n//    NSLog'));
+  read('MarvelChecklist/DLNA/MRDLNA.m').includes('upnpSearchErrorWithError:(NSError *)error'));
 check('searchDLNAResult 每次整表刷新（不只在第一次处理）',
   cast.includes('@objc(searchDLNAResult:)') && cast.includes('devices = list'));
+check('searchDLNAResult 用 [Any]? 而非 [Any]!（ObjC 无 nullability 注解）',
+  cast.includes('func searchDLNAResult(_ devicesArray: [Any]?)') &&
+  !cast.includes('func searchDLNAResult(_ devicesArray: [Any]!)'));
 check('选中设备后 URL 原样交给电视（absoluteString，不转码 / 不加参数）',
-  cast.includes('m.playUrl = url.absoluteString') || cast.includes('dlna.playUrl = url.absoluteString'));
+  cast.includes('dlna.playUrl = url.absoluteString') &&
+  !/playUrl\s*=\s*.*(replacingOccurrences|appendingPathComponent|stringByAdding)/.test(cast));
 check('投屏用 startDLNAAfterStop，停止用 endDLNA',
   cast.includes('startDLNAAfterStop()') && cast.includes('endDLNA()'));
-check('投屏开始回调 dlnaStartPlay 会暂停手机端',
-  cast.includes('@objc(dlnaStartPlay)') && play.includes('paused: cast.isCasting') &&
-  play.includes('applyPause(paused, to: uiViewController.player)'));
+check('退出播放页调 finish() 断开（内部 endDLNA）',
+  play.includes('cast.finish()') && bodyOf(cast, 'func finish()').includes('endDLNA()'));
 check('播放页常驻「正在投屏到：名字（IP）」与「停止投屏」',
   play.includes('正在投屏到：') && play.includes('cast.castingHost') && play.includes('停止投屏'));
-check('退出播放页调 finish() 断开（内部 endDLNA）',
-  play.includes('cast.finish()') && cast.includes('if isCasting { manager.endDLNA() }'));
 check('搜不到设备有明确提示',
   cast.includes('未发现设备，请确认电视与手机在同一 Wi-Fi，且电视已开启 DLNA / 无线投屏'));
+
+say('\n投屏状态机（p15 修正）');
+check('播放页 paused 绑定 cast.phoneShouldPause（不是 cast.isCasting）',
+  play.includes('paused: cast.phoneShouldPause') && !play.includes('paused: cast.isCasting'));
+check('存在 enum CastPhase 与 .connecting / .playing，且没有 phonePlaybackStopped',
+  cast.includes('enum CastPhase') && cast.includes('case connecting') &&
+  cast.includes('case playing') && !cast.includes('phonePlaybackStopped'));
+check('phoneShouldPause 只在 phase == .playing 时为 true',
+  /var phoneShouldPause: Bool \{ phase == \.playing \}/.test(cast));
+check('存在 12 秒投屏超时常量与可取消的 DispatchWorkItem',
+  cast.includes('static let castTimeout: TimeInterval = 12') &&
+  cast.includes('castTimer = work') && (cast.match(/castTimer\?\.cancel\(\)/g) || []).length >= 4);
+/// 取出 Swift / ObjC 代码（去掉行注释与块注释），只用于「不做某事」类断言。
+const codeOf = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+
+const timeoutBody = bodyOf(cast, 'func cast(url: URL, to device: CLUPnPDevice)');
+check('超时分支里调了 endDLNA() 并给 castError 赋值',
+  timeoutBody.includes('DispatchWorkItem') &&
+  timeoutBody.includes('self.manager.endDLNA()') && /self\.castError\s*=/.test(timeoutBody));
+check('castError 在 cast() 开始时清空',
+  bodyOf(cast, 'func cast(url: URL, to device: CLUPnPDevice)').includes('castError = nil'));
+check('stopCasting() 不写 castError（用户主动停止不算失败）',
+  !/castError\s*=/.test(bodyOf(cast, 'func stopCasting()')));
+check('dlnaStartPlay 回调才把 phase 置 .playing 并取消超时',
+  bodyOf(cast, 'func dlnaStartPlay()').includes('phase = .playing') &&
+  bodyOf(cast, 'func dlnaStartPlay()').includes('castTimer?.cancel()'));
+check('播放页有「正在连接」与失败提示两种文案',
+  play.includes('正在连接：') && play.includes('cast.castError'));
+const errorBlock = (() => {
+  const i = play.indexOf('if let error = cast.castError');
+  if (i < 0) return '';
+  return play.slice(i, play.indexOf('dlna-dismiss-error', i));
+})();
+check('失败提示没有复用打卡确认的 alertText（语义不同）', !errorBlock.includes('alertText'));
+check('finish() 里没有把 phase 复位成 .idle（避免 teardown 闪一声）',
+  !/phase\s*=\s*\.idle/.test(bodyOf(cast, 'func finish()')));
 
 say('\n音频类别补丁（A）');
 const idxCategory = play.indexOf('setCategory(.playback, mode: .moviePlayback)');
@@ -136,10 +227,14 @@ check('没有动 allowsExternalPlayback（保持默认 true）', !/\.allowsExter
 check('没有加第二套 AVRoutePickerView', !/AVRoutePickerView\s*\(/.test(play + cast));
 
 say('\n最小实现边界');
-check('没有投屏后的播放控制 / 进度同步 / 连播',
-  !/dlnaPause|dlnaPlay|volumeChanged|seekChanged|playTheURL/.test(cast));
+check('没有投屏后的播放控制 / 进度同步 / 连播 / 轮询',
+  !/dlnaPause|dlnaPlay|volumeChanged|seekChanged|playTheURL|GetTransportInfo/.test(codeOf(cast)));
 check('没有新增 UserDefaults 键或改 sources.json 格式',
   !/UserDefaults/.test(cast) && !/sources\.json/.test(cast + play));
+check('设备列表 ID 有回退链（uuid → IP → 序号），没有直接用 \\.uuid',
+  cast.includes('struct DeviceRow: Identifiable') &&
+  cast.includes('devices.enumerated().map') &&
+  !/ForEach\(model\.devices, id: \\\.uuid\)/.test(cast));
 
 say(`\n结果：${passed} 通过，${bad} 失败`);
 process.exit(bad === 0 ? 0 : 1);

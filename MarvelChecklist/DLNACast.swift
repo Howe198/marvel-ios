@@ -6,22 +6,41 @@ import SwiftUI
  * 只做「把当前正在播放的这一集投到电视」：
  *   · 搜同一 Wi-Fi 下的 DLNA 电视，列表显示 friendlyName + modelName + IP；
  *   · 选中后把播放 URL **原样**交给电视（不加参数、不转码、不换格式）；
- *   · 投屏开始后手机端停止播放，播放页常驻「正在投屏到：名字（IP）」；
+ *   · 收到 dlnaStartPlay 后才暂停手机端；播放页常驻状态行；
  *   · 停止投屏 / 退出播放页都会 endDLNA 断开。
  *
  * 刻意不做：投屏后的暂停 / 快进 / 音量、进度同步、剧集连播、投屏历史、
- * 记住上次设备、多设备管理。用户明确要求最小实现。
+ * 记住上次设备、多设备管理、GetTransportInfo 轮询。
  *
  * 已知库行为（不改库源码）：
- *   · `upnpSearchErrorWithError:` 在 MRDLNA.m 里是空实现，搜索失败没有回调，
- *     所以「搜不到设备」只能自己用定时器判断；
- *   · `searchDLNAResult:` 在搜索窗口内会被多次调用，每次都是当前完整列表，
- *     因此每次都整表刷新，不做增量合并；
- *   · 电视自己上报的 friendlyName 可能同名，IP（device.location.host）必须显示。
+ *   · `upnpSearchErrorWithError:` 在 MRDLNA.m 里是空实现 —— 搜索失败不会有回调；
+ *   · `upnpUndefinedResponse:postXML:` 是 @optional，MRDLNA 没实现它，
+ *     `CLUPnPRenderer.m` 在网络错误 / data 为 nil 时最终只打 NSLog —— 投屏失败也没有回调；
+ *   · `startDLNAAfterStop` 里 StopAction 的 success 与 failure 都会继续 initCLUPnPRenderer，
+ *     所以 Stop 失败同样没有信号。**投屏失败只能靠我们自己做超时判断。**
+ *   · `dlnaStartPlay` 只有一个触发点：电视对 Play 动作返回响应。它代表电视**接受了播放指令**，
+ *     不代表电视真的出了画面 —— 电视不支持 m3u8、或 EXT-X-KEY 加密密钥取不到时仍会黑屏，
+ *     App 侧探测不到，只能如实写进注释与 README。
+ *   · `searchDLNAResult:` 在搜索窗口内会被多次调用，每次都是当前完整列表 → 每次整表刷新。
  */
+
+/// 投屏阶段：唯一真值来源。不要再用第二个布尔值表示同一件事（会互相打架）。
+enum CastPhase {
+    /// 未投屏。
+    case idle
+    /// 已选设备、等电视响应；手机端**不暂停**。
+    case connecting
+    /// 收到 dlnaStartPlay；手机端暂停。
+    case playing
+}
+
 final class DLNACastModel: NSObject, ObservableObject, DLNADelegate {
     /// 搜索窗口（秒）。MRDLNA 默认 5 秒；这里显式设置，超时判断也按它算。
     static let searchWindow: TimeInterval = 5
+    /// 投屏超时（秒）。局域网 SOAP 往返通常远小于 1 秒，但电视处理 SetAVTransportURI 可能慢；
+    /// 库内部设备描述的 semaphore 最长 15 秒是「搜索」阶段，不含在投屏阶段里。
+    /// 先别调小：调小会把「电视慢但能播」误判成失败。
+    static let castTimeout: TimeInterval = 12
 
     @Published private(set) var devices: [CLUPnPDevice] = []
     @Published private(set) var searching = false
@@ -29,17 +48,25 @@ final class DLNACastModel: NSObject, ObservableObject, DLNADelegate {
     @Published private(set) var searchEnded = false
     @Published private(set) var castingName: String?
     @Published private(set) var castingHost: String?
-    /// 收到 dlnaStartPlay 后置 true：手机端已按投屏要求停止播放。
-    @Published private(set) var phonePlaybackStopped = false
+    /// 投屏阶段。
+    @Published private(set) var phase: CastPhase = .idle
+    /// 投屏失败提示（超时等）。cast() 开始时清空；用户点「关闭」清空。
+    @Published private(set) var castError: String?
 
     private var searchTimer: DispatchWorkItem?
+    private var castTimer: DispatchWorkItem?
 
-    var isCasting: Bool { castingName != nil }
+    /// 投屏流程进行中（含连接中）—— 决定播放页是否显示状态行。
+    var isCasting: Bool { phase != .idle }
+    /// 手机端是否该暂停 —— 播放页 `paused:` 绑定必须用这个，不能用 isCasting。
+    /// 连接中不暂停：电视还没说「开始播放」，手机端继续播，避免白静音。
+    var phoneShouldPause: Bool { phase == .playing }
 
     private var manager: MRDLNA { DLNABridge.manager }
 
     deinit {
         searchTimer?.cancel()
+        castTimer?.cancel()
     }
 
     // MARK: - 设备搜索
@@ -71,48 +98,115 @@ final class DLNACastModel: NSObject, ObservableObject, DLNADelegate {
     /// 选中设备：把当前播放 URL 原样交给电视。
     /// `startDLNAAfterStop` 会先发 Stop 再设 URL 播放，README 也推荐投不出来时用它。
     func cast(url: URL, to device: CLUPnPDevice) {
-        castingName = displayName(of: device)
+        // 重入：先取消旧超时，再把上一次投屏收尾，别留半状态。
+        castTimer?.cancel()
+        castTimer = nil
+        if phase != .idle {
+            manager.endDLNA()
+        }
+
+        let name = displayName(of: device)
+        phase = .connecting
+        castingName = name
         castingHost = device.location?.host ?? ""
-        phonePlaybackStopped = false
+        castError = nil
 
         let dlna = manager
         dlna.delegate = self
         dlna.device = device
         dlna.playUrl = url.absoluteString
         dlna.startDLNAAfterStop()
+
+        // 超时判断：库的失败回调是空实现，只能自己判。
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.phase == .connecting else { return }
+            // 电视可能已收到 Stop / SetAVTransportURI，发个 Stop 收尾，别留半状态。
+            self.manager.endDLNA()
+            self.phase = .idle
+            self.castingName = nil
+            self.castingHost = nil
+            self.castError = "电视（\(name)）没有开始播放。可能是电视不支持该视频格式（m3u8），或加密密钥无法获取。手机端继续播放。"
+        }
+        castTimer = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.castTimeout, execute: work)
     }
 
+    /// 停止投屏（用户主动点「停止投屏」/「取消」）。
+    /// 手机端恢复播放由 phoneShouldPause 翻回 false 完成。
     func stopCasting() {
+        castTimer?.cancel()
+        castTimer = nil
         manager.endDLNA()
+        phase = .idle
         castingName = nil
         castingHost = nil
-        phonePlaybackStopped = false
+        // 用户主动取消 / 停止投屏不算失败，不写 castError。
     }
 
-    /// 退出播放页：断开投屏、停掉搜索定时器、放开代理，别留后台连接。
+    /// 退出播放页：断开投屏、停掉两个定时器、放开代理，别留后台连接。
+    /// 注意：这里**不要**把 phase 复位成 .idle。模型随播放页一起销毁，不需要复位；
+    /// 保持原值，phoneShouldPause 就不会在 teardown 期间从 true 翻成 false，
+    /// 也就不会让 SwiftUI 多收到一次 `paused: false` 而闪一声。
     func finish() {
         searchTimer?.cancel()
         searchTimer = nil
-        if isCasting { manager.endDLNA() }
+        castTimer?.cancel()
+        castTimer = nil
+        if phase != .idle { manager.endDLNA() }
         manager.delegate = nil
-        castingName = nil
-        castingHost = nil
         searching = false
+    }
+
+    /// 播放页「关闭」失败提示。
+    func dismissError() {
+        castError = nil
     }
 
     // MARK: - DLNADelegate
 
     /// 搜索窗口内会被多次调用；每次都是当前完整列表 → 每次整表刷新。
+    /// ObjC 侧是 `- (void)searchDLNAResult:(NSArray *)devicesArray`，无 nullability 注解，
+    /// 统一用 `[Any]?` + `?? []`，不显式写 `[Any]!` 去凑签名。
     @objc(searchDLNAResult:)
-    func searchDLNAResult(_ devicesArray: [Any]!) {
+    func searchDLNAResult(_ devicesArray: [Any]?) {
         let list = (devicesArray ?? []).compactMap { $0 as? CLUPnPDevice }
         runOnMain { $0.apply(list) }
     }
 
-    /// 电视已开始播放：手机端停止播放（由播放页观察 isCasting 完成）。
+    /// 电视已开始播放（接受了播放指令）：此时才暂停手机端。
     @objc(dlnaStartPlay)
     func dlnaStartPlay() {
-        runOnMain { $0.phonePlaybackStopped = true }
+        runOnMain { model in
+            model.castTimer?.cancel()
+            model.castTimer = nil
+            model.phase = .playing
+        }
+    }
+
+    // MARK: - 列表行
+
+    /// 列表行：给每台设备一个稳定 ID。
+    /// `uuid` 无 nullability 注解（Swift 侧 String!），SSDP 的 USN 可能为空或重复，
+    /// 所以依次退回 IP、再退回序号 —— 不能直接拿 `\.uuid` 当 Identifiable 的 ID。
+    struct DeviceRow: Identifiable {
+        let id: String
+        let device: CLUPnPDevice
+    }
+
+    var deviceRows: [DeviceRow] {
+        devices.enumerated().map { index, device in
+            let uuid = (device.uuid ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let ip = device.location?.absoluteString ?? ""
+            let id: String
+            if !uuid.isEmpty {
+                id = uuid
+            } else if !ip.isEmpty {
+                id = ip
+            } else {
+                id = "\(index)"
+            }
+            return DeviceRow(id: id, device: device)
+        }
     }
 
     // MARK: - 私有
@@ -154,12 +248,12 @@ struct DLNADevicePicker: View {
                     emptyState
                 } else {
                     List {
-                        ForEach(model.devices, id: \.uuid) { device in
+                        ForEach(model.deviceRows) { row in
                             Button {
-                                model.cast(url: url, to: device)
+                                model.cast(url: url, to: row.device)
                                 dismiss()
                             } label: {
-                                deviceRow(device)
+                                deviceRow(row.device)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("dlna-device-row")
