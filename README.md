@@ -3,7 +3,7 @@
 SwiftUI 原生实现，**不再用 WKWebView 壳**。数据来自小程序源码导出的 `AppData/native-data.json`，
 不上架 App Store，个人自用，免费签名 7 天。
 
-## 现状（2026-12-07 · p14）
+## 现状（2026-12-07 · p15）
 
 | 模块 | 状态 |
 |---|---|
@@ -21,6 +21,8 @@ SwiftUI 原生实现，**不再用 WKWebView 壳**。数据来自小程序源码
 | 点播源管理（本地键 `native_vod_sources_v1`，不进存档） | 已移植（2026-12-02，p5；p7 支持批量导入：链接 / 粘贴、归一化去重、限并发 3 检测） |
 | 点播源订阅同步（p13） | 已实现（2026-12-05；打开点播源页按清单链接自动同步；只增 / 只停用、手动源不动；ETag + 备用镜像；失败只显示状态行） |
 | 点播源「转为手动源」（p14） | 已实现（2026-12-07；停用源可转为手动源并同时恢复启用，转后清单不再接管；走备用镜像成功后清空 ETag，避免主链接恢复时 304 误跳过） |
+| 播放页音频类别（p15） | 已实现（2026-12-07；播放会话创建前设 `.playback` + `.moviePlayback`，修「手机静音键开着时没声音」；**不解释 AirPlay 只有音频**——Apple 文档明确 soloAmbient 也支持 AirPlay 镜像/非镜像；`allowsExternalPlayback` 未动） |
+| DLNA 投屏（p15） | 已实现（2026-12-07；播放页「投屏」→ 同一 Wi-Fi 下 DLNA 电视列表（friendlyName + modelName + IP），选中后把当前 URL 原样交给电视；投屏开始手机暂停，可停止投屏，退出播放页断开；**只能真机验**） |
 | 详情页在线播放（逐源查询 / 换源 / 选集 / AVPlayer） | 已移植（2026-12-02，p5；真实源可用性待真机） |
 | 点播 tab（第 5 个 tab：最近更新跨源合并 / 分类浏览 / 源内搜索） | 已移植（2026-12-02，p7；p10 最近更新与分类改 **3 列 2:3 海报网格**、分类 chips 提到搜索栏下，搜索仍按源分组；真实源浏览与分类完整度待真机） |
 | 播放与打卡联动（剧集 90% / 电影播完 → 弹确认） | 已实现（2026-12-02，p6；只在本地清单/片单条目、集数完全一致时联动） |
@@ -71,7 +73,10 @@ MarvelChecklist/
   VodClient.swift            点播源模型 / 本地存储 / MacCMS 客户端与解析
   VodSourcesView.swift       点播源管理（添加 / 编辑 / 检测 / 删除 / 导入）
   VodImport.swift            点播源批量导入（解析 / 归一化 / 去重，纯函数）
-  VodPlayback.swift          播放层（PlayTarget / 投放 / 播放 sheet，首页与点播共用；p8 加续播起点与位置回报）
+  VodPlayback.swift          播放层（PlayTarget / 投放 / 播放 sheet，首页与点播共用；p8 加续播起点与位置回报；p15 加投屏入口与音频类别）
+  DLNACast.swift              DLNA 投屏（p15：搜同一 Wi-Fi 的电视、设备列表、投屏 / 停止 / 退出断开）
+  DLNA/                      MRDLNA + CocoaAsyncSocket UDP 源码（p15 手动拖入，不用 Pod / SPM）
+  MarvelChecklist-Bridging-Header.h  Swift ↔ Objective-C 桥接头（p15）
   PlayerOrientation.swift    横屏闸门（p8：播放页在屏才放开横屏）
   PlayProgress.swift         播放位置本地记录（p8：继续观看 / 最近观看，键 native_play_marks_v1）
   UpdateAlert.swift          片单剧集更新提醒（p8：打开 App 时比对集数，键 native_update_seen_v1 等）
@@ -162,14 +167,22 @@ node tools/check-keyboard.mjs               # 键盘收起
 再临时改公开、编完立即改回私有。Actions 手动 Run workflow，产物上传到公开的 `Howe198/marvel-ios-dist`
 再发链接。IPA 用 iloader 线装 / SideStore 无线装。
 
-## 装机后验收清单（p14 · 2026-12-07）
+## 装机后验收清单（p15 · 2026-12-07）
 
+> **p15 的未签名 IPA 尚未生成**：本机没有 macOS / Swift 工具链，且本轮按约定不 push、不触发 workflow；待云端 Actions 出包后补字节数与 SHA256。下面 p14 的安装包数字仅指上一版。
 > 这一版是「第六批：点播与首页」之后的结构：tab = 推荐 / 我的片单 / 专题 / **点播** / 我的。
 > **首页 = 第一个 tab「推荐」**（搜索栏 + 热门海报）；清单入口在「专题」tab。
 > App **不内置任何点播源**；源由你在「我的 → 点播源」里自行添加。
 > 安装包：`p14`（**16,175,495 字节**，SHA256 `EDB09522EAEA9B58806E3EF75D80138DE4C25E45A98B374BB6EC9ACB06ECF531`，见 `Howe198/marvel-ios-dist` 的 Release）。
 > p14 = p13 + 点播源「转为手动源」+ 走备用镜像后清 ETag：停用源可转为手动源（同时恢复启用），转后清单不再接管它；同步走 jsdelivr 备用镜像成功后清空 ETag / Last-Modified，避免主链接恢复时因旧 ETag 收到 304 而误跳过更新。
 > **首次启动会自动执行短键→长键迁移，无需手动操作。**
+
+**第十一批（p15）新增 —— 先验这一组**
+
+1. 有源真播时，播放页右上角多一个「投屏」chip；点开先弹本地网络权限，允许后出现同一 Wi-Fi 下的电视列表，每行都有 `friendlyName`、`modelName`、IP 三项。
+2. 选中电视 → 电视开始播放 → 手机端暂停，播放页底部常驻「正在投屏到：名字（IP）」；点「停止投屏」断开，手机可继续播。
+3. 退出播放页再回来：不残留后台投屏连接；重新进播放页需重新选设备（按约定不记住上次设备）。
+4. 手机静音键开着时播放，声音仍在（`.playback` 不被静音键压制）。这条只修声音，不代表 AirPlay 能出画面（见下方已知限制）。
 
 **第十批（p14）新增 —— 先验这一组**
 
@@ -341,6 +354,13 @@ node tools/check-keyboard.mjs               # 键盘收起
   （另：小程序 `pages/home/home.js` 里那份倒计时抄的是 12-18，与 `RELEASE` 不一致；App 以 `RELEASE` 为准。）
 - **焦点片（第六批 p7 的功能）已在 p10 停用**：首页不再有「近期热点 · 每周一换」单片卡，`HotFocus` 选片逻辑与本地键 `native_hot_focus_v1` **不再读写**（老值留在本机，不清空、不进存档）；`MarvelChecklist/HotFocus.swift` 保留但无调用点，头部标注「已停用」。
 - **第八批（p10）只能真机验的几处**：①点播网格态与分类选中态（模拟器没有源，`09-vod` 恒为空态，PR #44 里已如实声明，不伪造截图）；②键盘收起（静态截图证明不了，靠 `check-keyboard.mjs` 29 项 + 真机点一遍）；③专题大行的「展开 / 收起」只验到漫威与星战两个专题的第一行；④专题去重后点星战 / 艾美 / Apple TV+ 是否真的两跳变一跳（单入口 redirect）。
+- **p15 的 DLNA 投屏只能真机验**：需要同一局域网内的真实电视；模拟器与 CI 只能证明源码结构、工程接线与编译，证明不了搜索得到、投得出去、电视真能解码 m3u8。
+- **部分电视的 DLNA 不支持 m3u8（HLS）**：`CLUPnPRenderer` 按 URL 扩展名判断媒体类型，`.m3u8` 会落到默认 `DIDL_VIDEO_TEMPLATE`（protocolInfo 写死 `video/*`）。本批不做转码，真机上可能「搜得到设备但播不出来」。
+- **红牛类资源的 m3u8 带 EXT-X-KEY 加密**：密钥地址若需要 Referer，电视端可能取不到，个别源投屏失败属预期。
+- **DLNA 搜索可能漏设备**：库用串行队列同步拉每台设备描述，单台最长等 15 秒；5 秒窗口内响应慢的电视可能没进列表。真机上「有时搜到有时搜不到」先怀疑这里，不改库源码。
+- **本地网络权限**：首次投屏会弹「允许查找本地网络设备」，拒绝后搜不到电视；需到系统设置里重新允许。
+- **p15 音频补丁的诚实说明**：Apple 文档明确 `soloAmbient` 也支持 AirPlay 镜像与非镜像变体，所以它**不解释**「AirPlay 只有音频、没有画面」；它修的是静音键压制声音，以及为将来锁屏/后台播放留正确前提（本批不加 `UIBackgroundModes`）。
+
 - **UI 截图工作流已接入**：`MarvelChecklistUITests/ScreenshotTests` 在 PR 时自动跑并上传 `ui-screenshots`；
   p6 起 `03-detail-local` 从清单第 2 行的「>」进本地条目详情（不再依赖热门池命中），
   热门池那一段仍保留，命不中会截 `03-detail-local-unavailable` 并如实说明。

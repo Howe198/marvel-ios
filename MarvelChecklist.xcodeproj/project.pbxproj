@@ -41,6 +41,18 @@
 		A1B2C3D4E5F6000000000054 /* TopicTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000055 /* TopicTheme.swift */; };
 		A1B2C3D4E5F6000000000056 /* PlayProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000057 /* PlayProgress.swift */; };
 		A1B2C3D4E5F6000000000058 /* UpdateAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000059 /* UpdateAlert.swift */; };
+		A1B2C3D4E5F6000000D00065 /* MRDLNA.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D00002 /* MRDLNA.m */; };
+		A1B2C3D4E5F6000000D00066 /* GCDAsyncUdpSocket.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D00004 /* GCDAsyncUdpSocket.m */; };
+		A1B2C3D4E5F6000000D00067 /* DLNABridge.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D00006 /* DLNABridge.m */; };
+		A1B2C3D4E5F6000000D00068 /* CLUPnPAVPositionInfo.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D00009 /* CLUPnPAVPositionInfo.m */; };
+		A1B2C3D4E5F6000000D00069 /* CLUPnPAction.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D0000B /* CLUPnPAction.m */; };
+		A1B2C3D4E5F6000000D0006A /* CLUPnPDevice.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D0000D /* CLUPnPDevice.m */; };
+		A1B2C3D4E5F6000000D0006B /* CLUPnPRenderer.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D0000F /* CLUPnPRenderer.m */; };
+		A1B2C3D4E5F6000000D0006C /* CLUPnPServer.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D00012 /* CLUPnPServer.m */; };
+		A1B2C3D4E5F6000000D0006D /* CLXMLDocument.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D00014 /* CLXMLDocument.m */; };
+		A1B2C3D4E5F6000000D0006E /* CLXMLParser.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D00016 /* CLXMLParser.m */; };
+		A1B2C3D4E5F6000000D0006F /* StopAction.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D00018 /* StopAction.m */; };
+		A1B2C3D4E5F6000000D000BE /* DLNACast.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D0005A /* DLNACast.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,6 +111,32 @@
 		A1B2C3D4E5F6000000000057 /* PlayProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayProgress.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000059 /* UpdateAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateAlert.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000044 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00001 /* MRDLNA.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MRDLNA.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00002 /* MRDLNA.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MRDLNA.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00003 /* GCDAsyncUdpSocket.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GCDAsyncUdpSocket.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00004 /* GCDAsyncUdpSocket.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GCDAsyncUdpSocket.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00005 /* DLNABridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DLNABridge.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00006 /* DLNABridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = DLNABridge.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00007 /* CLUPnP.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CLUPnP.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00008 /* CLUPnPAVPositionInfo.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CLUPnPAVPositionInfo.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00009 /* CLUPnPAVPositionInfo.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CLUPnPAVPositionInfo.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D0000A /* CLUPnPAction.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CLUPnPAction.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D0000B /* CLUPnPAction.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CLUPnPAction.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D0000C /* CLUPnPDevice.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CLUPnPDevice.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D0000D /* CLUPnPDevice.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CLUPnPDevice.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D0000E /* CLUPnPRenderer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CLUPnPRenderer.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D0000F /* CLUPnPRenderer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CLUPnPRenderer.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00010 /* CLUPnPResponseDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CLUPnPResponseDelegate.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00011 /* CLUPnPServer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CLUPnPServer.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00012 /* CLUPnPServer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CLUPnPServer.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00013 /* CLXMLDocument.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CLXMLDocument.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00014 /* CLXMLDocument.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CLXMLDocument.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00015 /* CLXMLParser.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CLXMLParser.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00016 /* CLXMLParser.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CLXMLParser.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00017 /* StopAction.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StopAction.h; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D00018 /* StopAction.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StopAction.m; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D0005A /* DLNACast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DLNACast.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000D0005B /* MarvelChecklist-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "MarvelChecklist-Bridging-Header.h"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -173,6 +211,9 @@
 				A1B2C3D4E5F6000000000055 /* TopicTheme.swift */,
 				A1B2C3D4E5F6000000000057 /* PlayProgress.swift */,
 				A1B2C3D4E5F6000000000059 /* UpdateAlert.swift */,
+				A1B2C3D4E5F6000000D0005A /* DLNACast.swift */,
+				A1B2C3D4E5F6000000D0005B /* MarvelChecklist-Bridging-Header.h */,
+				A1B2C3D4E5F6000000D0005C /* DLNA */,
 				A1B2C3D4E5F6000000000044 /* Info.plist */,
 			);
 			path = MarvelChecklist;
@@ -184,6 +225,45 @@
 				A1B2C3D4E5F6000000000033 /* ScreenshotTests.swift */,
 			);
 			path = MarvelChecklistUITests;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F6000000D0005C /* DLNA */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F6000000D00001 /* MRDLNA.h */,
+				A1B2C3D4E5F6000000D00002 /* MRDLNA.m */,
+				A1B2C3D4E5F6000000D00003 /* GCDAsyncUdpSocket.h */,
+				A1B2C3D4E5F6000000D00004 /* GCDAsyncUdpSocket.m */,
+				A1B2C3D4E5F6000000D00005 /* DLNABridge.h */,
+				A1B2C3D4E5F6000000D00006 /* DLNABridge.m */,
+				A1B2C3D4E5F6000000D0005D /* DLNA */,
+			);
+			path = DLNA;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F6000000D0005D /* DLNA */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F6000000D00007 /* CLUPnP.h */,
+				A1B2C3D4E5F6000000D00008 /* CLUPnPAVPositionInfo.h */,
+				A1B2C3D4E5F6000000D00009 /* CLUPnPAVPositionInfo.m */,
+				A1B2C3D4E5F6000000D0000A /* CLUPnPAction.h */,
+				A1B2C3D4E5F6000000D0000B /* CLUPnPAction.m */,
+				A1B2C3D4E5F6000000D0000C /* CLUPnPDevice.h */,
+				A1B2C3D4E5F6000000D0000D /* CLUPnPDevice.m */,
+				A1B2C3D4E5F6000000D0000E /* CLUPnPRenderer.h */,
+				A1B2C3D4E5F6000000D0000F /* CLUPnPRenderer.m */,
+				A1B2C3D4E5F6000000D00010 /* CLUPnPResponseDelegate.h */,
+				A1B2C3D4E5F6000000D00011 /* CLUPnPServer.h */,
+				A1B2C3D4E5F6000000D00012 /* CLUPnPServer.m */,
+				A1B2C3D4E5F6000000D00013 /* CLXMLDocument.h */,
+				A1B2C3D4E5F6000000D00014 /* CLXMLDocument.m */,
+				A1B2C3D4E5F6000000D00015 /* CLXMLParser.h */,
+				A1B2C3D4E5F6000000D00016 /* CLXMLParser.m */,
+				A1B2C3D4E5F6000000D00017 /* StopAction.h */,
+				A1B2C3D4E5F6000000D00018 /* StopAction.m */,
+			);
+			path = DLNA;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -318,6 +398,18 @@
 		A1B2C3D4E5F6000000000054 /* TopicTheme.swift in Sources */,
 		A1B2C3D4E5F6000000000056 /* PlayProgress.swift in Sources */,
 		A1B2C3D4E5F6000000000058 /* UpdateAlert.swift in Sources */,
+		A1B2C3D4E5F6000000D00065 /* MRDLNA.m in Sources */,
+		A1B2C3D4E5F6000000D00068 /* CLUPnPAVPositionInfo.m in Sources */,
+		A1B2C3D4E5F6000000D00069 /* CLUPnPAction.m in Sources */,
+		A1B2C3D4E5F6000000D0006A /* CLUPnPDevice.m in Sources */,
+		A1B2C3D4E5F6000000D0006B /* CLUPnPRenderer.m in Sources */,
+		A1B2C3D4E5F6000000D0006C /* CLUPnPServer.m in Sources */,
+		A1B2C3D4E5F6000000D0006D /* CLXMLDocument.m in Sources */,
+		A1B2C3D4E5F6000000D0006E /* CLXMLParser.m in Sources */,
+		A1B2C3D4E5F6000000D0006F /* StopAction.m in Sources */,
+		A1B2C3D4E5F6000000D00066 /* GCDAsyncUdpSocket.m in Sources */,
+		A1B2C3D4E5F6000000D00067 /* DLNABridge.m in Sources */,
+		A1B2C3D4E5F6000000D000BE /* DLNACast.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -388,12 +480,17 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/MarvelChecklist/DLNA",
+					"$(SRCROOT)/MarvelChecklist/DLNA/DLNA",
+				);
 				INFOPLIST_FILE = MarvelChecklist/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.howe.marvelchecklist;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = MarvelChecklist/MarvelChecklist-Bridging-Header.h;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -406,12 +503,17 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/MarvelChecklist/DLNA",
+					"$(SRCROOT)/MarvelChecklist/DLNA/DLNA",
+				);
 				INFOPLIST_FILE = MarvelChecklist/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.howe.marvelchecklist;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = MarvelChecklist/MarvelChecklist-Bridging-Header.h;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};

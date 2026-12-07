@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AVFoundation
 import AVKit
 
 /* 点播播放层：地址校验、播放会话、播放页与「要不要标记」确认。
@@ -64,6 +65,9 @@ struct VodPlayerSheet: View {
     @State private var asked = false
     /// 填充模式（resizeAspectFill 裁切铺满）。不持久化：退出播放页回默认适配，不新增本地 key。
     @State private var fillMode = false
+    /// 投屏（p15）：设备搜索 / 投屏状态。退出播放页时 finish() 断开连接。
+    @StateObject private var cast = DLNACastModel()
+    @State private var showCastPicker = false
 
     /// 画面重力：默认适配（整幅可见，源本身带黑边就还是黑边）；填充模式裁切铺满。
     private var gravity: AVLayerVideoGravity { fillMode ? .resizeAspectFill : .resizeAspect }
@@ -75,6 +79,7 @@ struct VodPlayerSheet: View {
                 VodPlayerView(url: target.url,
                               startAt: target.startAt,
                               gravity: gravity,
+                              paused: cast.isCasting,
                               onMilestone: { milestone in
                     guard !asked, milestone == target.promptOn, let text = promptText() else { return }
                     asked = true
@@ -83,7 +88,7 @@ struct VodPlayerSheet: View {
                               onProgress: onProgress)
                     .frame(width: geo.size.width, height: geo.size.height)
 
-                /* 播放页两个明确的控制按钮：
+                /* 播放页三个明确的控制按钮：
                  *   · 全屏 / 竖屏 —— requestGeometryUpdate 强制切方向，系统锁定旋转时也能进；
                  *   · 填充 / 适配 —— 源本身是 16:9 里套 2.35 画幅（四周黑边）时，填充裁切铺满。
                  * 常显，不做自动隐藏：AVPlayerViewController 是 UIKit 视图，SwiftUI 覆盖层
@@ -95,15 +100,56 @@ struct VodPlayerSheet: View {
                         PlayerOrientation.request(wide ? .portrait : .landscapeRight)
                     }
                     .accessibilityIdentifier("player-fullscreen-toggle")
+                    /* 投屏（p15）：DLNA 设备列表。系统 AirPlay 按钮由 AVPlayerViewController 提供，
+                     * 这里不再加第二套 AVRoutePickerView。 */
+                    playerChip("投屏") { showCastPicker = true }
+                        .accessibilityIdentifier("player-cast-toggle")
                 }
                 .padding(.top, 14)
                 .padding(.trailing, 24)
+
+                /* 投屏中常驻一行：电视自己报的名字可能同名，IP 必须一起显示。 */
+                if cast.isCasting {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("正在投屏到：\(cast.castingName ?? "")（\(cast.castingHost ?? "")）")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.white)
+                            if cast.phonePlaybackStopped {
+                                Text("电视已开始播放，手机端已停止播放")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.white.opacity(0.78))
+                            }
+                        }
+                        Button("停止投屏") { cast.stopCasting() }
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(Color.black.opacity(0.45))
+                            .clipShape(Capsule())
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("dlna-stop-cast")
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.black.opacity(0.55))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.leading, 20)
+                    .padding(.bottom, 40)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                }
             }
         }
         .ignoresSafeArea()
-        /* 播放页在屏上才放开横屏；退出时收回并把界面转回竖屏（规则见 PlayerOrientation）。 */
+        /* 播放页在屏上才放开横屏；退出时收回并把界面转回竖屏（规则见 PlayerOrientation）。
+         * p15：退出播放页同时断开 DLNA，别留后台连接。 */
         .onAppear { PlayerOrientation.setPlaying(true) }
         .onDisappear { PlayerOrientation.setPlaying(false) }
+        .onDisappear { cast.finish() }
+        .sheet(isPresented: $showCastPicker) {
+            DLNADevicePicker(model: cast, url: target.url)
+        }
         .alert(alertText, isPresented: Binding(
             get: { !alertText.isEmpty },
             set: { if !$0 { alertText = "" } })) {
@@ -139,6 +185,8 @@ struct VodPlayerView: UIViewControllerRepresentable {
     var startAt: Double = 0
     /// 画面重力（p11 返工）：默认 resizeAspect 整幅可见；resizeAspectFill 裁切铺满。
     var gravity: AVLayerVideoGravity = .resizeAspect
+    /// 投屏中（p15）：手机端暂停，避免电视与手机两头响。
+    var paused: Bool = false
     let onMilestone: (VodMilestone) -> Void
     var onProgress: ((Double, Double) -> Void)? = nil
 
@@ -147,6 +195,15 @@ struct VodPlayerView: UIViewControllerRepresentable {
     }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
+        /* p15：播放会话建立前配置音频类别。
+         * `.playback` 修的是「手机静音键开着时没声音」——soloAmbient 会被静音键压制；
+         * 它**不解释**「AirPlay 只有音频、没有画面」：Apple 文档明确 soloAmbient 也支持 AirPlay 的
+         * 镜像与非镜像变体，本补丁不改变 allowsExternalPlayback（保持默认 true）。
+         * 只在这一个播放会话处配置，不在 App 启动处全局配置；UIBackgroundModes 是另一个决定，本批不加。
+         * 用 try? ：配置失败不能影响正常播放。 */
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+
         let vc = AVPlayerViewController()
         let player = AVPlayer(url: url)
         context.coordinator.attach(player)
@@ -158,6 +215,8 @@ struct VodPlayerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
         uiViewController.videoGravity = gravity
+        // 投屏开始 → 手机暂停；停止投屏 → 恢复手机播放（只恢复被投屏暂停过的那次）。
+        context.coordinator.applyPause(paused, to: uiViewController.player)
     }
 
     static func dismantleUIViewController(_ uiViewController: AVPlayerViewController,
@@ -178,6 +237,7 @@ struct VodPlayerView: UIViewControllerRepresentable {
         private var firedNinety = false
         private var firedEnded = false
         private var seeked = false
+        private var pausedByCasting = false
         private var lastPosition: Double = 0
         private var lastDuration: Double = 0
         private var lastSavedPosition: Double = 0
@@ -245,6 +305,18 @@ struct VodPlayerView: UIViewControllerRepresentable {
             guard abs(position - lastSavedPosition) >= 5 else { return }
             lastSavedPosition = position
             onProgress?(position, duration)
+        }
+
+        /// 只在投屏这条状态切换时动播放器；不因为其它 SwiftUI 状态变化而误 play / pause。
+        func applyPause(_ paused: Bool, to player: AVPlayer?) {
+            guard let player else { return }
+            if paused {
+                player.pause()
+                pausedByCasting = true
+            } else if pausedByCasting {
+                pausedByCasting = false
+                player.play()
+            }
         }
 
         func detach() {
