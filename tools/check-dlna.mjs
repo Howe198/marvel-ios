@@ -167,10 +167,13 @@ check('searchDLNAResult 用 [Any]? 而非 [Any]!（ObjC 无 nullability 注解�
 check('选中设备后 URL 原样交给电视（absoluteString，不转码 / 不加参数）',
   cast.includes('dlna.playUrl = url.absoluteString') &&
   !/playUrl\s*=\s*.*(replacingOccurrences|appendingPathComponent|stringByAdding)/.test(cast));
-check('投屏用 startDLNAAfterStop，停止用 endDLNA',
-  cast.includes('startDLNAAfterStop()') && cast.includes('endDLNA()'));
-check('退出播放页调 finish() 断开（内部 endDLNA）',
-  play.includes('cast.finish()') && bodyOf(cast, 'func finish()').includes('endDLNA()'));
+/* ObjC 侧名是 `startDLNAAfterStop` / `endDLNA`，Swift 侧被 importer 改成
+ * `startAfterStop()` / `end()`（`DLNA` 被当类型名词后缀剔除）。统计用新名字。 */
+check('投屏用 startAfterStop，停止用 end',
+  cast.includes('dlna.startAfterStop()') && /\bmanager\.end\(\)/.test(cast) &&
+  !/endDLNA\(\)/.test(cast) && !/startDLNAAfterStop\(\)/.test(cast));
+check('退出播放页调 finish() 断开（内部 end）',
+  play.includes('cast.finish()') && bodyOf(cast, 'func finish()').includes('manager.end()'));
 check('播放页常驻「正在投屏到：名字（IP）」与「停止投屏」',
   play.includes('正在投屏到：') && play.includes('cast.castingHost') && play.includes('停止投屏'));
 check('空闲时状态行对 VoiceOver 隐藏（opacity 0 / allowsHitTesting 挡不住读屏）',
@@ -193,9 +196,9 @@ check('存在 12 秒投屏超时常量与可取消的 DispatchWorkItem',
 const codeOf = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
 const timeoutBody = bodyOf(cast, 'func cast(url: URL, to device: CLUPnPDevice)');
-check('超时分支里调了 endDLNA() 并给 castError 赋值',
+check('超时分支里调了 end() 并给 castError 赋值',
   timeoutBody.includes('DispatchWorkItem') &&
-  timeoutBody.includes('self.manager.endDLNA()') && /self\.castError\s*=/.test(timeoutBody));
+  timeoutBody.includes('self.manager.end()') && /self\.castError\s*=/.test(timeoutBody));
 check('castError 在 cast() 开始时清空',
   bodyOf(cast, 'func cast(url: URL, to device: CLUPnPDevice)').includes('castError = nil'));
 check('stopCasting() 不写 castError（用户主动停止不算失败）',

@@ -7,7 +7,7 @@ import SwiftUI
  *   · 搜同一 Wi-Fi 下的 DLNA 电视，列表显示 friendlyName + modelName + IP；
  *   · 选中后把播放 URL **原样**交给电视（不加参数、不转码、不换格式）；
  *   · 收到 dlnaStartPlay 后才暂停手机端；播放页常驻状态行；
- *   · 停止投屏 / 退出播放页都会 endDLNA 断开。
+ *   · 停止投屏 / 退出播放页都会 `endDLNA`（Swift 侧 `end()`）断开。
  *
  * 刻意不做：投屏后的暂停 / 快进 / 音量、进度同步、剧集连播、投屏历史、
  * 记住上次设备、多设备管理、GetTransportInfo 轮询。
@@ -96,13 +96,16 @@ final class DLNACastModel: NSObject, ObservableObject, DLNADelegate {
     // MARK: - 投屏
 
     /// 选中设备：把当前播放 URL 原样交给电视。
-    /// `startDLNAAfterStop` 会先发 Stop 再设 URL 播放，README 也推荐投不出来时用它。
+    /// ObjC 侧的 `startDLNAAfterStop` 会先发 Stop 再设 URL 播放，README 也推荐投不出来时用它。
+    /// 注意 Swift 侧名字：Clang importer 的 omit-needless-words 把 `DLNA` 当类型名词后缀剔除，
+    /// 所以 `startDLNAAfterStop` → `startAfterStop()`、`endDLNA` → `end()`。库源码没写
+    /// `NS_SWIFT_NAME`，改名纯粹来自编译器启发式；不要改库去绕开。
     func cast(url: URL, to device: CLUPnPDevice) {
         // 重入：先取消旧超时，再把上一次投屏收尾，别留半状态。
         castTimer?.cancel()
         castTimer = nil
         if phase != .idle {
-            manager.endDLNA()
+            manager.end()
         }
 
         let name = displayName(of: device)
@@ -115,13 +118,13 @@ final class DLNACastModel: NSObject, ObservableObject, DLNADelegate {
         dlna.delegate = self
         dlna.device = device
         dlna.playUrl = url.absoluteString
-        dlna.startDLNAAfterStop()
+        dlna.startAfterStop()
 
         // 超时判断：库的失败回调是空实现，只能自己判。
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.phase == .connecting else { return }
             // 电视可能已收到 Stop / SetAVTransportURI，发个 Stop 收尾，别留半状态。
-            self.manager.endDLNA()
+            self.manager.end()
             self.phase = .idle
             self.castingName = nil
             self.castingHost = nil
@@ -136,7 +139,7 @@ final class DLNACastModel: NSObject, ObservableObject, DLNADelegate {
     func stopCasting() {
         castTimer?.cancel()
         castTimer = nil
-        manager.endDLNA()
+        manager.end()
         phase = .idle
         castingName = nil
         castingHost = nil
@@ -152,7 +155,7 @@ final class DLNACastModel: NSObject, ObservableObject, DLNADelegate {
         searchTimer = nil
         castTimer?.cancel()
         castTimer = nil
-        if phase != .idle { manager.endDLNA() }
+        if phase != .idle { manager.end() }
         manager.delegate = nil
         searching = false
     }
