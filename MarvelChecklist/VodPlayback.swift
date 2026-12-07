@@ -188,6 +188,9 @@ struct VodPlayerSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .opacity(cast.isCasting || cast.castError != nil ? 1 : 0)
                 .allowsHitTesting(cast.isCasting || cast.castError != nil)
+                /* opacity 0 与 allowsHitTesting(false) 都挡不住 VoiceOver：
+                 * 不加这一条，空闲时读屏仍能聚焦到看不见的「取消 / 停止投屏 / 关闭」。 */
+                .accessibilityHidden(!(cast.isCasting || cast.castError != nil))
             }
         }
         .ignoresSafeArea()

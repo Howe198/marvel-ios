@@ -173,6 +173,8 @@ check('退出播放页调 finish() 断开（内部 endDLNA）',
   play.includes('cast.finish()') && bodyOf(cast, 'func finish()').includes('endDLNA()'));
 check('播放页常驻「正在投屏到：名字（IP）」与「停止投屏」',
   play.includes('正在投屏到：') && play.includes('cast.castingHost') && play.includes('停止投屏'));
+check('空闲时状态行对 VoiceOver 隐藏（opacity 0 / allowsHitTesting 挡不住读屏）',
+  /accessibilityHidden\(!\(cast\.isCasting \|\| cast\.castError != nil\)\)/.test(play));
 check('搜不到设备有明确提示',
   cast.includes('未发现设备，请确认电视与手机在同一 Wi-Fi，且电视已开启 DLNA / 无线投屏'));
 
@@ -201,6 +203,8 @@ check('stopCasting() 不写 castError（用户主动停止不算失败）',
 check('dlnaStartPlay 回调才把 phase 置 .playing 并取消超时',
   bodyOf(cast, 'func dlnaStartPlay()').includes('phase = .playing') &&
   bodyOf(cast, 'func dlnaStartPlay()').includes('castTimer?.cancel()'));
+check('dlnaStartPlay 只在 phase == .connecting 时生效（丢弃迟到的响应）',
+  /guard\s+model\.phase\s*==\s*\.connecting/.test(bodyOf(cast, 'func dlnaStartPlay()')));
 check('播放页有「正在连接」与失败提示两种文案',
   play.includes('正在连接：') && play.includes('cast.castError'));
 const errorBlock = (() => {
@@ -231,10 +235,13 @@ check('没有投屏后的播放控制 / 进度同步 / 连播 / 轮询',
   !/dlnaPause|dlnaPlay|volumeChanged|seekChanged|playTheURL|GetTransportInfo/.test(codeOf(cast)));
 check('没有新增 UserDefaults 键或改 sources.json 格式',
   !/UserDefaults/.test(cast) && !/sources\.json/.test(cast + play));
-check('设备列表 ID 有回退链（uuid → IP → 序号），没有直接用 \\.uuid',
+check('设备列表没有直接拿 \.uuid 当 ID（改用自己的唯一 ID）',
   cast.includes('struct DeviceRow: Identifiable') &&
   cast.includes('devices.enumerated().map') &&
   !/ForEach\(model\.devices, id: \\\.uuid\)/.test(cast));
+check('设备行 ID 拼了 uuid + 设备 URL + 序号（uuid 重复也不会撞 ID）',
+  cast.includes('struct DeviceRow: Identifiable') &&
+  /id:\s*"\\\(uuid\)\|\\\(ip\)\|\\\(index\)"/.test(cast));
 
 say(`\n结果：${passed} 通过，${bad} 失败`);
 process.exit(bad === 0 ? 0 : 1);

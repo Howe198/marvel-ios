@@ -174,9 +174,17 @@ final class DLNACastModel: NSObject, ObservableObject, DLNADelegate {
     }
 
     /// 电视已开始播放（接受了播放指令）：此时才暂停手机端。
+    /// 该回调**不带参数**，库也不给请求 ID / 响应标识，所以无法区分它属于哪一次投屏请求。
+    /// 因此只接受「连接中」阶段的成功回调：超时后、用户取消后、未投屏时，电视迟到的
+    /// Play 响应一律丢弃 —— 否则会把已结束的投屏复活（手机莫名暂停、状态行空名字、
+    /// 失败提示与「投屏中」并存）。
+    /// 修不了的残留边界：刚点「取消」、紧接着又投另一台设备时，上一台设备迟到的响应
+    /// 会被当成新设备的成功，手机端会提前暂停；此时点「停止投屏」即可恢复。
+    /// 不用时间戳 / 计数器去猜（会引入新 bug），也不改 MRDLNA 源码。
     @objc(dlnaStartPlay)
     func dlnaStartPlay() {
         runOnMain { model in
+            guard model.phase == .connecting else { return }
             model.castTimer?.cancel()
             model.castTimer = nil
             model.phase = .playing
@@ -185,9 +193,10 @@ final class DLNACastModel: NSObject, ObservableObject, DLNADelegate {
 
     // MARK: - 列表行
 
-    /// 列表行：给每台设备一个稳定 ID。
-    /// `uuid` 无 nullability 注解（Swift 侧 String!），SSDP 的 USN 可能为空或重复，
-    /// 所以依次退回 IP、再退回序号 —— 不能直接拿 `\.uuid` 当 Identifiable 的 ID。
+    /// 列表行：给每台设备一个**永远唯一**的 ID。
+    /// `uuid` 无 nullability 注解（Swift 侧 String!），SSDP 的 USN 可能为空**也可能重复**
+    /// （两台电视上报同一个 USN 时，ForEach 会拿到重复 ID，SwiftUI 行为未定义），
+    /// 所以三个分量一起参与：uuid 相同但 IP 不同能区分，都为空时靠序号兜底。
     struct DeviceRow: Identifiable {
         let id: String
         let device: CLUPnPDevice
@@ -196,16 +205,9 @@ final class DLNACastModel: NSObject, ObservableObject, DLNADelegate {
     var deviceRows: [DeviceRow] {
         devices.enumerated().map { index, device in
             let uuid = (device.uuid ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            // location 是完整设备描述 URL，不是纯 IP。
             let ip = device.location?.absoluteString ?? ""
-            let id: String
-            if !uuid.isEmpty {
-                id = uuid
-            } else if !ip.isEmpty {
-                id = ip
-            } else {
-                id = "\(index)"
-            }
-            return DeviceRow(id: id, device: device)
+            return DeviceRow(id: "\(uuid)|\(ip)|\(index)", device: device)
         }
     }
 
