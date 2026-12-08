@@ -47,13 +47,15 @@ ok(!/largeRows: true/.test(shelf) && !/largeRows: true/.test(watch), "清单 tab
 
 console.log("④ 行本身");
 ok(/var large: Bool = false/.test(itemRow), "ItemRowView 默认 compact");
-ok(/posterW: CGFloat \{ large \? 112 : 42 \}/.test(itemRow), "海报宽 112 / 42");
-ok(/posterH: CGFloat \{ large \? 168 : 60 \}/.test(itemRow), "海报高 168 / 60");
-ok(/titleSize: CGFloat \{ large \? 17 : 14 \}/.test(itemRow), "标题 17 / 14");
-ok(/metaSize: CGFloat \{ large \? 12 : 11 \}/.test(itemRow), "信息行 12 / 11");
+/* B 档批次 1 起这几个常量由 @ScaledMetric 派生，默认档位算出来仍是原值；
+ * 断言改成「比例仍在、且夹了下限」，而不是旧的写死形式。 */
+ok(/posterW: CGFloat \{ sized\(max\(42, basePosterW\), ratio: CGFloat\(112\) \/ 42\) \}/.test(itemRow), "海报宽 112 / 42（比例表达）");
+ok(/posterH: CGFloat \{ sized\(max\(60, basePosterH\), ratio: CGFloat\(168\) \/ 60\) \}/.test(itemRow), "海报高 168 / 60（比例表达）");
+ok(/titleSize: CGFloat \{ sized\(max\(14, baseTitleSize\), ratio: CGFloat\(17\) \/ 14\) \}/.test(itemRow), "标题 17 / 14（比例表达）");
+ok(/metaSize: CGFloat \{ sized\(max\(11, baseMetaSize\), ratio: CGFloat\(12\) \/ 11\) \}/.test(itemRow), "信息行 12 / 11（比例表达）");
 ok(/lineLimit\(2\)/.test(itemRow), "标题最多 2 行");
 ok(/fixedSize\(horizontal: false, vertical: true\)/.test(itemRow), "2 行都排得下，不截断");
-ok(/frame\(width: 44, height: 44\)/.test(itemRow), "打卡热区仍是 44×44（没被放大挤小）");
+ok(/frame\(minWidth: 44, minHeight: 44\)/.test(itemRow), "打卡热区 min 44×44（只增不减，任何档位不小于 44）");
 ok(/item-check-circle/.test(itemRow) && /item-detail-link/.test(itemRow), "两个标识都还在（截图测试依赖）");
 
 console.log("⑤ 截图测试能拍到专题行");

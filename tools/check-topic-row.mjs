@@ -57,7 +57,10 @@ check(/VStack\(alignment: \.leading, spacing: 5\) \{\s*\n\s*if !reasonText\.isEm
 check(!/footer\s*\n\s*\.padding\(\.leading, posterW \+ 15\)/.test(row), 'footer 不再靠 leading padding 模拟第二列');
 
 /* 7. 海报尺寸未动 */
-check(/large \? 112 : 42/.test(row) && /large \? 168 : 60/.test(row), '海报尺寸仍是 112×168（大行）/ 42×60（小行）');
+/* B 档批次 1：尺寸改由 @ScaledMetric 派生（默认档位仍 112×168 / 42×60） */
+check(/sized\(max\(42, basePosterW\), ratio: CGFloat\(112\) \/ 42\)/.test(row) &&
+      /sized\(max\(60, basePosterH\), ratio: CGFloat\(168\) \/ 60\)/.test(row),
+      '海报尺寸仍是 112×168（大行）/ 42×60（小行）');
 
 /* 8. 小行不受影响：footer 只在大行那一列里出现 */
 check((row.match(/if hasFooter \{ footer \}/g) || []).length === 1, '推荐理由/简介只在大行渲染');

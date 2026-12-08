@@ -86,8 +86,10 @@ const ninePt = all.filter((x) => /\.system\(size: 9[,)\s]/.test(x.src)).map((x) 
 ok(ninePt.length === 0, `9pt 残留 ${ninePt.length} 个文件${ninePt.length ? '：' + ninePt.join(', ') : ''}`);
 ok(/\.system\(size: 11, weight: \.bold\)/.test(codeOf(hot)), 'HotCard 的 ✓ 角标 11pt');
 ok(/Text\("已查 [\s\S]{0,80}?\.font\(\.system\(size: 13\)\)/.test(codeOf(vodTab)), '空结果文案 13pt（原 11pt）');
-ok(/private var badgeSize: CGFloat \{ large \? 12 : 11 \}/.test(codeOf(itemRow)),
-  'ItemRowView.badgeSize 小行 11pt / 大行 12pt（均 ≥ HIG 下限 11pt）');
+/* B 档批次 1 起 badgeSize 由 @ScaledMetric 派生，但下限必须夹住：
+ * 小档位下 @ScaledMetric 会返回比基准更小的数，不能把 A 档刚补到 11pt 的角标缩回去。 */
+ok(/private var badgeSize: CGFloat \{ max\(11, large \? badgeBase : badgeBase - 1\) \}/.test(codeOf(itemRow)),
+  'ItemRowView.badgeSize 用 max(11, …) 夹下限（小行 11 / 大行 12，任何档位 ≥ 11pt）');
 
 console.log('\n④ VoiceOver 标签');
 const labelLines = all.reduce((n, x) => n + (x.src.match(/\.accessibilityLabel\(/g) || []).length, 0);
@@ -120,7 +122,8 @@ ok(/\.font\(\.system\(size: 11, weight: \.bold\)\)\n\s*\.foregroundColor\(Theme\
 ok(!/\.padding\(6\)\n\s*\}\n\s*\.buttonStyle\(\.plain\)\n\s*\.accessibilityLabel\("从片单移除"\)/.test(codeOf(watch)),
   '删除按钮不再靠 padding(6) 凑热区');
 /* 已合规的别重复加 */
-ok((codeOf(itemRow).match(/\.frame\(width: 44, height: 44\)/g) || []).length === 1, 'ItemRowView 打卡圆圈只有一个 44×44（没重复加）');
+ok((codeOf(itemRow).match(/\.frame\(minWidth: 44, minHeight: 44\)/g) || []).length === 1,
+  'ItemRowView 打卡圆圈只有一个 min 44×44（没重复加，也没写死）');
 ok(/\.padding\(8\)\n\s*\}\n\s*\.buttonStyle\(\.plain\)\n\s*\.accessibilityLabel/.test(codeOf(shelf)), 'ShelfView 圆圈仍是 padding 凑的热区（没动）');
 
 console.log('\n⑥ 打卡触觉');
@@ -143,8 +146,9 @@ console.log('\n⑧ 补充批：占位首字 / 搜索按钮热区 / 32pt');
 const vodPlayback = read('VodPlayback.swift');
 /* 占位块里的片名首字是可读文字（不是装饰图标）：dim on cardHi 只有 2.67，
  * 即使按「大号字 3:1」也不达标；dimText 是 4.60。 */
-ok(/\.font\(\.system\(size: large \? 34 : 15, weight: \.semibold\)\)\n\s*\.foregroundColor\(Theme\.dimText\)/
-  .test(codeOf(itemRow)), 'ItemRowView 首字占位块用 dimText（原 dim 2.67:1）');
+/* B 档批次 1 起字号走 scaledFont(placeholderSize)，色要求不变：仍是 dimText。 */
+ok(/\.scaledFont\(placeholderSize, weight: \.semibold\)\n\s*\.foregroundColor\(Theme\.dimText\)/
+  .test(codeOf(itemRow)), 'ItemRowView 首字占位块用 dimText + scaledFont(placeholderSize)');
 ok(/\.font\(\.system\(size: 20, weight: \.semibold\)\)\n\s*\.foregroundColor\(Theme\.dimText\)/
   .test(codeOf(hot)), 'HotCard 首字占位块用 dimText（原 dim 2.67:1）');
 /* 图标与 emoji 不受前景对比度约束，仍用 dim */

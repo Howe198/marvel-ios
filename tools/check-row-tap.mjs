@@ -24,7 +24,9 @@ ok(/var onOpen: \(\(\) -> Void\)\? = nil/.test(src), "大行进详情走 onOpen 
 const btnIdx = src.indexOf('accessibilityIdentifier("item-check-circle")');
 const cirIdx = src.indexOf("private var checkCircle");
 ok(btnIdx > -1 && cirIdx > -1, "打卡圆圈仍在，且固定行尾");
-ok(/\.frame\(width: 44, height: 44\)\s*\n\s*\.contentShape\(Rectangle\(\)\)/.test(src), "圆圈热区 44×44，没缩小");
+ok(/\.frame\(minWidth: 44, minHeight: 44\)\s*\n\s*\.contentShape\(Rectangle\(\)\)/.test(src),
+   "圆圈热区是 min 44×44（B 档批次 1：随字号只增不减，任何档位不小于 44）");
+ok(!/\.frame\(width: 44, height: 44\)/.test(src), "圆圈热区不再写死 44×44（否则 AX3 下图标会被裁）");
 ok(/Image\(systemName: "chevron\.right"\)/.test(src), "行内保留 chevron 作为「可点进详情」的视觉提示");
 ok(/RowFrameKey\.self/.test(src), "烟花仍取行坐标（RowFrameKey 未丢）");
 

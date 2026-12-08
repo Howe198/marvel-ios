@@ -43,7 +43,7 @@ SwiftUI 原生实现，**不再用 WKWebView 壳**。数据来自小程序源码
 | 必看 / 选看（预置划分） + 打卡烟花 | 已移植（2026-12-01，p2） |
 | 新建清单（自建多份片单） | 未移植（只有一份「我的片单」） |
 | 无障碍 A 档（p16） | 已实现（2026-12-08；文字前景换 `Theme.dimText`(0.61) / `Theme.redText`，三背景对比度 5.97/5.35/4.60 与 6.10/5.46/4.69 全过 WCAG AA 4.5:1；图标 / tint / 勾选圆圈 / 按钮底色继续用 `dim` / `red`；**9pt 全部清零（含 `ItemRowView.badgeSize` 计算属性：小行 11 / 大行 12）**；角标改成「提亮色当前景 + 原色@0.14 当底色」（前景与底色共用同一个变量会让底色跟着变亮，净对比度等于没改）；占位首字块换 `dimText`；8 个仅图标按钮补 VoiceOver 标签（行内打卡带「打卡：」前缀，避免与详情页按钮同名）；「搜索」文字按钮补 44×44；5 个小热区补 44×44；三处 28pt 控件提到 32pt；打卡勾上时加一次触觉（取消不震）。**只能真机验**：VoiceOver 朗读、实际热区命中、屏幕渲染的最终对比度） |
-| 无障碍 B 档 · Dynamic Type（p16 · 批次 0/7） | 基础设施已落地（2026-12-08；新建 `ScaledFont.swift`（`ViewModifier` + `@ScaledMetric`，不是 `extension Font` 的死代码）、根视图 `.dynamicTypeSize(...DynamicTypeSize.accessibility3)` 卡上限、`MineView` 一处 13pt 试水换成 `.scaledFont(13)`、新增 `DynamicTypeScreenshots.swift` 与 `screenshots-ax3` 工作流 job。**批次 1–6（视图层 300 处固定字号）未做**，每批都要 AX3 截图验证。**只能真机 / 模拟器验**：缩放比例与布局） |
+| 无障碍 B 档 · Dynamic Type（p16 · 批次 0–1 / 7） | 基础设施 + 行组件已落地（2026-12-08）。批次 0：`ScaledFont.swift`（`ViewModifier` + `@ScaledMetric`，不是 `extension Font` 的死代码）、根视图 `.dynamicTypeSize(...DynamicTypeSize.accessibility3)` 卡上限、`MineView` 一处 13pt 试水、`DynamicTypeScreenshots.swift` + `screenshots-ax3` job（**已云端编译验证**：run `48031309185`）。批次 1：`ItemRowView` 12 处字号全换 `scaledFont`、8 个 `@ScaledMetric` 基准（保留大/小行 112/42、168/60、17/14、12/11、22/19、14/12、34/15 比例，并各自夹下限）、打卡热区改 `minWidth/minHeight: 44`。**批次 2–6（其余 288 处固定字号 + S7 的 93 处 10pt）未做**，每批都要 AX3 截图验收。**只能真机 / 模拟器验**：缩放比例与布局） |
 
 五个 tab 全部去占位（p7 起第 4 个是「点播」）。专题与清单共用同一份打卡状态（同一 `(storageKey, 条目 id)`），
 在专题里勾的，回清单详情就是同一条已勾。
@@ -121,7 +121,7 @@ tools/
   check-topic-dedupe.mjs     专题去重：两两集合关系与 Swift 过滤（39 项）
   check-keyboard.mjs         键盘收起：四处输入 × 三条路径（29 项）
   check-a11y.mjs             无障碍 A 档：对比色 / 角标底色 / 标签 / 热区 / 触觉（62 项）
-  check-dynamic-type.mjs     Dynamic Type 批次 0：ScaledFont / 上限 / pbxproj 接线 / 红线（42 项）
+  check-dynamic-type.mjs     Dynamic Type 批次 0–1：ScaledFont / 上限 / 接线 / ItemRowView 全量换字号 / 红线（59 项）
 docs/ios-deploy-guide.md     云编译 + 免费签名装机流程
 ```
 
@@ -192,14 +192,21 @@ node tools/check-keyboard.mjs               # 键盘收起
 7. 清单行「必看 / 选看」与点播源状态角标：字是亮的、底板是暗的（底板颜色**没**跟着文字一起变亮）；小行角标字号从 9pt 提到 11pt，两字标签仍是一行、不挤。
 8. 点播页搜索框右侧的「搜索」两个字更容易点中（44×44）；剧集网格的集数按钮比原来高一档（28 → 32pt），一行仍放得下 5 列。
 
-**B 档（Dynamic Type）批次 0 —— 基础设施，先验这一组**
+**B 档（Dynamic Type）批次 0–1 —— 基础设施 + 行组件，先验这一组**
 
 1. 这一批**默认档位下的界面必须与上一版完全一样**：只换了 `MineView`「我的」页设置行的一处字号实现（`Text(title)` 从 `.system(size: 13)` 换成 `.scaledFont(13)`），
    `@ScaledMetric` 在默认档位返回原值，视觉应无任何变化。**如果默认档位看着不一样了，就是接错了。**
 2. 把系统字号调到 **AX3（设置 → 辅助功能 → 显示与文字大小 → 更大字体，拉到第三档「辅助功能」区间）**：
-   `MineView` 那一行标题、以及其他仍用固定字号的文字**不会变大** —— 这是预期的，批次 1–6 才逐个换。变大的只有已换成 `scaledFont` 的那一处。
+   到批次 1 为止，**会变大的只有两处**：`MineView` 那一行标题，以及清单行 / 专题行的整块（海报 + 文字 + 角标 + 圆圈）。
+   其余页面（详情页正文、点播、专题头图、我的页其余行）**仍是原样** —— 这是预期的，批次 2–6 才逐个换。
 3. 上限已卡在 AX3：再往上拉到 AX4 / AX5 时界面**不再继续放大**（`dynamicTypeSize(...accessibility3)` 的闭区间上限）。这是有意的取舍，不是 bug。
 4. 工程能在 Xcode 里打开、能编译：`ScaledFont.swift` 在 app target，`DynamicTypeScreenshots.swift` 在 UITests target（`tools/check-dynamic-type.mjs` 守这两条）。
+
+**批次 1（`ItemRowView`）新增 —— 默认档位必须零变化，AX3 必须整体放大**
+
+5. **默认档位**下清单详情 / 专题详情 / 我的片单的行**与上一版像素级一致**：小行海报仍 42×60、大行仍 112×168，片名 14/17pt、角标 11/12pt、打卡圆圈 19/22pt。`@ScaledMetric` 在默认档返回基准值，所以尺寸算出来就是原数。
+6. **AX3** 下这几行是**整行长起来**的（不只是字变大）：海报、片名、信息行、角标、圆圈、chevron 一起放大 —— 这是设计意图（同一视觉块不能一半放大一半不动）。按 235% 估算：小行海报约 42→**99pt** 宽、大行约 112→**264pt** 宽。大行在 390pt 屏上会明显吃紧，**必须看截图**；放不下就上报，不要自己改比例。
+7. 角标在**最小档位（xSmall）**下也不低于 11pt（`max(11, …)` 夹住了），不会被缩回 A 档修掉的那个字号。
 
 **第十一批（p15）新增 —— 先验这一组**
 
@@ -389,8 +396,9 @@ node tools/check-keyboard.mjs               # 键盘收起
 - **p15 未编译**：本机没有 macOS / Swift 工具链，桥接头、ObjC↔Swift 互操作、头文件搜索路径都只是静态判断；「编译通过」只能等云端 CI 证明。
 - **p16 文字对比度只是按 RGB 算出来的，不是屏幕实测**：`tools/check-a11y.mjs` 核对的是 `Theme.swift` 里两个常量的取值与引用点；半透明叠层、`.opacity()`、海报底图会改变最终合成色，真机 / 模拟器截图才是最终证据。
 - **p16 的 VoiceOver 朗读顺序、44×44 实际命中都验不了**：本机没有模拟器。写法照的是 `ItemRowView` 打卡圆圈那个已知可用的范本（`frame` + `contentShape` 在 label 闭包内），但「我的片单」两个 44pt 按钮并排后片名区只剩约 180pt，**必须人眼看**有没有被挤换行。
-- **Dynamic Type 只做到批次 0（基础设施）**：`ScaledFont.swift` + 根视图上限 + 一处试水 + AX3 截图工作流已落地；**视图层 300 处固定字号（`HomeDetailView` 53 / `VodTabView` 47 / `HotView` 45 / `MineView` 28 / `VodSourcesView` 27 / `WatchlistView` 22 …）一处没改**，所以现在把系统字号调大，界面基本还是不跟着放大。批次 1–6 要分批做，每批都要 AX3 截图验收。
-- **Dynamic Type 批次 0 未编译**：两个新文件是脚本加进 `project.pbxproj` 的（本机没有 Xcode / `xcodeproj` gem），接线已用 `tools/check-dynamic-type.mjs` 回核（各自只进对的 target、括号配平、引用的 UUID 都有定义），但**「能编译」只能等云端 runner 证明**。
+- **Dynamic Type 做到批次 1（`ItemRowView`）**：基础设施 + 行组件已跟随系统字号。**其余 288 处固定字号仍未换**（`HomeDetailView` 53 / `VodTabView` 47 / `HotView` 45 / `MineView` 28 / `VodSourcesView` 27 / `WatchlistView` 22 / `TopicDetailView` 15 / `TopicsView` 9 / `ListDetailView` 9 / `VodPlayback` 8 / `ShelfView` 8 / `AboutView` 7 / `DLNACast` 6 / `MarvelChecklistApp` 3 / `TopicTheme` 1）—— 调大系统字号时，只有清单行 / 专题行跟着放大，别的页面基本还是原样。批次 2–6 分批做。
+- **S7 的 93 处 10pt 还没开始**：已拍板「合并进对应批次」（批次 1 的 `ItemRowView` 不涉及 10pt），批次 2–6 里 10pt 与 `scaledFont` 一次改到位（10 → `scaledFont(11)`）。批次 2 起每批交付时 10pt 计数要递减，`tools/check-dynamic-type.mjs` 里有总帐断言（当前仍 93）。
+- **Dynamic Type 批次 1 未编译**：`ItemRowView` 的 `@ScaledMetric` 基准 + `sized(_:ratio:)` 派生、`scaledFont` 调用、`minWidth/minHeight: 44` 都是静态改动（本机无 Swift 工具链），`tools/check-dynamic-type.mjs` 只守结构与取值关系；**「能编译」与「AX3 下没破布局」都要等云端 runner + 截图**。
 - **AX3 截图需要主控方触发**：`screenshots-ax3` job 跑 `macos-15`，私有仓会被 Billing 拦。流程是「临时改公开 → 手动 Run 工作流 → 下载 `ui-screenshots-ax3` → 立刻改回 private」，agent 侧不改可见性。
 - **13 处 `frame(height:)` 的分类已定、本批一处未改**：改 `minHeight` 4 处（`HomeDetailView:518` 集号方块 30、`HomeDetailView:795` 与 `VodTabView:623` 剧集按钮 32、`HotView:229` 倒计时卡 172 —— 里面全是会放大的文字）；保持 `height` 9 处（三处进度条 `4` / `3` / `3` 是装饰、`TopicDetailView:87` hero 250 与 `TopicTheme:103` 是图片容器、`VodPlayback` 四处胶囊 32 是与播放器对齐的浮动控件高度）。逐处理由见当批回执。
 - **仍低于 44pt 的控件（p16 未动，列为后续）**：`VodPlayback.swift` 的投屏 chip（`frame(height: 32)`，三处）、剧集按钮（本批已从 28pt 提到 **32pt**，`HomeDetailView` / `VodTabView` 各一处）、以及 DLNA 报错横幅的「关闭」按钮（也是 32pt）。它们高于 HIG 最低 28pt、低于默认 44pt；再提到 44 会挤爆五列网格或撑高播放页横幅，本批不取。

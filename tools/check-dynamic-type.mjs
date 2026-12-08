@@ -81,24 +81,23 @@ const refs = new Set([...pbx.matchAll(/\b([0-9A-F]{24})\b/g)].map((m) => m[1]));
 const missing = [...refs].filter((u) => !defs.has(u));
 ok(missing.length === 0, `引用的 UUID 都有定义${missing.length ? '：' + missing.join(',') : ''}`);
 
-console.log('\n④ 试水：仅一处换成 scaledFont，固定字号净不增');
-ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的 row(title:) 是试水点（带标记注释）');
-ok(/Text\(title\)\n\s*\.scaledFont\(13\)/.test(codeOf(read('MineView.swift'))), '试水点在 Text(title) 上');
+console.log('\n④ 试水 / 批次 1：固定字号递减，scaledFont 递增');
+ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的 row(title:) 仍是批次 0 试水点（整行待批次 6 一起换）');
 const scaledUse = countIn(/\.scaledFont\(/g);
-ok(scaledUse === 1, `全工程 scaledFont 使用 ${scaledUse} 处（批次 0 只试水一处）`);
-/* 代码里的 `.system(size:`（不含注释）：HEAD 是 301。本批 MineView −1、ScaledFont 自身实现 +1，
- * 所以总数仍是 301；扣掉 ScaledFont 自己那一行，业务代码应为 300。 */
+ok(scaledUse === 13, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 的 ItemRowView 12）`);
+/* 代码里的 `.system(size:`（不含注释）：HEAD 301。本批之后：批次 0 的 MineView −1、
+ * ScaledFont 自身实现 +1、批次 1 的 ItemRowView −12 → 289；扣掉 ScaledFont 自己那一行 = 288。 */
 const fixedAll = countIn(/\.system\(size:/g);
-ok(fixedAll === 301, `固定字号（含注释外的全部代码）${fixedAll} 处（HEAD 301：业务 −1 + 新文件实现 +1）`);
+ok(fixedAll === 289, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 1 − 12 + 1）`);
 const fixedBiz = fixedAll - (codeOf(read('ScaledFont.swift')).match(/\.system\(size:/g) || []).length;
-ok(fixedBiz === 300, `业务视图固定字号 ${fixedBiz} 处（基线 301，本批只减 1）`);
+ok(fixedBiz === 288, `业务视图固定字号 ${fixedBiz} 处（基线 301，已减 13）`);
 ok(!/\.system\(size: 9[,)\s]/.test(all.map((x) => x.src).join('\n')), '9pt 仍是 0（A 档成果没回退）');
 
 console.log('\n⑤ A 档成果不回退');
 ok(/static let dimText = Color\(white: 0\.61\)/.test(read('Theme.swift')) &&
    /static let redText = Color\(red: 0\.98, green: 0\.45, blue: 0\.46\)/.test(read('Theme.swift')),
   'Theme.dimText / redText 仍在');
-ok(/\.frame\(width: 44, height: 44\)/.test(codeOf(read('ItemRowView.swift'))), 'ItemRowView 打卡热区仍是 44×44');
+ok(/\.frame\(minWidth: 44, minHeight: 44\)/.test(codeOf(read('ItemRowView.swift'))), 'ItemRowView 打卡热区是 min 44×44（随字号只增不减）');
 ok((codeOf(read('VodTabView.swift')).match(/\.frame\(minWidth: 44, minHeight: 44\)/g) || []).length === 1,
   'VodTabView「搜索」按钮 44×44 未被回退');
 
@@ -130,6 +129,50 @@ const shotTests = readRel('MarvelChecklistUITests/ScreenshotTests.swift');
 ok(/func testScreenshotTour\(\)/.test(shotTests), 'ScreenshotTests.swift 原测试仍在（未改动）');
 ok(!/ax3/i.test(shotTests), 'ScreenshotTests.swift 里没有塞 AX3 的东西');
 
+console.log('\n⑧ 批次 1：ItemRowView 全部跟随字号（12 处）');
+const rowCode = codeOf(read('ItemRowView.swift'));
+ok(!/\.system\(size:/.test(rowCode), 'ItemRowView 里 .system(size:) 字面量归零（12 处全换，含原 `large ? 34 : 15` 内联三元）');
+const rowScaled = (rowCode.match(/\.scaledFont\(/g) || []).length;
+ok(rowScaled === 12, `ItemRowView 里 scaledFont ${rowScaled} 处（应为 12）`);
+/* 8 个 @ScaledMetric 基准（7 个旧常量 + 占位符） */
+const anchors = ['basePosterW', 'basePosterH', 'baseTitleSize', 'baseMetaSize', 'badgeBase',
+  'baseCircleSize', 'baseChevronSize', 'placeholderBase'];
+const missingAnchors = anchors.filter((a) => !rowCode.includes(`private var ${a}: CGFloat = `));
+ok(missingAnchors.length === 0, `8 个 @ScaledMetric 基准都在${missingAnchors.length ? '，缺：' + missingAnchors.join(',') : ''}`);
+ok((rowCode.match(/@ScaledMetric\(relativeTo: \.[a-z0-9]+\)/g) || []).length === 8,
+  '@ScaledMetric 相对档位写满 8 处');
+/* large / 小行的比例按原比值表达，而不是减 1 或拍脑袋取整 */
+const ratios = ['CGFloat(112) / 42', 'CGFloat(168) / 60', 'CGFloat(17) / 14', 'CGFloat(12) / 11', 'CGFloat(22) / 19', 'CGFloat(14) / 12', 'CGFloat(15) / 34'];
+ok(ratios.every((r) => rowCode.includes(r)), '大小行比例沿用原比值（CGFloat(112)/42、168/60、17/14、12/11、22/19、14/12、15/34）');
+/* 硬约束 1：角标任何档位不得低于 11pt */
+ok(/private var badgeSize: CGFloat \{ max\(11, large \? badgeBase : badgeBase - 1\) \}/.test(rowCode),
+  'badgeSize 用 max(11, …) 夹下限（xSmall 档也不会掉到 11pt 以下）');
+/* 其余常量都夹了「不小于原值」的下限 */
+ok(/max\(11, baseMetaSize\)/.test(rowCode) && /max\(14, baseTitleSize\)/.test(rowCode) &&
+  /max\(15, placeholderBase/.test(rowCode), '字号类都夹了最小下限（meta 11 / title 14 / 占位 15）');
+ok(/sized\(max\(42, basePosterW\), ratio: CGFloat\(112\) \/ 42\)/.test(rowCode) && /max\(60, basePosterH\)/.test(rowCode) &&
+  /max\(19, baseCircleSize\)/.test(rowCode) && /max\(12, baseChevronSize\)/.test(rowCode),
+  '海报 / 圆圈 / chevron 不会被小档位缩回去');
+/* 硬约束 2：同一视觉行不能混用 scaledFont 与固定字号 —— 角标那行的「豆瓣 X.X」也换了 */
+ok(/Text\("豆瓣 [^"]*RateText\.one\(item\.douban\)[^"]*"\)\n\s*\.scaledFont\(metaSize\)/.test(rowCode),
+  '角标同行的「豆瓣 X.X」也是 scaledFont（硬约束 2）');
+ok(/Text\("已看 [^"]*"\)\n\s*\.scaledFont\(metaSize, weight: \.medium\)/.test(rowCode),
+  '同列的「已看 N / M 集」也是 scaledFont');
+/* 硬约束 3：占位首字的内联三元已提成 placeholderSize 并跟随缩放 */
+ok(/\.scaledFont\(placeholderSize, weight: \.semibold\)/.test(rowCode),
+  '占位首字用 scaledFont(placeholderSize, weight: .semibold)');
+ok(/large \? max\(15, placeholderBase\) : max\(15, placeholderBase \* CGFloat\(15\) \/ 34\)/.test(rowCode),
+  'placeholderSize 保留 34/15 比例且小行不小于 15pt');
+/* 热区：min 形式，不跟着字号缩小 */
+ok(/\.frame\(minWidth: 44, minHeight: 44\)/.test(rowCode), '打卡热区 min 44×44');
+ok(!/\.frame\(width: 44, height: 44\)/.test(rowCode), '打卡热区不再写死 44×44');
+/* 三热区划分与 onOpen 回调未动（这是全 App 的交互范本） */
+ok((rowCode.match(/openArea \{/g) || []).length === 3, '三热区划分未动（海报 / 文字列 / chevron）');
+ok(/var onOpen: \(\(\) -> Void\)\? = nil/.test(rowCode), '大行的 onOpen 回调未动');
+ok((rowCode.match(/NavigationLink \{/g) || []).length === 1, '仍只有小行走 NavigationLink');
+/* S7 未开始：10pt 仍 93 处，批次 2–6 逐批递减 */
+const tenPt = countIn(/\.system\(size: 10[,)\s]/g);
+ok(tenPt === 93, `10pt 仍 ${tenPt} 处（S7 总帐 93，批次 1 不涉及；批次 2–6 逐批递减）`);
 if (failed) {
   console.error('\n自检失败：' + failed + ' 项');
   process.exit(1);

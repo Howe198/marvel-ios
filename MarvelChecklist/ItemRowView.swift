@@ -48,17 +48,43 @@ struct ItemRowView: View {
 
     private var done: Bool { progress.isDone(storageKey, item.id) }
 
+    /* ---- B 档批次 1：尺寸常量跟随系统 Dynamic Type ----
+     * `@ScaledMetric` 是属性包装器，只能声明成存储属性，所以先在下面这些基准值上挂包装器，
+     * 再由计算属性派生 —— 大行 / 小行的比例关系（112/42、168/60、17/14 …）一点没丢。
+     * 每个计算属性都夹了「至少等于原值」的下限：小档位（xSmall / Small）下 @ScaledMetric
+     * 会返回比基准更小的数，不夹的话角标 / 小字会掉回 HIG 下限以下（A 档刚把角标补到 11pt）。
+     * 基准取小行的原值（42 / 60 / 14 / 11 / 19 / 12 / 15），大行按原设计比例放大。 */
+    @ScaledMetric(relativeTo: .body) private var basePosterW: CGFloat = 42
+    @ScaledMetric(relativeTo: .body) private var basePosterH: CGFloat = 60
+    @ScaledMetric(relativeTo: .body) private var baseTitleSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .body) private var baseMetaSize: CGFloat = 11
+    @ScaledMetric(relativeTo: .caption2) private var badgeBase: CGFloat = 12
+    @ScaledMetric(relativeTo: .body) private var baseCircleSize: CGFloat = 19
+    @ScaledMetric(relativeTo: .body) private var baseChevronSize: CGFloat = 12
+    @ScaledMetric(relativeTo: .title2) private var placeholderBase: CGFloat = 34
+
     /* 大行尺寸：112×168 = 2:3，跟推荐页 3 列网格卡在 390pt 宽下的 114×171 基本对齐
-     * （差 2pt 是为了不把标题栏挤到换行）。所有行同一尺寸，不随图源比例变。 */
-    private var posterW: CGFloat { large ? 112 : 42 }
-    private var posterH: CGFloat { large ? 168 : 60 }
-    private var titleSize: CGFloat { large ? 17 : 14 }
-    private var metaSize: CGFloat { large ? 12 : 11 }
-    /* 角标字号：小行 11 / 大行 12。11pt 是 HIG 文本下限，不是「看起来合适」的值；
-     * 大行同步 +1 只为保住大小行的层级差。不跟随 Dynamic Type（那是 B 档）。 */
-    private var badgeSize: CGFloat { large ? 12 : 11 }
-    private var circleSize: CGFloat { large ? 22 : 19 }
-    private var chevronSize: CGFloat { large ? 14 : 12 }
+     * （差 2pt 是为了不把标题栏挤到换行）。比例由 `112/42`、`168/60` 这类原比值表达，
+     * 默认档位下算出来仍是 112×168 / 42×60。 */
+    /// 大行按原设计比例放大、小行用原值。比例写成 `CGFloat(112) / 42` 这样的整数构造，
+    /// 不写 2.6667 之类的小数近似（那是拍脑袋数），也不依赖 Double ↔ CGFloat 的隐式转换。
+    private func sized(_ base: CGFloat, ratio: CGFloat) -> CGFloat { large ? base * ratio : base }
+
+    private var posterW: CGFloat { sized(max(42, basePosterW), ratio: CGFloat(112) / 42) }
+    private var posterH: CGFloat { sized(max(60, basePosterH), ratio: CGFloat(168) / 60) }
+    private var titleSize: CGFloat { sized(max(14, baseTitleSize), ratio: CGFloat(17) / 14) }
+    /* 正文类最小 11pt（HIG 下限）。默认档位 11 / 12，大行仍是 +1 的层级差。 */
+    private var metaSize: CGFloat { sized(max(11, baseMetaSize), ratio: CGFloat(12) / 11) }
+    /* 角标字号：默认 12（大行）/ 11（小行）。**任何档位都不得低于 11pt** ——
+     * `@ScaledMetric` 在小档位会返回更小的数，A 档刚把这里从 9 补到 11，不能被缩回去。 */
+    private var badgeSize: CGFloat { max(11, large ? badgeBase : badgeBase - 1) }
+    private var circleSize: CGFloat { sized(max(19, baseCircleSize), ratio: CGFloat(22) / 19) }
+    private var chevronSize: CGFloat { sized(max(12, baseChevronSize), ratio: CGFloat(14) / 12) }
+    /* 占位符首字：原内联三元 `large ? 34 : 15`（比例 34/15 ≈ 2.27），
+     * 基准取的是大行的 34，所以小行要乘 15/34 而不是用 sized() 的放大方向。 */
+    private var placeholderSize: CGFloat {
+        large ? max(15, placeholderBase) : max(15, placeholderBase * CGFloat(15) / 34)
+    }
 
     /// 季集结构：存档里的覆盖优先（与 HomeDetailView.seasons 同一口径），其次内置数据。
     private var seasons: [[String: Int]] {
@@ -112,7 +138,7 @@ struct ItemRowView: View {
         VStack(alignment: .leading, spacing: 5) {
             if !reasonText.isEmpty {
                 Text(reasonText)
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundColor(Theme.sub)
                     .lineSpacing(1)
                     .fixedSize(horizontal: false, vertical: true)
@@ -120,7 +146,7 @@ struct ItemRowView: View {
             }
             if !introText.isEmpty {
                 Text(introText)
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundColor(Theme.dimText)
                     .lineSpacing(2)
                     .lineLimit(introOpen ? nil : 3)
@@ -130,7 +156,7 @@ struct ItemRowView: View {
                     withAnimation(.easeInOut(duration: 0.12)) { introOpen.toggle() }
                 } label: {
                     Text(introOpen ? "收起" : "展开")
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(11, weight: .medium)
                         .foregroundColor(Theme.redText)
                         .padding(.vertical, 2)
                         .contentShape(Rectangle())
@@ -151,31 +177,31 @@ struct ItemRowView: View {
             /* 长片名（「复仇者联盟4：终局之战（加码臻享版）」）2 行显示：
              * 不截成一行、也不缩字号硬塞；大行再补 fixedSize 让两行都排得下。 */
             Text(item.title)
-                .font(.system(size: titleSize, weight: .medium))
+                .scaledFont(titleSize, weight: .medium)
                 .foregroundColor(done ? Theme.dimText : Theme.text)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             if !item.metaBase.isEmpty {
                 Text(item.metaBase)
-                    .font(.system(size: metaSize))
+                    .scaledFont(metaSize)
                     .foregroundColor(Theme.dimText)
                     .lineLimit(1)
             }
             /* 季集单独一行：这一行不再和片长抢宽度，「3 季 · 26 集」能显示完整。 */
             if showsEpisodes {
                 Text(seasonsLine)
-                    .font(.system(size: metaSize))
+                    .scaledFont(metaSize)
                     .foregroundColor(Theme.dimText)
                     .lineLimit(1)
                 Text("已看 \(epDone) / \(epTotal) 集")
-                    .font(.system(size: metaSize, weight: .medium))
+                    .scaledFont(metaSize, weight: .medium)
                     .foregroundColor(epDone > 0 ? Theme.redText : Theme.sub)
                     .monospacedDigit()
             }
             HStack(spacing: 8) {
                 Text("豆瓣 \(RateText.one(item.douban))")
-                    .font(.system(size: metaSize))
+                    .scaledFont(metaSize)
                     .foregroundColor(Theme.sub)
                     .monospacedDigit()
                 if showsTierLabel && !item.tierLabel.isEmpty {
@@ -192,9 +218,11 @@ struct ItemRowView: View {
             toggle()
         } label: {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: circleSize))
+                .scaledFont(circleSize)
                 .foregroundColor(done ? Theme.red : Theme.dim)
-                .frame(width: 44, height: 44)
+                /* 热区是 Apple 的硬下限，不跟字号缩：用 minWidth/minHeight，
+                 * 字号放大时热区跟着变大，但任何档位都不小于 44×44。 */
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
                 /* 记下这一行的屏幕坐标：勾选时烟花从这一行炸开，
                  * 而不是永远从屏幕正中（小程序用鼠标点坐标，这里取行的位置）。 */
@@ -214,7 +242,7 @@ struct ItemRowView: View {
 
     private var chevron: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: chevronSize, weight: .semibold))
+            .scaledFont(chevronSize, weight: .semibold)
             .foregroundColor(Theme.dim)
             .frame(width: large ? 18 : 16, height: large ? 28 : 24, alignment: .top)
             .contentShape(Rectangle())
@@ -292,7 +320,7 @@ struct ItemRowView: View {
          * 合成后 5.02 / 4.92，都过 4.5:1；用亮色做底只有 4.43 / 4.47。 */
         let isMust = item.tier == "must"
         return Text(item.tierLabel)
-            .font(.system(size: badgeSize, weight: .medium))
+            .scaledFont(badgeSize, weight: .medium)
             .foregroundColor(isMust ? Theme.redText : Theme.sub)
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
@@ -315,7 +343,7 @@ struct ItemRowView: View {
                 .frame(width: posterW, height: posterH)
                 .overlay(
                     Text(String(item.title.prefix(1)))
-                        .font(.system(size: large ? 34 : 15, weight: .semibold))
+                        .scaledFont(placeholderSize, weight: .semibold)
                         .foregroundColor(Theme.dimText)
                 )
         }

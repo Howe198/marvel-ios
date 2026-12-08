@@ -35,7 +35,9 @@ ok(!/\.padding\(\.leading, posterW \+ 15\)/.test(row), 'footer 不再用 leading
 ok(!/\.padding\(\.top, 8\)/.test(row), 'footer 不再额外加 8pt 顶间距');
 
 /* 3. 卡片高度由内容决定：海报仍 112×168，行高不写死 */
-ok(/large \? 112 : 42/.test(row) && /large \? 168 : 60/.test(row), '海报尺寸不变（112×168）');
+/* B 档批次 1：尺寸改由 @ScaledMetric 派生，默认档位仍算出 112×168 / 42×60 */
+ok(/sized\(max\(42, basePosterW\), ratio: CGFloat\(112\) \/ 42\)/.test(row) &&
+   /sized\(max\(60, basePosterH\), ratio: CGFloat\(168\) \/ 60\)/.test(row), '海报尺寸不变（默认档位 112×168 / 42×60）');
 ok(!/frame\(height: large \? posterH/.test(row), '大行不写死行高');
 
 /* 4. 简介口径不回退 */
