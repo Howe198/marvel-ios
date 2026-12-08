@@ -34,6 +34,12 @@ struct MarvelChecklistApp: App {
         WindowGroup {
             RootView()
                 .preferredColorScheme(.dark)
+                /* Dynamic Type 上限卡在 AX3：Apple「更大字体」标准要求正文可放大到 200% 以上，
+                 * AX3 正文 40pt ÷ 默认 17pt ≈ 235%，已达标。AX4/AX5 会让卡片式布局（海报 +
+                 * 多行文字 + 打卡圆圈同行）彻底无法排布 —— 那是重做整套布局，不在本轮范围。
+                 * 卡上限比「放开后界面破掉」对用户更负责。
+                 * 注意是闭区间 `...`（含 AX3），不是 `..<`（会把 AX3 排除、达不到 200%）。 */
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         }
     }
 }

@@ -46,3 +46,51 @@ jobs:
             TestResults.xcresult
           if-no-files-found: warn
           retention-days: 14
+
+  # B 档（Dynamic Type）专用：把模拟器切到 AX3 再截图，验证放大后布局没破。
+  # 独立 job，不改上面那个默认档位 job —— 两边互不影响，产物名也不一样。
+  # 注意：档位用系统设置切换（simctl ui content_size），测试代码里改不了。
+  screenshots-ax3:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: List simulators (debug)
+        run: xcrun simctl list devices available | grep -i iphone || true
+
+      - name: Boot simulator
+        run: xcrun simctl boot "iPhone 16 Pro Max" || true
+
+      - name: Set Dynamic Type to AX3
+        run: |
+          xcrun simctl ui booted content_size accessibility-extra-large
+          xcrun simctl ui booted content_size   # 回显确认（应打印 accessibility-extra-large）
+
+      - name: Run AX3 screenshot tests
+        run: |
+          xcodebuild test \
+            -project MarvelChecklist.xcodeproj \
+            -scheme MarvelChecklist \
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro Max,OS=latest' \
+            -only-testing:MarvelChecklistUITests/DynamicTypeScreenshots \
+            -resultBundlePath TestResultsAX3.xcresult
+
+      - name: Export AX3 screenshots
+        if: always()
+        run: |
+          mkdir -p screenshots-ax3
+          xcrun xcresulttool export attachments \
+            --path TestResultsAX3.xcresult \
+            --output-path screenshots-ax3 || true
+          find screenshots-ax3 -type f | head -50 || true
+
+      - name: Upload AX3 screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots-ax3
+          path: screenshots-ax3
+          if-no-files-found: warn
+          retention-days: 14

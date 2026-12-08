@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1B2C3D4E5F6000000AA0002 /* ScaledFont.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000AA0001 /* ScaledFont.swift */; };
+		A1B2C3D4E5F6000000AA0004 /* DynamicTypeScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000AA0003 /* DynamicTypeScreenshots.swift */; };
 		A1B2C3D4E5F600000000000F /* MarvelChecklistApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000000D /* MarvelChecklistApp.swift */; };
 		A1B2C3D4E5F6000000000010 /* AppData in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000000E /* AppData */; };
 		A1B2C3D4E5F6000000000021 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000000020 /* Models.swift */; };
@@ -74,6 +76,8 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXFileReference section */
+		A1B2C3D4E5F6000000AA0001 /* ScaledFont.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScaledFont.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6000000AA0003 /* DynamicTypeScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DynamicTypeScreenshots.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600000000000C /* MarvelChecklist.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MarvelChecklist.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F600000000000D /* MarvelChecklistApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarvelChecklistApp.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600000000000E /* AppData */ = {isa = PBXFileReference; lastKnownFileType = folder; path = AppData; sourceTree = SOURCE_ROOT; };
@@ -180,6 +184,7 @@
 			isa = PBXGroup;
 			children = (
 				A1B2C3D4E5F600000000000D /* MarvelChecklistApp.swift */,
+				A1B2C3D4E5F6000000AA0001 /* ScaledFont.swift */,
 				A1B2C3D4E5F6000000000020 /* Models.swift */,
 				A1B2C3D4E5F6000000000022 /* Library.swift */,
 				A1B2C3D4E5F6000000000024 /* ShelfView.swift */,
@@ -223,6 +228,7 @@
 			isa = PBXGroup;
 			children = (
 				A1B2C3D4E5F6000000000033 /* ScreenshotTests.swift */,
+				A1B2C3D4E5F6000000AA0003 /* DynamicTypeScreenshots.swift */,
 			);
 			path = MarvelChecklistUITests;
 			sourceTree = "<group>";
@@ -410,6 +416,7 @@
 		A1B2C3D4E5F6000000D00066 /* GCDAsyncUdpSocket.m in Sources */,
 		A1B2C3D4E5F6000000D00067 /* DLNABridge.m in Sources */,
 		A1B2C3D4E5F6000000D000BE /* DLNACast.swift in Sources */,
+		A1B2C3D4E5F6000000AA0002 /* ScaledFont.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -418,6 +425,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F6000000000034 /* ScreenshotTests.swift in Sources */,
+				A1B2C3D4E5F6000000AA0004 /* DynamicTypeScreenshots.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

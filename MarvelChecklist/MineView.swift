@@ -429,7 +429,7 @@ struct MineView: View {
                 .foregroundColor(Theme.sub)
                 .frame(width: 18)
             Text(title)
-                .font(.system(size: 13))
+                .scaledFont(13)   /* B 档批次 0 试水：唯一一处换成 ScaledFont，默认档位下视觉与原 .system(size: 13) 完全一致 */
                 .foregroundColor(Theme.text)
             Spacer()
             Text(value)
