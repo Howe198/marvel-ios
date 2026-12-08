@@ -147,25 +147,36 @@ const rowCode = codeOf(read('ItemRowView.swift'));
 ok(!/\.system\(size:/.test(rowCode), 'ItemRowView 里 .system(size:) 字面量归零（12 处全换，含原 `large ? 34 : 15` 内联三元）');
 const rowScaled = (rowCode.match(/\.scaledFont\(/g) || []).length;
 ok(rowScaled === 12, `ItemRowView 里 scaledFont ${rowScaled} 处（应为 12）`);
-/* 8 个 @ScaledMetric 基准（7 个旧常量 + 占位符） */
-const anchors = ['basePosterW', 'basePosterH', 'baseTitleSize', 'baseMetaSize', 'badgeBase',
+/* 6 个 @ScaledMetric 基准（海报宽高已改回固定，见下方「海报不跟随缩放」） */
+const anchors = ['baseTitleSize', 'baseMetaSize', 'badgeBase',
   'baseCircleSize', 'baseChevronSize', 'placeholderBase'];
 const missingAnchors = anchors.filter((a) => !rowCode.includes(`private var ${a}: CGFloat = `));
-ok(missingAnchors.length === 0, `8 个 @ScaledMetric 基准都在${missingAnchors.length ? '，缺：' + missingAnchors.join(',') : ''}`);
-ok((rowCode.match(/@ScaledMetric\(relativeTo: \.[a-z0-9]+\)/g) || []).length === 8,
-  '@ScaledMetric 相对档位写满 8 处');
+ok(missingAnchors.length === 0, `6 个 @ScaledMetric 基准都在${missingAnchors.length ? '，缺：' + missingAnchors.join(',') : ''}`);
+ok((rowCode.match(/@ScaledMetric\(relativeTo: \.[a-z0-9]+\)/g) || []).length === 6,
+  '@ScaledMetric 相对档位写满 6 处');
 /* large / 小行的比例按原比值表达，而不是减 1 或拍脑袋取整 */
-const ratios = ['CGFloat(112) / 42', 'CGFloat(168) / 60', 'CGFloat(17) / 14', 'CGFloat(12) / 11', 'CGFloat(22) / 19', 'CGFloat(14) / 12', 'CGFloat(15) / 34'];
-ok(ratios.every((r) => rowCode.includes(r)), '大小行比例沿用原比值（CGFloat(112)/42、168/60、17/14、12/11、22/19、14/12、15/34）');
+const ratios = ['CGFloat(17) / 14', 'CGFloat(12) / 11', 'CGFloat(22) / 19', 'CGFloat(14) / 12', 'CGFloat(15) / 34'];
+ok(ratios.every((r) => rowCode.includes(r)), '大小行比例沿用原比值（CGFloat(17)/14、12/11、22/19、14/12、15/34）');
 /* 硬约束 1：角标任何档位不得低于 11pt */
 ok(/private var badgeSize: CGFloat \{ max\(11, large \? badgeBase : badgeBase - 1\) \}/.test(rowCode),
   'badgeSize 用 max(11, …) 夹下限（xSmall 档也不会掉到 11pt 以下）');
 /* 其余常量都夹了「不小于原值」的下限 */
 ok(/max\(11, baseMetaSize\)/.test(rowCode) && /max\(14, baseTitleSize\)/.test(rowCode) &&
   /max\(15, placeholderBase/.test(rowCode), '字号类都夹了最小下限（meta 11 / title 14 / 占位 15）');
-ok(/sized\(max\(42, basePosterW\), ratio: CGFloat\(112\) \/ 42\)/.test(rowCode) && /max\(60, basePosterH\)/.test(rowCode) &&
-  /max\(19, baseCircleSize\)/.test(rowCode) && /max\(12, baseChevronSize\)/.test(rowCode),
-  '海报 / 圆圈 / chevron 不会被小档位缩回去');
+ok(/max\(19, baseCircleSize\)/.test(rowCode) && /max\(12, baseChevronSize\)/.test(rowCode),
+  '圆圈 / chevron 不会被小档位缩回去');
+/* 硬约束 5（批次 1 修复，海报不跟随 Dynamic Type）：
+ * AX3 实测海报挂 @ScaledMetric 后从 112pt 涨到 241pt，把文字列从 171pt 挤到 42pt，
+ * 40pt 片名只够放一个汉字 → 整行变竖排单字、字形被横向切掉一半。
+ * 图片放大不增加可读性，只会把文字挤没。必须锁死固定值。 */
+ok(/private var posterW: CGFloat \{ large \? 112 : 42 \}/.test(rowCode) &&
+  /private var posterH: CGFloat \{ large \? 168 : 60 \}/.test(rowCode),
+  '海报宽高是固定值（large ? 112 : 42 / large ? 168 : 60），不跟随缩放');
+ok(!/basePosterW|basePosterH/.test(rowCode),
+  '海报不再有 @ScaledMetric 基准（basePosterW / basePosterH 已移除）');
+ok(/basePosterW|basePosterH/.test(read('ItemRowView.swift')) === false ||
+  /海报宽高\*\*不跟随 Dynamic Type\*\*/.test(read('ItemRowView.swift')),
+  '海报不跟随缩放的原因写进了注释（批次 2–6 的同类元素照此口径）');
 /* 硬约束 2：同一视觉行不能混用 scaledFont 与固定字号 —— 角标那行的「豆瓣 X.X」也换了 */
 ok(/Text\("豆瓣 [^"]*RateText\.one\(item\.douban\)[^"]*"\)\n\s*\.scaledFont\(unscaled: metaSize\)/.test(rowCode),
   '角标同行的「豆瓣 X.X」也是 scaledFont（硬约束 2）');

@@ -50,15 +50,15 @@ struct ItemRowView: View {
 
     /* ---- B 档批次 1：尺寸常量跟随系统 Dynamic Type ----
      * `@ScaledMetric` 是属性包装器，只能声明成存储属性，所以先在下面这些基准值上挂包装器，
-     * 再由计算属性派生 —— 大行 / 小行的比例关系（112/42、168/60、17/14 …）一点没丢。
+     * 再由计算属性派生 —— 大行 / 小行的比例关系（17/14、12/11 …）一点没丢。
      * 每个计算属性都夹了「至少等于原值」的下限：小档位（xSmall / Small）下 @ScaledMetric
      * 会返回比基准更小的数，不夹的话角标 / 小字会掉回 HIG 下限以下（A 档刚把角标补到 11pt）。
-     * 基准取小行的原值（42 / 60 / 14 / 11 / 19 / 12 / 15），大行按原设计比例放大。
+     * 基准取小行的原值（14 / 11 / 19 / 12 / 15），大行按原设计比例放大。
      *
      * ⚠️ 下面这些派生值**已经缩放过**，交给 `.scaledFont(unscaled:)` —— 不能用 `.scaledFont(_:)`，
-     * 那个会当成未缩放基准再乘一次系数（AX3 下实测过度放大约 1.91 倍）。 */
-    @ScaledMetric(relativeTo: .body) private var basePosterW: CGFloat = 42
-    @ScaledMetric(relativeTo: .body) private var basePosterH: CGFloat = 60
+     * 那个会当成未缩放基准再乘一次系数（AX3 下实测过度放大约 1.91 倍）。
+     *
+     * ⚠️ 海报宽高**故意不在这个清单里**：见下方 posterW / posterH 的注释。 */
     @ScaledMetric(relativeTo: .body) private var baseTitleSize: CGFloat = 14
     @ScaledMetric(relativeTo: .body) private var baseMetaSize: CGFloat = 11
     @ScaledMetric(relativeTo: .caption2) private var badgeBase: CGFloat = 12
@@ -67,14 +67,26 @@ struct ItemRowView: View {
     @ScaledMetric(relativeTo: .title2) private var placeholderBase: CGFloat = 34
 
     /* 大行尺寸：112×168 = 2:3，跟推荐页 3 列网格卡在 390pt 宽下的 114×171 基本对齐
-     * （差 2pt 是为了不把标题栏挤到换行）。比例由 `112/42`、`168/60` 这类原比值表达，
-     * 默认档位下算出来仍是 112×168 / 42×60。 */
+     * （差 2pt 是为了不把标题栏挤到换行）。比例由 `17/14`、`12/11` 这类原比值表达，
+     * 默认档位下算出来仍是原值。 */
     /// 大行按原设计比例放大、小行用原值。比例写成 `CGFloat(112) / 42` 这样的整数构造，
     /// 不写 2.6667 之类的小数近似（那是拍脑袋数），也不依赖 Double ↔ CGFloat 的隐式转换。
     private func sized(_ base: CGFloat, ratio: CGFloat) -> CGFloat { large ? base * ratio : base }
 
-    private var posterW: CGFloat { sized(max(42, basePosterW), ratio: CGFloat(112) / 42) }
-    private var posterH: CGFloat { sized(max(60, basePosterH), ratio: CGFloat(168) / 60) }
+    /* ⚠️ 海报宽高**不跟随 Dynamic Type**（批次 1 修复，AX3 截图实测）。
+     *
+     * 批次 1 一开始给海报也挂了 @ScaledMetric，AX3 下海报从 112pt 涨到 241pt，
+     * 把文字列从 171pt 挤到 42pt —— 40pt 的片名只够放一个汉字，整行变成竖排单字、
+     * 字形横向被切掉一半（实测墨迹宽 18pt / 高 32.3pt，正常汉字应近似方形）。
+     *
+     * Dynamic Type 是给文字的：海报是图片，放大它不增加任何可读性，只会把文字挤没。
+     * 改回固定值后 AX3 文字列恢复到 171pt，40pt 字号下约 4 字/行，布局回到完好状态。
+     * 默认档位本来就是 112×168 / 42×60，这次改动对默认档位零影响。
+     *
+     * 这条口径对批次 2–6 同样适用：图片容器、头像、角标底色块等非文字元素
+     * 一律不挂 @ScaledMetric。 */
+    private var posterW: CGFloat { large ? 112 : 42 }
+    private var posterH: CGFloat { large ? 168 : 60 }
     private var titleSize: CGFloat { sized(max(14, baseTitleSize), ratio: CGFloat(17) / 14) }
     /* 正文类最小 11pt（HIG 下限）。默认档位 11 / 12，大行仍是 +1 的层级差。 */
     private var metaSize: CGFloat { sized(max(11, baseMetaSize), ratio: CGFloat(12) / 11) }
