@@ -92,7 +92,7 @@ struct WatchlistView: View {
                             if !watchlist.entries.isEmpty {
                                 Text("列表存在本机，导出存档时会一并带走。")
                                     .font(.system(size: 10))
-                                    .foregroundColor(Theme.dim)
+                                    .foregroundColor(Theme.dimText)
                                     .padding(.top, 6)
                             }
                         }
@@ -155,12 +155,15 @@ struct WatchlistView: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 14))
                         .foregroundColor(Theme.dim)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .frame(minHeight: 44)
         .background(Theme.card)
         .clipShape(Capsule())
     }
@@ -216,7 +219,7 @@ struct WatchlistView: View {
                     .foregroundColor(Theme.text)
                 Text("点此重试。豆瓣搜索接口可能限流，隔几秒再试也行。")
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
@@ -243,13 +246,13 @@ struct WatchlistView: View {
                                 .lineLimit(1)
                             Text([s.year, s.isSeries ? "剧集" : "电影"].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.system(size: 10))
-                                .foregroundColor(Theme.dim)
+                                .foregroundColor(Theme.dimText)
                         }
                         Spacer()
                         if watchlist.contains(doubanId: s.id) || watchlist.contains(title: s.title) {
-                            Text("已在片单").font(.system(size: 10)).foregroundColor(Theme.dim)
+                            Text("已在片单").font(.system(size: 10)).foregroundColor(Theme.dimText)
                         } else {
-                            Text("＋ 加入").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.red)
+                            Text("＋ 加入").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.redText)
                         }
                     }
                     .padding(.vertical, 8)
@@ -277,12 +280,12 @@ struct WatchlistView: View {
                 if !updates.pending.isEmpty {
                     Text("\(updates.pending.count) 部有更新")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(Theme.red)
+                        .foregroundColor(Theme.redText)
                 }
                 if doneCount > 0 {
                     Text("已看 \(doneCount)")
                         .font(.system(size: 11))
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.dimText)
                 }
             }
         }
@@ -297,7 +300,7 @@ struct WatchlistView: View {
                 .foregroundColor(Theme.text)
             Text("用本页顶部的搜索框搜片名 → 点开详情 → 「加入我的片单」。")
                 .font(.system(size: 12))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -332,14 +335,14 @@ private struct WatchRow: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(entry.title)
                                 .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(done ? Theme.dim : Theme.text)
+                                .foregroundColor(done ? Theme.dimText : Theme.text)
                                 .lineLimit(2)
                             let bits = [entry.year, entry.type, entry.d.isEmpty ? "" : "豆瓣 \(RateText.one(entry.d))"]
                                 .filter { !$0.isEmpty }
                             if !bits.isEmpty {
                                 Text(bits.joined(separator: " · "))
                                     .font(.system(size: 10))
-                                    .foregroundColor(Theme.dim)
+                                    .foregroundColor(Theme.dimText)
                                     .lineLimit(1)
                             }
                             if !entry.note.isEmpty {
@@ -362,16 +365,22 @@ private struct WatchRow: View {
                     Image(systemName: done ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 20))
                         .foregroundColor(done ? Theme.red : Theme.dim)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(done ? "打卡：取消已看" : "打卡：标记已看")
+                .accessibilityAddTraits(done ? .isSelected : [])
 
                 Button(action: onDelete) {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(Theme.dim)
-                        .padding(6)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("从片单移除")
             }
 
             // 更新提示放在内容行下面：不挤占片名，也不让「点掉」和进详情抢手势。
@@ -381,10 +390,10 @@ private struct WatchRow: View {
                         Circle().fill(Theme.red).frame(width: 6, height: 6)
                         Text("更新到第 \(up) 集")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(Theme.red)
+                            .foregroundColor(Theme.redText)
                         Text("点掉")
-                            .font(.system(size: 9))
-                            .foregroundColor(Theme.dim)
+                            .font(.system(size: 11))
+                            .foregroundColor(Theme.dimText)
                     }
                     .padding(.vertical, 1)
                     .contentShape(Rectangle())

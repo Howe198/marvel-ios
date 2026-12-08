@@ -54,7 +54,7 @@ struct TopicDetailView: View {
 
                         Text("各清单进度独立记录，不会互相影响；数据都存在本机。")
                             .font(.system(size: 11))
-                            .foregroundColor(Theme.dim)
+                            .foregroundColor(Theme.dimText)
                             .padding(.top, 6)
                             .padding(.horizontal, 2)
                     }
@@ -151,7 +151,7 @@ struct TopicDetailView: View {
 
                     Text("\(MarvelCountdown.releaseText) · 日期与首页、小程序同一份")
                         .font(.system(size: 10))
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.dimText)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
@@ -250,7 +250,7 @@ struct TopicDetailView: View {
             if !parts.isEmpty {
                 Text(parts.joined(separator: " · "))
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -62,6 +62,7 @@ struct VodSourcesView: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityLabel("新增点播源")
                 }
             }
             if !store.activeSources.isEmpty {
@@ -115,7 +116,7 @@ struct VodSourcesView: View {
             if !sub.settings.url.isEmpty {
                 Text(sub.settings.url)
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .lineLimit(2)
                     .textSelection(.enabled)
             }
@@ -164,7 +165,7 @@ struct VodSourcesView: View {
                 .foregroundColor(Theme.text)
             Text("点右上角 + 添加接口地址；保存后会自动检测一次，失败也允许保存并如实显示状态。")
                 .font(.system(size: 11))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -178,7 +179,7 @@ struct VodSourcesView: View {
                 .foregroundColor(Theme.text)
             Text("App 不内置任何源地址。点右上角 +，填一个你有权访问的 MacCMS 接口地址（通常以 api.php/provide/vod/ 或 apijson.php 结尾）。")
                 .font(.system(size: 12))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
             Text("有清单链接或现成的一串地址？点右上角「导入」，一次批量添加并自动检测。")
                 .font(.system(size: 11))
@@ -205,7 +206,7 @@ struct VodSourcesView: View {
 
             Text(s.base)
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .lineLimit(2)
                 .textSelection(.enabled)
 
@@ -216,14 +217,14 @@ struct VodSourcesView: View {
                 if s.origin == .subscription {
                     Text("恢复启用后，清单再次移出它时仍会被停用；想永久保留请转为手动源。")
                         .font(.system(size: 10))
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.dimText)
                 }
             }
 
             if let t = s.checkedAt, s.status != .checking {
                 Text("上次检测 \(timeText(t))")
-                    .font(.system(size: 9))
-                    .foregroundColor(Theme.dim)
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dimText)
             }
 
             HStack(spacing: 16) {
@@ -244,7 +245,7 @@ struct VodSourcesView: View {
                     pendingDelete = s
                     showDeleteConfirm = true
                 }
-                .foregroundColor(Theme.red)
+                .foregroundColor(Theme.redText)
             }
             .font(.system(size: 11, weight: .medium))
             .buttonStyle(.plain)
@@ -257,7 +258,7 @@ struct VodSourcesView: View {
 
     private func originBadge(_ o: VodSourceOrigin) -> some View {
         Text(o.text)
-            .font(.system(size: 9, weight: .medium))
+            .font(.system(size: 11, weight: .medium))
             .foregroundColor(o == .subscription ? Theme.orange : Theme.sub)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -268,7 +269,7 @@ struct VodSourcesView: View {
     private func statusBadge(_ st: VodStatus) -> some View {
         let color = statusColor(st)
         return Text(st.text)
-            .font(.system(size: 9, weight: .medium))
+            .font(.system(size: 11, weight: .medium))
             .foregroundColor(color)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -280,9 +281,9 @@ struct VodSourcesView: View {
         switch st {
         case .ok: return Color(red: 0.35, green: 0.72, blue: 0.50)
         case .unreachable: return Theme.orange
-        case .invalid: return Theme.red
+        case .invalid: return Theme.redText
         case .checking: return Theme.sub
-        case .unknown: return Theme.dim
+        case .unknown: return Theme.dimText
         }
     }
 
@@ -295,7 +296,7 @@ struct VodSourcesView: View {
     private var legalNote: some View {
         Text("App 不内置、也不分发任何源地址。订阅链接指向的清单由你自己维护，App 只按链接同步；可随时清空链接只用手动源。源配置只存本机，不随存档导出/导入。")
             .font(.system(size: 10))
-            .foregroundColor(Theme.dim)
+            .foregroundColor(Theme.dimText)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 6)
     }

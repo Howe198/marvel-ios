@@ -297,12 +297,15 @@ struct HotView: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 14))
                         .foregroundColor(Theme.dim)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .frame(minHeight: 44)
         .background(Theme.card)
         .clipShape(Capsule())
     }
@@ -398,7 +401,7 @@ struct HotView: View {
                     .foregroundColor(Theme.text)
                 Text("点此重试。豆瓣搜索接口可能限流，隔几秒再试也行。")
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
@@ -426,13 +429,13 @@ struct HotView: View {
                                 .lineLimit(1)
                             Text([s.year, s.isSeries ? "剧集" : "电影"].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.system(size: 10))
-                                .foregroundColor(Theme.dim)
+                                .foregroundColor(Theme.dimText)
                         }
                         Spacer()
                         if watchlist.contains(doubanId: s.id) || watchlist.contains(title: s.title) {
-                            Text("已在片单").font(.system(size: 10)).foregroundColor(Theme.dim)
+                            Text("已在片单").font(.system(size: 10)).foregroundColor(Theme.dimText)
                         } else {
-                            Text("＋ 加入").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.red)
+                            Text("＋ 加入").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.redText)
                         }
                     }
                     .padding(.vertical, 8)
@@ -460,11 +463,11 @@ struct HotView: View {
             HStack(spacing: 5) {
                 Text("来自点播源")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(Theme.red)
+                    .foregroundColor(Theme.redText)
                 Text(sugFailed ? "豆瓣搜索没连上，下面是点播源的直查结果"
                                : "豆瓣没有结果，下面是点播源的直查结果")
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                 Spacer()
             }
             .padding(.bottom, 6)
@@ -484,13 +487,13 @@ struct HotView: View {
                             Text([m.year, "\(m.items.count) 个源"].filter { !$0.isEmpty }
                                     .joined(separator: " · "))
                                 .font(.system(size: 10))
-                                .foregroundColor(Theme.dim)
+                                .foregroundColor(Theme.dimText)
                                 .lineLimit(1)
                         }
                         Spacer()
                         Text("播放")
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(Theme.red)
+                            .foregroundColor(Theme.redText)
                     }
                     .padding(.vertical, 7)
                     .contentShape(Rectangle())
@@ -515,7 +518,7 @@ struct HotView: View {
             ProgressView().scaleEffect(0.7).tint(Theme.dim)
             Text("豆瓣没有结果，正在查 \(vodSources.activeSources.count) 个点播源…")
                 .font(.system(size: 11))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
             Spacer()
         }
         .padding(.horizontal, 12)
@@ -638,7 +641,7 @@ struct HotView: View {
                     Button { Task { await refresh(force: true) } } label: {
                         Text(atText)
                             .font(.system(size: 10))
-                            .foregroundColor(Theme.dim)
+                            .foregroundColor(Theme.dimText)
                     }
                     .buttonStyle(.plain)
                     .disabled(s.loading)
@@ -667,13 +670,13 @@ struct HotView: View {
 
             // 三连判断的顺序不能换：loading → failed → 真空
             if s.loading && s.items.isEmpty {
-                hint("正在加载…", color: Theme.dim) {}
+                hint("正在加载…", color: Theme.dimText) {}
             } else if s.failed {
-                hint("这个板块没拉到内容 · 点此重试", color: Theme.red) {
+                hint("这个板块没拉到内容 · 点此重试", color: Theme.redText) {
                     Task { await retrySection(s.key) }
                 }
             } else if s.items.isEmpty {
-                hint("这个小标题下暂时没有 7.5 分以上的", color: Theme.dim) {}
+                hint("这个小标题下暂时没有 7.5 分以上的", color: Theme.dimText) {}
             } else {
                 if s.stale {
                     hint("没拉到最新的 · 显示上次结果（点此重试）", color: Theme.orange) {
@@ -741,7 +744,7 @@ struct HotView: View {
                     .foregroundColor(Theme.text)
                 Text("检查网络后点此重试。豆瓣接口可能限流，隔一两分钟再试也行。")
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
@@ -755,7 +758,7 @@ struct HotView: View {
     private var footerNote: some View {
         Text("热门与短评来自豆瓣公开接口，与豆瓣无官方关联；评分仅供参考。拉不到时会显示上次结果或重试入口。")
             .font(.system(size: 10))
-            .foregroundColor(Theme.dim)
+            .foregroundColor(Theme.dimText)
             .padding(.top, 4)
     }
 
@@ -864,7 +867,7 @@ struct HotView: View {
             }
             Text("短评来自豆瓣公开接口；取不到的行会写明「短评没取到」，不会演成「这部片没有短评」。")
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
         }
         .padding(12)
         .background(Theme.card)
@@ -891,18 +894,18 @@ struct HotView: View {
                     } label: {
                         Text(row.open ? "收起" : "展开")
                             .font(.system(size: 10))
-                            .foregroundColor(Theme.red)
+                            .foregroundColor(Theme.redText)
                     }
                     .buttonStyle(.plain)
                 }
             }
             switch row.state {
             case .loading, .idle:
-                Text("短评加载中…").font(.system(size: 10)).foregroundColor(Theme.dim)
+                Text("短评加载中…").font(.system(size: 10)).foregroundColor(Theme.dimText)
             case .fail:
                 Text("短评没取到").font(.system(size: 10)).foregroundColor(Theme.orange)
             case .none:
-                Text("这部还没有短评").font(.system(size: 10)).foregroundColor(Theme.dim)
+                Text("这部还没有短评").font(.system(size: 10)).foregroundColor(Theme.dimText)
             case .ok:
                 if row.open {
                     ForEach(row.comments.prefix(10)) { c in
@@ -913,8 +916,8 @@ struct HotView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             if !c.author.isEmpty {
                                 Text("— " + c.author)
-                                    .font(.system(size: 9))
-                                    .foregroundColor(Theme.dim)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(Theme.dimText)
                             }
                         }
                         .padding(.vertical, 2)
@@ -1022,7 +1025,7 @@ private struct HotCard: View {
             .overlay(alignment: .topTrailing) {
                 if land.done {
                     Text("✓")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(.white)
                         .padding(3)
                         .background(Theme.red)
@@ -1034,12 +1037,12 @@ private struct HotCard: View {
 
             Text(item.title)
                 .font(.system(size: 10))
-                .foregroundColor(land.done ? Theme.dim : Theme.text)
+                .foregroundColor(land.done ? Theme.dimText : Theme.text)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
 
             Text(item.rate.isEmpty ? "—" : RateText.one(item.rate))
-                .font(.system(size: 9))
+                .font(.system(size: 11))
                 .foregroundColor(Theme.sub)
                 .monospacedDigit()
         }

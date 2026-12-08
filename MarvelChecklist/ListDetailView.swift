@@ -89,7 +89,7 @@ struct ListDetailView: View {
                              ? "还没有添加影片 —— 回首页或「我的片单」页顶部的搜索框搜片名，进详情页点「加入我的片单」。"
                              : "这个清单还没有条目。")
                             .font(.system(size: 12))
-                            .foregroundColor(Theme.dim)
+                            .foregroundColor(Theme.dimText)
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
                     }
@@ -127,11 +127,11 @@ struct ListDetailView: View {
                 if !list.hero.date.isEmpty {
                     Text(list.hero.date)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(Theme.red)
+                        .foregroundColor(Theme.redText)
                 }
                 Text("已看 \(doneCount) / \(rows.count)")
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .monospacedDigit()
             }
             .padding(.top, 2)
@@ -149,7 +149,7 @@ struct ListDetailView: View {
             Spacer(minLength: 6)
             Text("\(visibleRows.count) 部")
                 .font(.system(size: 11))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .monospacedDigit()
         }
         .padding(.horizontal, 16)
@@ -180,7 +180,7 @@ struct ListDetailView: View {
             Spacer()
             Text("\(count) 部")
                 .font(.system(size: 11))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .monospacedDigit()
         }
         .padding(.horizontal, 16)

@@ -255,14 +255,14 @@ struct HomeDetailView: View {
                 if let i = item, !i.en.isEmpty {
                     Text(i.en)
                         .font(.system(size: 11))
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.dimText)
                         .lineLimit(2)
                 }
 
                 if let i = item, !i.tierLabel.isEmpty {
                     Text(i.tierLabel)
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(Theme.red)
+                        .foregroundColor(Theme.redText)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Theme.red.opacity(0.14))
@@ -278,7 +278,7 @@ struct HomeDetailView: View {
         HStack(alignment: .top, spacing: 5) {
             Text(label)
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .fixedSize()
             Text(value)
                 .font(.system(size: 11))
@@ -383,11 +383,11 @@ struct HomeDetailView: View {
                     HStack {
                         Text(seasonLine)
                             .font(.system(size: 10))
-                            .foregroundColor(Theme.dim)
+                            .foregroundColor(Theme.dimText)
                         Spacer()
                         Text("\(episodePctInt)%")
                             .font(.system(size: 10))
-                            .foregroundColor(Theme.dim)
+                            .foregroundColor(Theme.dimText)
                             .monospacedDigit()
                     }
 
@@ -400,7 +400,7 @@ struct HomeDetailView: View {
                             Spacer()
                             Text("点第 N 集自动补齐前面")
                                 .font(.system(size: 10))
-                                .foregroundColor(Theme.dim)
+                                .foregroundColor(Theme.dimText)
                         }
                         seasonTabs
                         seasonHeader(ctx)
@@ -423,12 +423,12 @@ struct HomeDetailView: View {
                         // 搜索候选还没加入片单：逐集状态没有落点，先说清入口，不摆假按钮。
                         Text("加入我的片单后可逐集打卡。")
                             .font(.system(size: 10))
-                            .foregroundColor(Theme.dim)
+                            .foregroundColor(Theme.dimText)
                     }
                 } else {
                     Text("这条没有季集数据，豆瓣详情也没返回集数，暂时算不出已看进度。")
                         .font(.system(size: 10))
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.dimText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -470,7 +470,7 @@ struct HomeDetailView: View {
             Text((seasonList.count > 1 ? "第 \(currentSeason) 季 " : "")
                  + "\(currentSeasonDone)/\(currentSeasonEps)")
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .monospacedDigit()
             Spacer()
             Button {
@@ -479,7 +479,7 @@ struct HomeDetailView: View {
             } label: {
                 Text("本季全看")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(Theme.red)
+                    .foregroundColor(Theme.redText)
             }
             .buttonStyle(.plain)
             Button {
@@ -488,7 +488,7 @@ struct HomeDetailView: View {
             } label: {
                 Text("全部取消")
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
             }
             .buttonStyle(.plain)
         }
@@ -541,7 +541,7 @@ struct HomeDetailView: View {
                 } else if !vodSources.activeSources.isEmpty {
                     Text("\(vodSources.activeSources.count) 个源")
                         .font(.system(size: 10))
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.dimText)
                 }
             }
 
@@ -562,7 +562,7 @@ struct HomeDetailView: View {
                                 .foregroundColor(Theme.text)
                             Text(mark.remainText + " · 从上次位置接着播")
                                 .font(.system(size: 10))
-                                .foregroundColor(Theme.dim)
+                                .foregroundColor(Theme.dimText)
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
@@ -585,7 +585,7 @@ struct HomeDetailView: View {
                     .foregroundColor(Theme.sub)
                 Text("在线播放需要你自己添加点播源；App 不内置任何源地址。")
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
                 NavigationLink {
                     VodSourcesView()
@@ -602,7 +602,7 @@ struct HomeDetailView: View {
             } else if playbackLoading && playback.isEmpty {
                 Text("正在查询 \(vodSources.activeSources.count) 个源…")
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
             } else if let sp = selectedPlayback {
                 sourceTabs
                 sourceContent(sp)
@@ -613,14 +613,14 @@ struct HomeDetailView: View {
                     .foregroundColor(Theme.sub)
                 Text("已查 \(vodSources.activeSources.count) 个源，没有片名完全一致的结果。")
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                 failureNotes
                 Button {
                     Task { await queryPlayback(force: true) }
                 } label: {
                     Text("重新查询")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(Theme.red)
+                        .foregroundColor(Theme.redText)
                 }
                 .buttonStyle(.plain)
             }
@@ -628,7 +628,7 @@ struct HomeDetailView: View {
             if !playError.isEmpty {
                 Text(playError)
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.red)
+                    .foregroundColor(Theme.redText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -702,7 +702,7 @@ struct HomeDetailView: View {
         if sp.candidates.count > 1 && selectedVodId == nil {
             Text("这个源有 \(sp.candidates.count) 条同名结果，先选一条：")
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
             ForEach(sp.candidates) { item in
                 Button {
                     selectedVodId = item.vodId
@@ -717,12 +717,12 @@ struct HomeDetailView: View {
                         if !item.year.isEmpty {
                             Text(item.year)
                                 .font(.system(size: 10))
-                                .foregroundColor(Theme.dim)
+                                .foregroundColor(Theme.dimText)
                         }
                         Spacer(minLength: 4)
                         Text("选这条")
                             .font(.system(size: 10))
-                            .foregroundColor(Theme.red)
+                            .foregroundColor(Theme.redText)
                     }
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
@@ -745,7 +745,7 @@ struct HomeDetailView: View {
             if lines.isEmpty {
                 Text("这个源返回的条目没有播放地址。")
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
             } else {
                 if lines.count > 1 {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -775,7 +775,7 @@ struct HomeDetailView: View {
                 if eps.isEmpty {
                     Text("这条线路没有可播放的集。")
                         .font(.system(size: 10))
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.dimText)
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5),
                               spacing: 6) {
@@ -1033,7 +1033,7 @@ struct HomeDetailView: View {
         } else if detailLoading {
             HStack(spacing: 6) {
                 ProgressView().scaleEffect(0.6).tint(Theme.dim)
-                Text("正在取简介…").font(.system(size: 11)).foregroundColor(Theme.dim)
+                Text("正在取简介…").font(.system(size: 11)).foregroundColor(Theme.dimText)
             }
         }
     }

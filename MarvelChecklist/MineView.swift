@@ -99,7 +99,7 @@ struct MineView: View {
             }
             Text("看片时长 = 已看影片的官方片长相加（估算），App 并不记录你的实际观看时间。")
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
         }
@@ -115,7 +115,7 @@ struct MineView: View {
                 .minimumScaleFactor(0.7)
             Text(label)
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
         }
         .frame(maxWidth: .infinity)
     }
@@ -142,7 +142,7 @@ struct MineView: View {
             } else {
                 Text("这个月还没看完任何一部。勾掉一部，这里就有数了。")
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
             }
         }
     }
@@ -158,7 +158,7 @@ struct MineView: View {
             if recent.isEmpty {
                 Text("还没有播放记录。在详情页点一集开始看，这里就会记下看到哪儿。")
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(recent) { m in
@@ -166,7 +166,7 @@ struct MineView: View {
                 }
                 Text("只记「看到第几秒」用来续播；打卡仍按 90% 弹确认，跟这里无关。")
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
             }
@@ -196,7 +196,7 @@ struct MineView: View {
                 recentRowLabel(m)
                 Text("已不在清单里")
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
             }
         }
     }
@@ -212,7 +212,7 @@ struct MineView: View {
                     .lineLimit(1)
                 Text(m.lineText)
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -282,7 +282,7 @@ struct MineView: View {
             if pool.isEmpty {
                 Text("没有没看过的片了。去片单加几部，或者把清单里看过的勾掉一些。")
                     .font(.system(size: 11))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let pick = tonight {
                 HStack(spacing: 10) {
@@ -296,7 +296,7 @@ struct MineView: View {
                         if !pick.sub.isEmpty {
                             Text(pick.sub)
                                 .font(.system(size: 10))
-                                .foregroundColor(Theme.dim)
+                                .foregroundColor(Theme.dimText)
                                 .lineLimit(1)
                         }
                     }
@@ -347,7 +347,7 @@ struct MineView: View {
                 .accessibilityIdentifier("tonight-roll")
                 Text("从没看过的条目里随机抽一部，抽中了点进去就能播。")
                     .font(.system(size: 10))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -390,7 +390,7 @@ struct MineView: View {
 
             Text("App 不内置任何源地址；源由你自己添加，只存本机，不随存档导出。")
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
         }
@@ -416,7 +416,7 @@ struct MineView: View {
 
             Text("格式与小程序「备份与迁移」完全相同：这里导出的 JSON 能在小程序里导入，小程序导出的也能在这里导入。导出走系统分享，导入走文件选择；只装勾选、彩蛋、季集与自建片单，不装缓存与设置。")
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
         }
@@ -434,7 +434,7 @@ struct MineView: View {
             Spacer()
             Text(value)
                 .font(.system(size: 11))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(Theme.dim)
@@ -451,7 +451,7 @@ struct MineView: View {
         guard let p = pending else { return "" }
         let lines = Archive.preview(p).joined(separator: "\n")
         return importMode == "replace"
-            ? "会把本机现有记录全部替换成备份里的内容。\n\n\(lines)"
+            ? "覆盖会清空本机现有的全部片单和打卡记录，无法撤销。随后写入备份里的内容。\n\n\(lines)"
             : "只补缺失记录，不删本机已有的；同一作品保留较晚的完成时间。\n\n\(lines)"
     }
 
@@ -583,8 +583,8 @@ struct MineView: View {
                     VStack(spacing: 3) {
                         Text(b.icon).font(.system(size: 20)).opacity(b.got ? 1 : 0.28)
                         Text(b.name)
-                            .font(.system(size: 9))
-                            .foregroundColor(b.got ? Theme.text : Theme.dim)
+                            .font(.system(size: 11))
+                            .foregroundColor(b.got ? Theme.text : Theme.dimText)
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
                     }
@@ -596,7 +596,7 @@ struct MineView: View {
             }
             Text("灰的是还没拿到的。同一枚徽章在任一片单里达成即点亮，规则与小程序 utils/stats.js 一致。")
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
         }
@@ -616,7 +616,7 @@ struct MineView: View {
             .buttonStyle(.plain)
             Text("所有数据都存在本机（UserDefaults），不上传服务器；卸载即丢失，换机请先导出存档。本 App 与漫威、迪士尼、豆瓣等平台均无官方关联。")
                 .font(.system(size: 10))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
         }
@@ -639,7 +639,7 @@ struct Card<Content: View>: View {
                 if !sub.isEmpty {
                     Text(sub)
                         .font(.system(size: 11))
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.dimText)
                 }
             }
             content()

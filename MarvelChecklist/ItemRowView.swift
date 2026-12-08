@@ -119,7 +119,7 @@ struct ItemRowView: View {
             if !introText.isEmpty {
                 Text(introText)
                     .font(.system(size: 12))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .lineSpacing(2)
                     .lineLimit(introOpen ? nil : 3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -129,7 +129,7 @@ struct ItemRowView: View {
                 } label: {
                     Text(introOpen ? "收起" : "展开")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(Theme.red)
+                        .foregroundColor(Theme.redText)
                         .padding(.vertical, 2)
                         .contentShape(Rectangle())
                 }
@@ -150,25 +150,25 @@ struct ItemRowView: View {
              * 不截成一行、也不缩字号硬塞；大行再补 fixedSize 让两行都排得下。 */
             Text(item.title)
                 .font(.system(size: titleSize, weight: .medium))
-                .foregroundColor(done ? Theme.dim : Theme.text)
+                .foregroundColor(done ? Theme.dimText : Theme.text)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             if !item.metaBase.isEmpty {
                 Text(item.metaBase)
                     .font(.system(size: metaSize))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .lineLimit(1)
             }
             /* 季集单独一行：这一行不再和片长抢宽度，「3 季 · 26 集」能显示完整。 */
             if showsEpisodes {
                 Text(seasonsLine)
                     .font(.system(size: metaSize))
-                    .foregroundColor(Theme.dim)
+                    .foregroundColor(Theme.dimText)
                     .lineLimit(1)
                 Text("已看 \(epDone) / \(epTotal) 集")
                     .font(.system(size: metaSize, weight: .medium))
-                    .foregroundColor(epDone > 0 ? Theme.red : Theme.sub)
+                    .foregroundColor(epDone > 0 ? Theme.redText : Theme.sub)
                     .monospacedDigit()
             }
             HStack(spacing: 8) {
@@ -206,6 +206,8 @@ struct ItemRowView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("item-check-circle")
+        .accessibilityLabel(done ? "打卡：取消已看" : "打卡：标记已看")
+        .accessibilityAddTraits(done ? .isSelected : [])
     }
 
     private var chevron: some View {
@@ -283,7 +285,7 @@ struct ItemRowView: View {
     /// 档位角标：必看 / 选看（星战是数据里的主线 / 衍生）。
     /// must 用主色、其余用灰；扁平清单的「待看」也走这一套，不再是一行灰字。
     private var tierBadge: some View {
-        let tint = item.tier == "must" ? Theme.red : Theme.sub
+        let tint = item.tier == "must" ? Theme.redText : Theme.sub
         return Text(item.tierLabel)
             .font(.system(size: badgeSize, weight: .medium))
             .foregroundColor(tint)

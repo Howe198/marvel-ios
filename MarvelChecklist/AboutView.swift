@@ -26,7 +26,7 @@ struct AboutView: View {
                             .foregroundColor(Theme.sub)
                         Text("本次改动：\(BuildInfo.note)")
                             .font(.system(size: 11))
-                            .foregroundColor(Theme.dim)
+                            .foregroundColor(Theme.dimText)
                     }
                     block("免责声明") {
                         Text("本 App 是一款个人作品，用于整理漫威影视作品的补片进度与私人待看清单，不提供在线播放与下载，也不与漫威、迪士尼、豆瓣、哔哩哔哩等任何平台存在官方关联；作品名称、Logo 及角色名归各自权利人所有。")

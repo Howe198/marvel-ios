@@ -45,7 +45,7 @@ struct ShelfView: View {
         if let err = store.loadError {
             Text(err)
                 .font(.system(size: 12))
-                .foregroundColor(Theme.red)
+                .foregroundColor(Theme.redText)
                 .padding(.top, 30)
         }
 
@@ -73,7 +73,7 @@ struct ShelfView: View {
             Spacer()
             Text("\(count) 部")
                 .font(.system(size: 11))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .monospacedDigit()
         }
         .padding(.top, 8)
@@ -98,7 +98,7 @@ struct ShelfView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(item.title)
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(done ? Theme.dim : Theme.text)
+                            .foregroundColor(done ? Theme.dimText : Theme.text)
                             .lineLimit(2)
                         Spacer(minLength: 6)
                         Text(RateText.one(item.douban))
@@ -109,7 +109,7 @@ struct ShelfView: View {
                     if !item.meta.isEmpty {
                         Text(item.meta)
                             .font(.system(size: 10))
-                            .foregroundColor(Theme.dim)
+                            .foregroundColor(Theme.dimText)
                             .lineLimit(1)
                     }
                 }
@@ -131,6 +131,8 @@ struct ShelfView: View {
                     .padding(8)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(done ? "打卡：取消已看" : "打卡：标记已看")
+            .accessibilityAddTraits(done ? .isSelected : [])
         }
     }
 }

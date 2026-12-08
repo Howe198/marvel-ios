@@ -117,7 +117,13 @@ final class ProgressStore: ObservableObject {
         if wasDone { map.removeValue(forKey: itemId) } else { map[itemId] = ProgressStore.nowMs() }
         done[listKey] = map
         save()
-        if !wasDone { FireworksCenter.shared.fire(at: point) }
+        /* 触觉与烟花同一处：所有打卡入口（列表行 / 详情页 / 我的片单 / 专题页）
+         * 走的都是这个 toggle，放在这里才不会出现「某个页面的打卡没有反馈」。
+         * 取消勾选是撤回，不给触觉 —— 跟烟花的处理逻辑一致（放烟花等于庆祝用户改错）。 */
+        if !wasDone {
+            FireworksCenter.shared.fire(at: point)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }
     }
 
     /// 导出的存档要不要带这个键 —— 空清单不写，备份文件短一截（小程序 compact 模式同一取舍）。

@@ -155,7 +155,7 @@ struct TopicsView: View {
                 .foregroundColor(Theme.text)
             Text("AppData/native-data.json 是第 0 步之前导出的产物。重新跑 node tools/export-data.mjs 并重新打包即可。")
                 .font(.system(size: 12))
-                .foregroundColor(Theme.dim)
+                .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -297,7 +297,7 @@ private struct CatalogCard: View {
                 if !card.meta.isEmpty {
                     Text(card.meta)
                         .font(.system(size: 11))
-                        .foregroundColor(card.meta.contains("距上映") ? Theme.red.opacity(0.85) : Theme.dim)
+                        .foregroundColor(card.meta.contains("距上映") ? Theme.redText : Theme.dimText)
                         .lineLimit(1)
                 }
             }
