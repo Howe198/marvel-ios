@@ -88,7 +88,7 @@ struct ListDetailView: View {
                         Text(list.storageKey == WatchlistStore.storageKey
                              ? "还没有添加影片 —— 回首页或「我的片单」页顶部的搜索框搜片名，进详情页点「加入我的片单」。"
                              : "这个清单还没有条目。")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundColor(Theme.dimText)
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
@@ -115,22 +115,22 @@ struct ListDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(list.hero.h1.isEmpty ? list.title : list.hero.h1)
-                .font(.system(size: 20, weight: .bold))
+                .scaledFont(20, weight: .bold)
                 .foregroundColor(Theme.text)
             if !list.hero.sub.isEmpty {
                 Text(list.hero.sub)
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundColor(Theme.sub)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
                 if !list.hero.date.isEmpty {
                     Text(list.hero.date)
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(11, weight: .medium)
                         .foregroundColor(Theme.redText)
                 }
                 Text("已看 \(doneCount) / \(rows.count)")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .monospacedDigit()
             }
@@ -148,7 +148,7 @@ struct ListDetailView: View {
             chip(optLabel, .opt)
             Spacer(minLength: 6)
             Text("\(visibleRows.count) 部")
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .monospacedDigit()
         }
@@ -162,7 +162,7 @@ struct ListDetailView: View {
             filter = value
         } label: {
             Text(title)
-                .font(.system(size: 12, weight: on ? .semibold : .regular))
+                .scaledFont(12, weight: on ? .semibold : .regular)
                 .foregroundColor(on ? .white : Theme.sub)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
@@ -175,11 +175,11 @@ struct ListDetailView: View {
     private func sectionHeader(title: String, count: Int) -> some View {
         HStack {
             Text(title.isEmpty ? "全部" : title)
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.text)
             Spacer()
             Text("\(count) 部")
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .monospacedDigit()
         }

@@ -86,17 +86,18 @@ const refs = new Set([...pbx.matchAll(/\b([0-9A-F]{24})\b/g)].map((m) => m[1]));
 const missing = [...refs].filter((u) => !defs.has(u));
 ok(missing.length === 0, `引用的 UUID 都有定义${missing.length ? '：' + missing.join(',') : ''}`);
 
-console.log('\n④ 试水 / 批次 1：固定字号递减，scaledFont 递增');
+console.log('\n④ 试水 / 批次 1–2：固定字号递减，scaledFont 递增');
 ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的 row(title:) 仍是批次 0 试水点（整行待批次 6 一起换）');
 const scaledUse = countIn(/\.scaledFont\(/g);
-ok(scaledUse === 13, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 的 ItemRowView 12）`);
-/* 代码里的 `.system(size:`（不含注释）：HEAD 301。本批之后：批次 0 的 MineView −1、
+ok(scaledUse === 44, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31）`);
+/* 代码里的 `.system(size:`（不含注释）：HEAD 301。批次 0 的 MineView −1、
  * ScaledFont 自身实现 +2（scaledFont(_:) 与 scaledFont(unscaled:) 各一行）、
- * 批次 1 的 ItemRowView −12 → 290；扣掉 ScaledFont 自己那两行 = 288。 */
+ * 批次 1 的 ItemRowView −12、批次 2 的 WatchlistView −22 / ListDetailView −9 → 259；
+ * 扣掉 ScaledFont 自己那两行 = 257。 */
 const fixedAll = countIn(/\.system\(size:/g);
-ok(fixedAll === 290, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 1 − 12 + 2）`);
+ok(fixedAll === 259, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 1 − 12 − 31 + 2）`);
 const fixedBiz = fixedAll - (codeOf(read('ScaledFont.swift')).match(/\.system\(size:/g) || []).length;
-ok(fixedBiz === 288, `业务视图固定字号 ${fixedBiz} 处（基线 301，已减 13）`);
+ok(fixedBiz === 257, `业务视图固定字号 ${fixedBiz} 处（基线 301，已减 44）`);
 ok(!/\.system\(size: 9[,)\s]/.test(all.map((x) => x.src).join('\n')), '9pt 仍是 0（A 档成果没回退）');
 
 console.log('\n⑤ A 档成果不回退');
@@ -206,9 +207,43 @@ ok(!/\.frame\(width: 44, height: 44\)/.test(rowCode), '打卡热区不再写死 
 ok((rowCode.match(/openArea \{/g) || []).length === 3, '三热区划分未动（海报 / 文字列 / chevron）');
 ok(/var onOpen: \(\(\) -> Void\)\? = nil/.test(rowCode), '大行的 onOpen 回调未动');
 ok((rowCode.match(/NavigationLink \{/g) || []).length === 1, '仍只有小行走 NavigationLink');
-/* S7 未开始：10pt 仍 93 处，批次 2–6 逐批递减 */
+/* S7 进行中：93 处 10pt 并入对应批次，批次 2 改了 WatchlistView 7 处 → 86 */
 const tenPt = countIn(/\.system\(size: 10[,)\s]/g);
-ok(tenPt === 93, `10pt 仍 ${tenPt} 处（S7 总帐 93，批次 1 不涉及；批次 2–6 逐批递减）`);
+ok(tenPt === 86, `10pt 剩 ${tenPt} 处（S7 总帐 93，批次 2 已减 7；批次 3–6 逐批递减）`);
+
+console.log('\n⑨ 批次 2：WatchlistView + ListDetailView 全部跟随字号（31 处）');
+const watchCode = codeOf(read('WatchlistView.swift'));
+const listCode = codeOf(read('ListDetailView.swift'));
+ok(!/\.system\(size:/.test(watchCode), 'WatchlistView 里 .system(size:) 字面量归零（22 处全换）');
+ok(!/\.system\(size:/.test(listCode), 'ListDetailView 里 .system(size:) 字面量归零（9 处全换）');
+const watchScaled = (watchCode.match(/\.scaledFont\(/g) || []).length;
+const listScaled = (listCode.match(/\.scaledFont\(/g) || []).length;
+ok(watchScaled === 22, `WatchlistView 里 scaledFont ${watchScaled} 处（应为 22）`);
+ok(listScaled === 9, `ListDetailView 里 scaledFont ${listScaled} 处（应为 9）`);
+/* 本批全是字面量，一个 @ScaledMetric 都不该新引入（派生值才走 unscaled:） */
+ok(!/@ScaledMetric/.test(watchCode) && !/@ScaledMetric/.test(listCode),
+  '两文件没有新引入 @ScaledMetric（全是字面量，走 scaledFont(_:)）');
+ok(!/scaledFont\(unscaled:/.test(watchCode) && !/scaledFont\(unscaled:/.test(listCode),
+  '两文件没有 unscaled: 分支（没有派生值可用）');
+/* 非文字元素不挂 @ScaledMetric：海报 / 装饰圆点保持固定 */
+ok(/PosterView\(path: s\.cover, height: 54, corner: 5\)\n\s*\.frame\(width: 38\)/.test(watchCode),
+  '候选行海报仍固定 38×54（图片不跟随字号）');
+ok(/PosterView\(path: entry\.cover\.isEmpty \? entry\.coverRemote : entry\.cover, height: 68, corner: 6\)\n\s*\.frame\(width: 48\)/.test(watchCode),
+  '片单行海报仍固定 48×68（图片不跟随字号）');
+ok(/\.frame\(width: 6, height: 6\)/.test(watchCode), '更新提示的装饰圆点仍固定 6×6');
+/* 三处 44×44 热区保持固定（A 档成果，本批有意不回退成 min 或 ScaledMetric） */
+ok((watchCode.match(/\.frame\(width: 44, height: 44\)/g) || []).length === 3,
+  'WatchlistView 三处 44×44 热区仍是固定 frame（清除搜索 / 打卡 / 删除）');
+/* 同一视觉行一起换：搜索栏三个 14、候选行四个、header 三个、片单行三个、更新提示两个、
+ * ListDetail 的 header 底 / filterBar / sectionHeader 各自成组 */
+ok((watchCode.match(/\.scaledFont\(14\)/g) || []).length >= 3, '搜索栏放大镜 / 输入框 / 清除图标三处都是 scaledFont(14)');
+ok(/\.scaledFont\(13, weight: \.medium\)/.test(watchCode) && (watchCode.match(/\.scaledFont\(11\)/g) || []).length >= 3,
+  '候选行的片名 + 年份类型 + 「已在片单」/「＋ 加入」都换了（无固定字号混排）');
+ok(/\.scaledFont\(11, weight: \.bold\)/.test(watchCode), '删除 xmark 图标 11 bold 也换了');
+ok(/\.scaledFont\(12, weight: on \? \.semibold : \.regular\)/.test(listCode),
+  'ListDetail chip 的三元 weight 原样保留（未改成固定 weight）');
+ok(/\.padding\(\.horizontal, 12\)\n\s*\.padding\(\.vertical, 5\)/.test(listCode),
+  'chip 的内边距仍固定 12 / 5（文字放大后胶囊自然变高）');
 if (failed) {
   console.error('\n自检失败：' + failed + ' 项');
   process.exit(1);

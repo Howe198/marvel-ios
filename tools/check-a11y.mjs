@@ -84,6 +84,11 @@ ok(/\.background\(\(o == \.subscription \? Theme\.orange : Theme\.dim\)\.opacity
 console.log('\n③ 字号：工程内没有 9pt 文字');
 const ninePt = all.filter((x) => /\.system\(size: 9[,)\s]/.test(x.src)).map((x) => x.f);
 ok(ninePt.length === 0, `9pt 残留 ${ninePt.length} 个文件${ninePt.length ? '：' + ninePt.join(', ') : ''}`);
+/* S7（p16 B 档拍板）：10pt 与 9pt 同属 HIG 违规（下限 11pt），93 处并入 B 档对应批次，
+ * 一次改成 scaledFont(11)。批次 2 已改 WatchlistView 7 处 → 剩 86。逐批递减，最终归零。 */
+const tenPt = all.reduce((n, x) => n + (codeOf(x.src).match(/\.system\(size: 10[,)\s]/g) || []).length, 0);
+const tenFiles = all.filter((x) => /\.system\(size: 10[,)\s]/.test(codeOf(x.src))).map((x) => x.f);
+ok(tenPt === 86, `10pt 剩 ${tenPt} 处（批次 2 后应 86 = 93 − 7）${tenPt ? '：' + tenFiles.join(', ') : ''}`);
 ok(/\.system\(size: 11, weight: \.bold\)/.test(codeOf(hot)), 'HotCard 的 ✓ 角标 11pt');
 ok(/Text\("已查 [\s\S]{0,80}?\.font\(\.system\(size: 13\)\)/.test(codeOf(vodTab)), '空结果文案 13pt（原 11pt）');
 /* B 档批次 1 起 badgeSize 由 @ScaledMetric 派生，但下限必须夹住：
@@ -117,8 +122,8 @@ ok(clearFrame.test(codeOf(vodTab)), 'VodTabView 清除搜索 44×44');
 ok(clearFrame.test(codeOf(watch)), 'WatchlistView 清除搜索 44×44');
 ok(/\.foregroundColor\(done \? Theme\.red : Theme\.dim\)\n\s*\.frame\(width: 44, height: 44\)/.test(codeOf(watch)),
   'WatchlistView 打卡圆圈 44×44');
-ok(/\.font\(\.system\(size: 11, weight: \.bold\)\)\n\s*\.foregroundColor\(Theme\.dim\)\n\s*\.frame\(width: 44, height: 44\)/.test(codeOf(watch)),
-  'WatchlistView 删除按钮 44×44（padding(6) 已换成 frame）');
+ok(/\.scaledFont\(11, weight: \.bold\)\n\s*\.foregroundColor\(Theme\.dim\)\n\s*\.frame\(width: 44, height: 44\)/.test(codeOf(watch)),
+  'WatchlistView 删除按钮 44×44（padding(6) 已换成 frame，字号走 scaledFont）');
 ok(!/\.padding\(6\)\n\s*\}\n\s*\.buttonStyle\(\.plain\)\n\s*\.accessibilityLabel\("从片单移除"\)/.test(codeOf(watch)),
   '删除按钮不再靠 padding(6) 凑热区');
 /* 已合规的别重复加 */

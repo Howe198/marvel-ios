@@ -91,7 +91,7 @@ struct WatchlistView: View {
 
                             if !watchlist.entries.isEmpty {
                                 Text("列表存在本机，导出存档时会一并带走。")
-                                    .font(.system(size: 10))
+                                    .scaledFont(11)
                                     .foregroundColor(Theme.dimText)
                                     .padding(.top, 6)
                             }
@@ -130,10 +130,10 @@ struct WatchlistView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14))
+                .scaledFont(14)
                 .foregroundColor(Theme.dim)
             TextField("搜片名，加入我的片单", text: $query)
-                .font(.system(size: 14))
+                .scaledFont(14)
                 .foregroundColor(Theme.text)
                 .focused($searchFocused)
                 .submitLabel(.search)
@@ -153,7 +153,7 @@ struct WatchlistView: View {
                     suggestions = []
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
+                        .scaledFont(14)
                         .foregroundColor(Theme.dim)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -215,10 +215,10 @@ struct WatchlistView: View {
         } label: {
             VStack(spacing: 5) {
                 Text("搜索没连上")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundColor(Theme.text)
                 Text("点此重试。豆瓣搜索接口可能限流，隔几秒再试也行。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .multilineTextAlignment(.center)
             }
@@ -241,18 +241,18 @@ struct WatchlistView: View {
                             .frame(width: 38)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.title)
-                                .font(.system(size: 13, weight: .medium))
+                                .scaledFont(13, weight: .medium)
                                 .foregroundColor(Theme.text)
                                 .lineLimit(1)
                             Text([s.year, s.isSeries ? "剧集" : "电影"].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(Theme.dimText)
                         }
                         Spacer()
                         if watchlist.contains(doubanId: s.id) || watchlist.contains(title: s.title) {
-                            Text("已在片单").font(.system(size: 10)).foregroundColor(Theme.dimText)
+                            Text("已在片单").scaledFont(11).foregroundColor(Theme.dimText)
                         } else {
-                            Text("＋ 加入").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.redText)
+                            Text("＋ 加入").scaledFont(11, weight: .medium).foregroundColor(Theme.redText)
                         }
                     }
                     .padding(.vertical, 8)
@@ -273,18 +273,18 @@ struct WatchlistView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("待看 \(watchlist.entries.count - doneCount) 部")
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.text)
             Spacer()
             HStack(spacing: 8) {
                 if !updates.pending.isEmpty {
                     Text("\(updates.pending.count) 部有更新")
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(11, weight: .medium)
                         .foregroundColor(Theme.redText)
                 }
                 if doneCount > 0 {
                     Text("已看 \(doneCount)")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 }
             }
@@ -296,10 +296,10 @@ struct WatchlistView: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("还没有待看的片子")
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundColor(Theme.text)
             Text("用本页顶部的搜索框搜片名 → 点开详情 → 「加入我的片单」。")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -334,20 +334,20 @@ private struct WatchRow: View {
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text(entry.title)
-                                .font(.system(size: 14, weight: .medium))
+                                .scaledFont(14, weight: .medium)
                                 .foregroundColor(done ? Theme.dimText : Theme.text)
                                 .lineLimit(2)
                             let bits = [entry.year, entry.type, entry.d.isEmpty ? "" : "豆瓣 \(RateText.one(entry.d))"]
                                 .filter { !$0.isEmpty }
                             if !bits.isEmpty {
                                 Text(bits.joined(separator: " · "))
-                                    .font(.system(size: 10))
+                                    .scaledFont(11)
                                     .foregroundColor(Theme.dimText)
                                     .lineLimit(1)
                             }
                             if !entry.note.isEmpty {
                                 Text(entry.note)
-                                    .font(.system(size: 10))
+                                    .scaledFont(11)
                                     .foregroundColor(Theme.sub)
                                     .lineLimit(1)
                             }
@@ -363,7 +363,7 @@ private struct WatchRow: View {
                 // 标记已看：与清单页的勾选是同一份记录
                 Button(action: onToggle) {
                     Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 20))
+                        .scaledFont(20)
                         .foregroundColor(done ? Theme.red : Theme.dim)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -374,7 +374,7 @@ private struct WatchRow: View {
 
                 Button(action: onDelete) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
+                        .scaledFont(11, weight: .bold)
                         .foregroundColor(Theme.dim)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -389,10 +389,10 @@ private struct WatchRow: View {
                     HStack(spacing: 4) {
                         Circle().fill(Theme.red).frame(width: 6, height: 6)
                         Text("更新到第 \(up) 集")
-                            .font(.system(size: 10, weight: .semibold))
+                            .scaledFont(11, weight: .semibold)
                             .foregroundColor(Theme.redText)
                         Text("点掉")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                     }
                     .padding(.vertical, 1)
