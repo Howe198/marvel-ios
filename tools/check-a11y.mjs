@@ -146,9 +146,9 @@ console.log('\n⑧ 补充批：占位首字 / 搜索按钮热区 / 32pt');
 const vodPlayback = read('VodPlayback.swift');
 /* 占位块里的片名首字是可读文字（不是装饰图标）：dim on cardHi 只有 2.67，
  * 即使按「大号字 3:1」也不达标；dimText 是 4.60。 */
-/* B 档批次 1 起字号走 scaledFont(placeholderSize)，色要求不变：仍是 dimText。 */
-ok(/\.scaledFont\(placeholderSize, weight: \.semibold\)\n\s*\.foregroundColor\(Theme\.dimText\)/
-  .test(codeOf(itemRow)), 'ItemRowView 首字占位块用 dimText + scaledFont(placeholderSize)');
+/* B 档批次 1 起字号走 scaledFont(unscaled: placeholderSize)（派生值，不再二次缩放），色要求不变：仍是 dimText。 */
+ok(/\.scaledFont\(unscaled: placeholderSize, weight: \.semibold\)\n\s*\.foregroundColor\(Theme\.dimText\)/
+  .test(codeOf(itemRow)), 'ItemRowView 首字占位块用 dimText + scaledFont(unscaled: placeholderSize)');
 ok(/\.font\(\.system\(size: 20, weight: \.semibold\)\)\n\s*\.foregroundColor\(Theme\.dimText\)/
   .test(codeOf(hot)), 'HotCard 首字占位块用 dimText（原 dim 2.67:1）');
 /* 图标与 emoji 不受前景对比度约束，仍用 dim */

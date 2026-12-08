@@ -16,6 +16,10 @@ import SwiftUI
  *
  * 本文件属于 B 档（Dynamic Type）基础设施，批次 0 只建这一支 + 根视图上限，
  * 视图层的批量替换按批次 1–6 分批做，每批都要 AX3 截图验证。
+ *
+ * **两个入口，别用混**（批次 1 踩过：派生值走 `scaledFont(_:)` 被缩放两遍）：
+ *   · `scaledFont(_:)`          —— 传**未缩放**的字面量（12 / 11 / 13），内部负责缩放。
+ *   · `scaledFont(unscaled:)`   —— 传**已经** `@ScaledMetric` 过的派生值，内部只取整。
  */
 struct ScaledFont: ViewModifier {
     @ScaledMetric private var size: CGFloat
@@ -44,6 +48,20 @@ extension View {
                     relativeTo style: Font.TextStyle? = nil) -> some View {
         modifier(ScaledFont(size: size, weight: weight, design: design,
                             relativeTo: style ?? ScaledFont.defaultStyle(for: size)))
+    }
+
+    /// 字号**已经**是最终值（调用方用 `@ScaledMetric` 算过、又按比例派生过），这里不再缩放。
+    ///
+    /// 为什么必须单独一支：`scaledFont(_:)` 内部自己挂 `@ScaledMetric`，传进去的数会被
+    /// 当成「未缩放基准」再乘一次缩放系数。批次 1 里 `titleSize` 这类派生值走
+    /// `scaledFont(_:)` 等于被缩放两遍（AX3 下实测约 1.91 倍），必须走这一支。
+    ///
+    /// 判据只有一条：**这个数有没有经过 `@ScaledMetric`**。
+    /// 没经过（字面量 12 / 11 / 13）→ 用 `scaledFont(_:)`；经过 → 用 `scaledFont(unscaled:)`。
+    func scaledFont(unscaled size: CGFloat,
+                    weight: Font.Weight = .regular,
+                    design: Font.Design = .default) -> some View {
+        font(.system(size: size.rounded(), weight: weight, design: design))
     }
 }
 

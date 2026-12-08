@@ -44,6 +44,11 @@ ok(/_size = ScaledMetric\(wrappedValue: size, relativeTo: style\)/.test(scaledCo
 ok(/content\.font\(\.system\(size: size\.rounded\(\), weight: weight, design: design\)\)/.test(scaledCode),
   'body 用缩放后的值渲染（并 round 到整点）');
 ok(/func scaledFont\(_ size: CGFloat,/.test(scaledCode), '有 View 扩展 scaledFont(_:)');
+ok(/func scaledFont\(unscaled size: CGFloat,/.test(scaledCode), '有 View 扩展 scaledFont(unscaled:)');
+/* scaledFont(unscaled:) 的实现里**不能再出现 ScaledMetric** —— 出现就是双重缩放复发 */
+const unscaledImpl = scaledCode.slice(scaledCode.indexOf('func scaledFont(unscaled size: CGFloat,'));
+ok(/font\(\.system\(size: size\.rounded\(\)/.test(unscaledImpl) && !/ScaledMetric/.test(unscaledImpl),
+  'scaledFont(unscaled:) 直接用 .system(size:)，内部不再挂 @ScaledMetric');
 ok(/static func defaultStyle\(for size: CGFloat\) -> Font\.TextStyle/.test(scaledCode), '有字号 → 语义档映射');
 ok(/case 13:\s+return \.footnote/.test(scaledCode), '13 → .footnote（小字放大更猛的那条曲线）');
 ok(!/extension Font \{/.test(scaledCode), '没有 extension Font 的死代码形态');
@@ -86,9 +91,10 @@ ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift'))
 const scaledUse = countIn(/\.scaledFont\(/g);
 ok(scaledUse === 13, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 的 ItemRowView 12）`);
 /* 代码里的 `.system(size:`（不含注释）：HEAD 301。本批之后：批次 0 的 MineView −1、
- * ScaledFont 自身实现 +1、批次 1 的 ItemRowView −12 → 289；扣掉 ScaledFont 自己那一行 = 288。 */
+ * ScaledFont 自身实现 +2（scaledFont(_:) 与 scaledFont(unscaled:) 各一行）、
+ * 批次 1 的 ItemRowView −12 → 290；扣掉 ScaledFont 自己那两行 = 288。 */
 const fixedAll = countIn(/\.system\(size:/g);
-ok(fixedAll === 289, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 1 − 12 + 1）`);
+ok(fixedAll === 290, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 1 − 12 + 2）`);
 const fixedBiz = fixedAll - (codeOf(read('ScaledFont.swift')).match(/\.system\(size:/g) || []).length;
 ok(fixedBiz === 288, `业务视图固定字号 ${fixedBiz} 处（基线 301，已减 13）`);
 ok(!/\.system\(size: 9[,)\s]/.test(all.map((x) => x.src).join('\n')), '9pt 仍是 0（A 档成果没回退）');
@@ -154,15 +160,27 @@ ok(/sized\(max\(42, basePosterW\), ratio: CGFloat\(112\) \/ 42\)/.test(rowCode) 
   /max\(19, baseCircleSize\)/.test(rowCode) && /max\(12, baseChevronSize\)/.test(rowCode),
   '海报 / 圆圈 / chevron 不会被小档位缩回去');
 /* 硬约束 2：同一视觉行不能混用 scaledFont 与固定字号 —— 角标那行的「豆瓣 X.X」也换了 */
-ok(/Text\("豆瓣 [^"]*RateText\.one\(item\.douban\)[^"]*"\)\n\s*\.scaledFont\(metaSize\)/.test(rowCode),
+ok(/Text\("豆瓣 [^"]*RateText\.one\(item\.douban\)[^"]*"\)\n\s*\.scaledFont\(unscaled: metaSize\)/.test(rowCode),
   '角标同行的「豆瓣 X.X」也是 scaledFont（硬约束 2）');
-ok(/Text\("已看 [^"]*"\)\n\s*\.scaledFont\(metaSize, weight: \.medium\)/.test(rowCode),
+ok(/Text\("已看 [^"]*"\)\n\s*\.scaledFont\(unscaled: metaSize, weight: \.medium\)/.test(rowCode),
   '同列的「已看 N / M 集」也是 scaledFont');
 /* 硬约束 3：占位首字的内联三元已提成 placeholderSize 并跟随缩放 */
-ok(/\.scaledFont\(placeholderSize, weight: \.semibold\)/.test(rowCode),
-  '占位首字用 scaledFont(placeholderSize, weight: .semibold)');
+ok(/\.scaledFont\(unscaled: placeholderSize, weight: \.semibold\)/.test(rowCode),
+  '占位首字用 scaledFont(unscaled: placeholderSize, weight: .semibold)');
 ok(/large \? max\(15, placeholderBase\) : max\(15, placeholderBase \* CGFloat\(15\) \/ 34\)/.test(rowCode),
   'placeholderSize 保留 34/15 比例且小行不小于 15pt');
+/* 硬约束 4（批次 1 修复，双重缩放）：凡是由 @ScaledMetric 基准派生的值，
+ * 必须走 scaledFont(unscaled:)。走 scaledFont(_:) 会被再乘一次缩放系数
+ * （AX3 下实测过度放大约 1.91 倍）。字面量（12 / 11）才走 scaledFont(_:)。 */
+const derived = ['titleSize', 'metaSize', 'badgeSize', 'circleSize', 'chevronSize', 'placeholderSize'];
+const doubleScaled = derived.filter((d) => new RegExp(`\\.scaledFont\\(${d}[,)]`).test(rowCode));
+ok(doubleScaled.length === 0,
+  `派生值没有一个走 scaledFont(_:)（双重缩放）${doubleScaled.length ? '：' + doubleScaled.join(',') : ''}`);
+const unscaledCalls = (rowCode.match(/\.scaledFont\(unscaled: /g) || []).length;
+ok(unscaledCalls === 9, `ItemRowView 里 scaledFont(unscaled:) ${unscaledCalls} 处（应为 9：metaSize 4 + title/circle/chevron/badge/placeholder 各 1）`);
+/* 字面量仍走会缩放的那一支（不能被误改成 unscaled） */
+ok(/\.scaledFont\(12\)/.test(rowCode) && /\.scaledFont\(11, weight: \.medium\)/.test(rowCode),
+  '字面量 12 / 11 仍走 scaledFont(_:)（它们没过 @ScaledMetric，需要缩放）');
 /* 热区：min 形式，不跟着字号缩小 */
 ok(/\.frame\(minWidth: 44, minHeight: 44\)/.test(rowCode), '打卡热区 min 44×44');
 ok(!/\.frame\(width: 44, height: 44\)/.test(rowCode), '打卡热区不再写死 44×44');

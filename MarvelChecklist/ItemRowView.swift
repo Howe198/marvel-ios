@@ -53,7 +53,10 @@ struct ItemRowView: View {
      * 再由计算属性派生 —— 大行 / 小行的比例关系（112/42、168/60、17/14 …）一点没丢。
      * 每个计算属性都夹了「至少等于原值」的下限：小档位（xSmall / Small）下 @ScaledMetric
      * 会返回比基准更小的数，不夹的话角标 / 小字会掉回 HIG 下限以下（A 档刚把角标补到 11pt）。
-     * 基准取小行的原值（42 / 60 / 14 / 11 / 19 / 12 / 15），大行按原设计比例放大。 */
+     * 基准取小行的原值（42 / 60 / 14 / 11 / 19 / 12 / 15），大行按原设计比例放大。
+     *
+     * ⚠️ 下面这些派生值**已经缩放过**，交给 `.scaledFont(unscaled:)` —— 不能用 `.scaledFont(_:)`，
+     * 那个会当成未缩放基准再乘一次系数（AX3 下实测过度放大约 1.91 倍）。 */
     @ScaledMetric(relativeTo: .body) private var basePosterW: CGFloat = 42
     @ScaledMetric(relativeTo: .body) private var basePosterH: CGFloat = 60
     @ScaledMetric(relativeTo: .body) private var baseTitleSize: CGFloat = 14
@@ -177,31 +180,31 @@ struct ItemRowView: View {
             /* 长片名（「复仇者联盟4：终局之战（加码臻享版）」）2 行显示：
              * 不截成一行、也不缩字号硬塞；大行再补 fixedSize 让两行都排得下。 */
             Text(item.title)
-                .scaledFont(titleSize, weight: .medium)
+                .scaledFont(unscaled: titleSize, weight: .medium)
                 .foregroundColor(done ? Theme.dimText : Theme.text)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             if !item.metaBase.isEmpty {
                 Text(item.metaBase)
-                    .scaledFont(metaSize)
+                    .scaledFont(unscaled: metaSize)
                     .foregroundColor(Theme.dimText)
                     .lineLimit(1)
             }
             /* 季集单独一行：这一行不再和片长抢宽度，「3 季 · 26 集」能显示完整。 */
             if showsEpisodes {
                 Text(seasonsLine)
-                    .scaledFont(metaSize)
+                    .scaledFont(unscaled: metaSize)
                     .foregroundColor(Theme.dimText)
                     .lineLimit(1)
                 Text("已看 \(epDone) / \(epTotal) 集")
-                    .scaledFont(metaSize, weight: .medium)
+                    .scaledFont(unscaled: metaSize, weight: .medium)
                     .foregroundColor(epDone > 0 ? Theme.redText : Theme.sub)
                     .monospacedDigit()
             }
             HStack(spacing: 8) {
                 Text("豆瓣 \(RateText.one(item.douban))")
-                    .scaledFont(metaSize)
+                    .scaledFont(unscaled: metaSize)
                     .foregroundColor(Theme.sub)
                     .monospacedDigit()
                 if showsTierLabel && !item.tierLabel.isEmpty {
@@ -218,7 +221,7 @@ struct ItemRowView: View {
             toggle()
         } label: {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                .scaledFont(circleSize)
+                .scaledFont(unscaled: circleSize)
                 .foregroundColor(done ? Theme.red : Theme.dim)
                 /* 热区是 Apple 的硬下限，不跟字号缩：用 minWidth/minHeight，
                  * 字号放大时热区跟着变大，但任何档位都不小于 44×44。 */
@@ -242,7 +245,7 @@ struct ItemRowView: View {
 
     private var chevron: some View {
         Image(systemName: "chevron.right")
-            .scaledFont(chevronSize, weight: .semibold)
+            .scaledFont(unscaled: chevronSize, weight: .semibold)
             .foregroundColor(Theme.dim)
             .frame(width: large ? 18 : 16, height: large ? 28 : 24, alignment: .top)
             .contentShape(Rectangle())
@@ -320,7 +323,7 @@ struct ItemRowView: View {
          * 合成后 5.02 / 4.92，都过 4.5:1；用亮色做底只有 4.43 / 4.47。 */
         let isMust = item.tier == "must"
         return Text(item.tierLabel)
-            .scaledFont(badgeSize, weight: .medium)
+            .scaledFont(unscaled: badgeSize, weight: .medium)
             .foregroundColor(isMust ? Theme.redText : Theme.sub)
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
@@ -343,7 +346,7 @@ struct ItemRowView: View {
                 .frame(width: posterW, height: posterH)
                 .overlay(
                     Text(String(item.title.prefix(1)))
-                        .scaledFont(placeholderSize, weight: .semibold)
+                        .scaledFont(unscaled: placeholderSize, weight: .semibold)
                         .foregroundColor(Theme.dimText)
                 )
         }
