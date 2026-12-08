@@ -146,6 +146,10 @@ struct VodTabView: View {
             }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Theme.redText)
+                /* 文字按钮原先只有约 24×15 的热区（低于 HIG 最低 28pt）。
+                 * 用 minWidth / minHeight 而不是固定 width / height —— 文案不变形。 */
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
                 .buttonStyle(.plain)
         }
         .padding(.horizontal, 11)
@@ -616,7 +620,7 @@ struct VodItemDetailView: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 28)
+                                    .frame(height: 32)
                                     .background(Theme.cardHi)
                                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                             }

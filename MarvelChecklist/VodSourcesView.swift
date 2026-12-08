@@ -257,33 +257,47 @@ struct VodSourcesView: View {
     }
 
     private func originBadge(_ o: VodSourceOrigin) -> some View {
+        /* 前景与底色分开取色（同 tierBadge）：订阅徽标两支本来就过线，
+         * 灰色那支必须把底色从 sub 换成 dim，否则 sub on sub@.14 只有 4.47。 */
         Text(o.text)
             .font(.system(size: 11, weight: .medium))
             .foregroundColor(o == .subscription ? Theme.orange : Theme.sub)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background((o == .subscription ? Theme.orange : Theme.sub).opacity(0.14))
+            .background((o == .subscription ? Theme.orange : Theme.dim).opacity(0.14))
             .clipShape(Capsule())
     }
 
     private func statusBadge(_ st: VodStatus) -> some View {
-        let color = statusColor(st)
-        return Text(st.text)
+        Text(st.text)
             .font(.system(size: 11, weight: .medium))
-            .foregroundColor(color)
+            .foregroundColor(statusFg(st))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(color.opacity(0.14))
+            .background(statusBg(st).opacity(0.14))
             .clipShape(Capsule())
     }
 
-    private func statusColor(_ st: VodStatus) -> Color {
+    /// 状态角标的**文字**色。invalid / unknown / checking 三支用提亮色换对比度。
+    private func statusFg(_ st: VodStatus) -> Color {
         switch st {
         case .ok: return Color(red: 0.35, green: 0.72, blue: 0.50)
         case .unreachable: return Theme.orange
         case .invalid: return Theme.redText
         case .checking: return Theme.sub
         case .unknown: return Theme.dimText
+        }
+    }
+
+    /// 状态角标的**底色**色。必须用原色（red / dim）@0.14：
+    /// 拿提亮色做底会把对比度又拉回去（redText on redText@.14 = 4.43，dimText 只有 4.25）。
+    private func statusBg(_ st: VodStatus) -> Color {
+        switch st {
+        case .ok: return Color(red: 0.35, green: 0.72, blue: 0.50)
+        case .unreachable: return Theme.orange
+        case .invalid: return Theme.red
+        case .checking: return Theme.dim
+        case .unknown: return Theme.dim
         }
     }
 

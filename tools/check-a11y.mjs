@@ -60,13 +60,34 @@ ok(/\.background\(currentSeason == s\.n \? Theme\.red : Theme\.cardHi\)/.test(co
 ok(/\.foregroundColor\(done \? Theme\.red : Theme\.dim\)/.test(codeOf(itemRow)),
   '打卡圆圈图标仍用 red / dim（非文字）');
 
+/* 角标是「提亮色当前景 + 原色@0.14 当底色」唯一正确的组合。
+ * 前景与底色若共用一个变量，底色会跟着一起变亮，净对比度等于没改。 */
+ok(/\.foregroundColor\(isMust \? Theme\.redText : Theme\.sub\)/.test(codeOf(itemRow)),
+  'tierBadge 前景用提亮色 redText / sub');
+ok(/\.background\(\(isMust \? Theme\.red : Theme\.dim\)\.opacity\(0\.14\)\)/.test(codeOf(itemRow)),
+  'tierBadge 背景用原色 red / dim（前景提亮色）');
+ok(!/let tint = item\.tier/.test(codeOf(itemRow)), 'tierBadge 不再用同一个变量兼作前景与底色');
+ok(!/private func statusColor/.test(codeOf(vodSources)), 'statusColor 已拆成 statusFg / statusBg');
+ok(/private func statusFg\(_ st: VodStatus\) -> Color/.test(codeOf(vodSources)) &&
+  /private func statusBg\(_ st: VodStatus\) -> Color/.test(codeOf(vodSources)),
+  'statusFg / statusBg 两支都在');
+ok(/\.foregroundColor\(statusFg\(st\)\)/.test(codeOf(vodSources)) &&
+  /\.background\(statusBg\(st\)\.opacity\(0\.14\)\)/.test(codeOf(vodSources)),
+  'statusBadge 前景 / 底色分别取自两支');
+ok(/case \.invalid: return Theme\.red\n\s*case \.checking: return Theme\.dim\n\s*case \.unknown: return Theme\.dim/
+  .test(codeOf(vodSources)), 'statusBg 的 invalid / checking / unknown 用原色 red / dim');
+ok(/case \.invalid: return Theme\.redText\n\s*case \.checking: return Theme\.sub\n\s*case \.unknown: return Theme\.dimText/
+  .test(codeOf(vodSources)), 'statusFg 的 invalid / checking / unknown 用提亮色 redText / sub / dimText');
+ok(/\.background\(\(o == \.subscription \? Theme\.orange : Theme\.dim\)\.opacity\(0\.14\)\)/.test(codeOf(vodSources)),
+  'originBadge 底色用原色 dim（不是 sub）');
+
 console.log('\n③ 字号：工程内没有 9pt 文字');
 const ninePt = all.filter((x) => /\.system\(size: 9[,)\s]/.test(x.src)).map((x) => x.f);
 ok(ninePt.length === 0, `9pt 残留 ${ninePt.length} 个文件${ninePt.length ? '：' + ninePt.join(', ') : ''}`);
 ok(/\.system\(size: 11, weight: \.bold\)/.test(codeOf(hot)), 'HotCard 的 ✓ 角标 11pt');
 ok(/Text\("已查 [\s\S]{0,80}?\.font\(\.system\(size: 13\)\)/.test(codeOf(vodTab)), '空结果文案 13pt（原 11pt）');
-ok(/private var badgeSize/.test(codeOf(itemRow)) && /large \? (11|12) : (9|10)/.test(codeOf(itemRow)),
-  'ItemRowView.badgeSize 仍按行型区分（B 档待办，本轮不动）');
+ok(/private var badgeSize: CGFloat \{ large \? 12 : 11 \}/.test(codeOf(itemRow)),
+  'ItemRowView.badgeSize 小行 11pt / 大行 12pt（均 ≥ HIG 下限 11pt）');
 
 console.log('\n④ VoiceOver 标签');
 const labelLines = all.reduce((n, x) => n + (x.src.match(/\.accessibilityLabel\(/g) || []).length, 0);
@@ -117,6 +138,41 @@ ok(/覆盖会清空本机现有的全部片单和打卡记录，无法撤销/.te
 ok(/Button\("覆盖本机", role: \.destructive\)/.test(codeOf(read('MineView.swift'))), '覆盖按钮仍是 destructive 且没加二次确认');
 const ids = all.reduce((n, x) => n + (x.src.match(/\.accessibilityIdentifier\(/g) || []).length, 0);
 ok(ids >= 28, `accessibilityIdentifier ${ids} 处（HEAD 基线 28，UITests 另有 1；未删锚点）`);
+
+console.log('\n⑧ 补充批：占位首字 / 搜索按钮热区 / 32pt');
+const vodPlayback = read('VodPlayback.swift');
+/* 占位块里的片名首字是可读文字（不是装饰图标）：dim on cardHi 只有 2.67，
+ * 即使按「大号字 3:1」也不达标；dimText 是 4.60。 */
+ok(/\.font\(\.system\(size: large \? 34 : 15, weight: \.semibold\)\)\n\s*\.foregroundColor\(Theme\.dimText\)/
+  .test(codeOf(itemRow)), 'ItemRowView 首字占位块用 dimText（原 dim 2.67:1）');
+ok(/\.font\(\.system\(size: 20, weight: \.semibold\)\)\n\s*\.foregroundColor\(Theme\.dimText\)/
+  .test(codeOf(hot)), 'HotCard 首字占位块用 dimText（原 dim 2.67:1）');
+/* 图标与 emoji 不受前景对比度约束，仍用 dim */
+ok(/\.foregroundColor\(Theme\.dim\)/.test(codeOf(itemRow)), 'chevron 图标仍用 Theme.dim（非文字）');
+ok(/Text\("🎬"\)\.font\(\.system\(size: 22\)\)\.foregroundColor\(Theme\.dim\)/.test(codeOf(shelf)),
+  'ShelfView 占位 emoji 仍用 Theme.dim（非文字）');
+
+/* 搜索是文字按钮，主控方上一轮只扫了「仅图标按钮」，漏了它；
+ * 用 minWidth / minHeight 而不是固定宽高，文案不会被压变形。 */
+ok(/\.foregroundColor\(Theme\.redText\)\n\s*\.frame\(minWidth: 44, minHeight: 44\)\n\s*\.contentShape\(Rectangle\(\)\)\n\s*\.buttonStyle\(\.plain\)/
+  .test(codeOf(vodTab)), 'VodTabView「搜索」文字按钮 44×44 热区');
+ok((codeOf(vodTab).match(/\.frame\(minWidth: 44, minHeight: 44\)/g) || []).length === 1,
+  '搜索按钮只有一个 minWidth/minHeight 44（没重复加）');
+
+/* 28pt 正好卡在 HIG 最低值；32pt 是「高于最低值、不破五列网格」的折中 */
+const allSrc = all.map((x) => x.src).join('\n');
+ok(!/\.frame\(height: 28\)/.test(allSrc), '工程内没有 28pt 固定高（已提到 32）');
+ok(/\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(height: 32\)/.test(codeOf(vodTab)),
+  'VodTabView 剧集按钮高度 32（宽度仍是 maxWidth: .infinity）');
+ok(/\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(height: 32\)/.test(codeOf(homeDetail)),
+  'HomeDetailView 剧集按钮高度 32（宽度仍是 maxWidth: .infinity）');
+ok((codeOf(vodPlayback).match(/\.frame\(height: 32\)/g) || []).length === 4,
+  'VodPlayback 关闭按钮 32pt（投屏 chip 三处原本就是 32，共 4 处）');
+/* 红线：不许靠删约束假装修好 */
+ok(/\.lineLimit\(1\)\n\s*\.minimumScaleFactor\(0\.7\)\n\s*\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(height: 32\)/
+  .test(codeOf(vodTab)) &&
+  /\.lineLimit\(1\)\n\s*\.minimumScaleFactor\(0\.7\)\n\s*\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(height: 32\)/
+  .test(codeOf(homeDetail)), '两处剧集按钮的 lineLimit / minimumScaleFactor 未被删');
 
 if (failed) {
   console.error('\n自检失败：' + failed + ' 项');

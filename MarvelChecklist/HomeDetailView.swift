@@ -792,7 +792,7 @@ struct HomeDetailView: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 28)
+                                    .frame(height: 32)
                                     .background(Theme.cardHi)
                                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                             }

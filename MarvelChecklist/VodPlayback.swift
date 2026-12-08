@@ -171,7 +171,8 @@ struct VodPlayerSheet: View {
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 12)
-                                .frame(height: 28)
+                                /* 28pt 正好卡在 HIG 最低值；32pt 是「高于最低值、不破横幅布局」的折中。 */
+                                .frame(height: 32)
                                 .background(Color.black.opacity(0.45))
                                 .clipShape(Capsule())
                                 .buttonStyle(.plain)

@@ -1016,7 +1016,7 @@ private struct HotCard: View {
                 } else if phase >= 2 || url.isEmpty {
                     Text(String(item.title.prefix(1)))
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.dimText)
                 }
             }
             .aspectRatio(Self.posterRatio, contentMode: .fit)

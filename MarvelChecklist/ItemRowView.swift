@@ -54,7 +54,9 @@ struct ItemRowView: View {
     private var posterH: CGFloat { large ? 168 : 60 }
     private var titleSize: CGFloat { large ? 17 : 14 }
     private var metaSize: CGFloat { large ? 12 : 11 }
-    private var badgeSize: CGFloat { large ? 11 : 9 }
+    /* 角标字号：小行 11 / 大行 12。11pt 是 HIG 文本下限，不是「看起来合适」的值；
+     * 大行同步 +1 只为保住大小行的层级差。不跟随 Dynamic Type（那是 B 档）。 */
+    private var badgeSize: CGFloat { large ? 12 : 11 }
     private var circleSize: CGFloat { large ? 22 : 19 }
     private var chevronSize: CGFloat { large ? 14 : 12 }
 
@@ -285,13 +287,16 @@ struct ItemRowView: View {
     /// 档位角标：必看 / 选看（星战是数据里的主线 / 衍生）。
     /// must 用主色、其余用灰；扁平清单的「待看」也走这一套，不再是一行灰字。
     private var tierBadge: some View {
-        let tint = item.tier == "must" ? Theme.redText : Theme.sub
+        /* 前景与背景必须分开取色：同一个变量会让底色跟着前景一起变亮，净对比度不动。
+         * 前景用提亮色（redText / sub），底色用原色（red / dim）@0.14 ——
+         * 合成后 5.02 / 4.92，都过 4.5:1；用亮色做底只有 4.43 / 4.47。 */
+        let isMust = item.tier == "must"
         return Text(item.tierLabel)
             .font(.system(size: badgeSize, weight: .medium))
-            .foregroundColor(tint)
+            .foregroundColor(isMust ? Theme.redText : Theme.sub)
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
-            .background(tint.opacity(0.14))
+            .background((isMust ? Theme.red : Theme.dim).opacity(0.14))
             .clipShape(Capsule())
     }
 
@@ -311,7 +316,7 @@ struct ItemRowView: View {
                 .overlay(
                     Text(String(item.title.prefix(1)))
                         .font(.system(size: large ? 34 : 15, weight: .semibold))
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.dimText)
                 )
         }
     }
