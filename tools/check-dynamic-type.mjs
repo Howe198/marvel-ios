@@ -129,7 +129,14 @@ ok(/-only-testing:MarvelChecklistUITests\/ScreenshotTests/.test(yml) && /name: u
   '默认档位 job 的 ScreenshotTests 与产物名未动');
 const ax3Test = readRel('MarvelChecklistUITests/DynamicTypeScreenshots.swift');
 ok(/final class DynamicTypeScreenshots: XCTestCase/.test(ax3Test), '测试类存在');
-ok((ax3Test.match(/"ax3-/g) || []).length === 5, '截 5 个 key 屏（ax3- 前缀）');
+/* 顶层页巡游固定 5 张；详情页巡游是 2026-12-08 补的独立方法（ItemRowView 只在二级页出现）。
+ * 不锁总数 —— unavailable 兜底分支会随数据变化，锁死会误报。改锁「两个方法都在 + 关键页都在」。 */
+ok(/func testAX3Tour\(\)/.test(ax3Test), '有 testAX3Tour()（5 个 tab 顶层页）');
+ok(/func testAX3DetailPages\(\)/.test(ax3Test), '有 testAX3DetailPages()（清单详情 / 专题详情）');
+ok(['ax3-04-list-detail', 'ax3-06-topic-detail', 'ax3-06b-topic-list', 'ax3-06c-topic-intro-open']
+  .every((s) => ax3Test.includes(`"${s}"`)), '详情页四张关键图都在（清单详情 / 专题详情 / 大行 / 简介展开）');
+ok((ax3Test.match(/"ax3-0[1578]/g) || []).length === 4 && ax3Test.includes('"ax3-09-vod"'),
+  '原 5 张顶层页一张没删（recommend / watchlist / topics / mine / vod）');
 ok(!/ScreenshotTests/.test(codeOf(ax3Test)), 'AX3 测试不依赖 ScreenshotTests 的私有工具');
 const shotTests = readRel('MarvelChecklistUITests/ScreenshotTests.swift');
 ok(/func testScreenshotTour\(\)/.test(shotTests), 'ScreenshotTests.swift 原测试仍在（未改动）');

@@ -52,6 +52,89 @@ final class DynamicTypeScreenshots: XCTestCase {
         shot(app, "ax3-09-vod")
     }
 
+    /* 详情页巡游（2026-12-08 补）。
+     *
+     * 为什么单独一个方法：`testAX3Tour()` 只截 5 个 tab 顶层页，**都不含 ItemRowView 的行** ——
+     * 清单详情（小行）与专题详情（大行）才用到它。B 档批次 1 改的就是 ItemRowView，
+     * 顶层页截图验证不到；批次 2–6 改的 WatchlistView / ListDetailView / HomeDetailView /
+     * VodTabView 同样都在二级页以下，每批都要靠这里验收。
+     *
+     * 单独方法而不是往 testAX3Tour 里插：详情页导航在 AX3 下万一卡住或找不到元素，
+     * 不该连累已经验证过的 5 张顶层页。
+     *
+     * 导航路径照抄 ScreenshotTests（默认档位已验证可用），不发明新走法。
+     * 找不到元素就截 `-unavailable` 如实标注，不伪造、不 mock、不改业务数据。 */
+    func testAX3DetailPages() {
+        let app = XCUIApplication()
+        app.launch()
+
+        _ = wait(app.tabBars.firstMatch, 15)
+        _ = wait(app.staticTexts["最近热门电影"], 15)
+        settle(1)
+
+        // 04 清单详情（ItemRowView 小行）：专题 tab 里往下滚到「全部清单」，点 endgame 那张卡
+        app.tabBars.buttons["专题"].tap()
+        _ = wait(app.navigationBars["专题"], 6)
+        settle(1)
+
+        let endgame = app.staticTexts["终局之战往后 · 追到《毁灭之日》"]
+        /* AX3 下卡片更高、每屏装得更少，8 次上滑不一定够；给到 14 次，够就 break。 */
+        for _ in 0..<14 {
+            if endgame.exists { break }
+            app.swipeUp()
+        }
+        if endgame.exists {
+            endgame.tap()
+            _ = wait(app.navigationBars.firstMatch, 6)
+            settle(0.6)          // 推送转场没有可断言的完成信号，等它走完再拍，免得拍到中间帧
+            shot(app, "ax3-04-list-detail")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            _ = wait(app.navigationBars["专题"], 6)
+        } else {
+            shot(app, "ax3-04-list-detail-unavailable")
+        }
+
+        // 回顶部，准备进专题二级页
+        for _ in 0..<14 { app.swipeDown() }
+
+        // 06 专题二级页 → 06b 专题里的影片行（ItemRowView 大行）→ 06c 简介展开态
+        let marvel = app.staticTexts["漫威专题"]
+        if marvel.waitForExistence(timeout: 6) {
+            marvel.tap()
+            _ = wait(app.navigationBars["漫威专题"], 6)
+            settle(0.6)
+            shot(app, "ax3-06-topic-detail")
+
+            /* 入口卡带 topic-entry-N 标识，不按片名文字找（AX3 下片名可能被截断成不同串）。 */
+            let firstEntry = app.descendants(matching: .any)["topic-entry-0"]
+            if firstEntry.waitForExistence(timeout: 4) {
+                firstEntry.tap()
+                _ = wait(app.navigationBars.firstMatch, 6)
+                settle(0.6)
+                shot(app, "ax3-06b-topic-list")
+
+                /* 大行的「展开」：点开看简介全文在 AX3 下有没有撑破卡片。
+                 * 该条没有简介就如实标 unavailable。 */
+                let toggle = app.buttons["intro-toggle"].firstMatch
+                if toggle.waitForExistence(timeout: 4) {
+                    toggle.tap()
+                    settle(0.4)
+                    shot(app, "ax3-06c-topic-intro-open")
+                } else {
+                    shot(app, "ax3-06c-topic-intro-unavailable")
+                }
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+                _ = wait(app.navigationBars["漫威专题"], 6)
+            } else {
+                shot(app, "ax3-06b-topic-list-unavailable")
+            }
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            _ = wait(app.navigationBars["专题"], 6)
+        } else {
+            shot(app, "ax3-06-topic-detail-unavailable")
+        }
+    }
+
     // MARK: - 工具（与 ScreenshotTests 同一口径，各文件自持，不跨文件依赖）
 
     /// 条件等待：元素已存在直接返回，否则等 predicate，不用固定 sleep。
