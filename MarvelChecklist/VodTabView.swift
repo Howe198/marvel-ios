@@ -57,11 +57,11 @@ struct VodTabView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Text(store.sources.isEmpty ? "还没有点播源" : "没有启用的点播源")
-                .font(.system(size: 20, weight: .bold))
+                .scaledFont(20, weight: .bold)
                 .foregroundColor(Theme.text)
             Text(store.sources.isEmpty ? "点播片库靠你自己添加的源来供片；App 不内置任何源地址。"
                                        : "源都停用了。去「点播源」里恢复启用，或添加 / 同步新的源。")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundColor(Theme.sub)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 36)
@@ -69,7 +69,7 @@ struct VodTabView: View {
                 VodSourcesView()
             } label: {
                 Text("去添加点播源")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundColor(.white)
                     .padding(.horizontal, 22)
                     .padding(.vertical, 10)
@@ -79,7 +79,7 @@ struct VodTabView: View {
             .buttonStyle(.plain)
             .padding(.top, 2)
             Text("有清单链接的话，在「点播源管理」右上角「导入」里可以一次批量添加。")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
@@ -110,11 +110,11 @@ struct VodTabView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.dim)
             TextField("搜片名，查所有点播源", text: $query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .scaledFont(13)
                 .foregroundColor(Theme.text)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
@@ -132,7 +132,7 @@ struct VodTabView: View {
                     model.cancelSearch()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 13))
+                        .scaledFont(13)
                         .foregroundColor(Theme.dim)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -144,7 +144,7 @@ struct VodTabView: View {
                 searchFocused = false
                 runSearch()
             }
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .foregroundColor(Theme.redText)
                 /* 文字按钮原先只有约 24×15 的热区（低于 HIG 最低 28pt）。
                  * 用 minWidth / minHeight 而不是固定 width / height —— 文案不变形。 */
@@ -175,7 +175,7 @@ struct VodTabView: View {
                     HStack(spacing: 5) {
                         ProgressView().scaleEffect(0.5).tint(Theme.dim)
                         Text("正在汇总各源的分类…")
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                     }
                     .padding(.leading, 2)
@@ -188,7 +188,7 @@ struct VodTabView: View {
     private func chip(_ title: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             Text(title)
-                .font(.system(size: 11, weight: on ? .semibold : .regular))
+                .scaledFont(11, weight: on ? .semibold : .regular)
                 .foregroundColor(on ? .white : Theme.sub)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -205,18 +205,18 @@ struct VodTabView: View {
         VStack(alignment: .leading, spacing: 8) {
             if model.latest.isEmpty && model.latestLoading {
                 Text("正在取各源最新一页…")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             } else if model.latest.isEmpty {
                 Text("各源最新一页都没有可显示的条目。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.sub)
             } else {
                 /* 第八批第 3 步：最近更新改 3 列 2:3 网格（原来是一行一张的长列表）。 */
                 vodGrid(model.latest)
                 if model.latestLoading {
                     Text("已取 \(model.latestDone) / \(model.latestTotal) 个源")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                         .monospacedDigit()
                 }
@@ -232,7 +232,7 @@ struct VodTabView: View {
             /* 分类 chips 已提到搜索栏下（chipBar），这里只留「取不到分类」的说明与数据。 */
             if model.categories.isEmpty && !model.categoriesLoading {
                 Text("各源都没有返回分类（ac=list 无 class 数组）。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.sub)
             }
             errorNotes(model.categoryErrors)
@@ -240,7 +240,7 @@ struct VodTabView: View {
             if model.category != nil {
                 if model.categoryItems.isEmpty && model.categoryLoading {
                     Text("正在按分类拉取各源…")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 }
                 vodGrid(model.categoryItems)
@@ -248,16 +248,16 @@ struct VodTabView: View {
                     if model.categoryLoading {
                         ProgressView().scaleEffect(0.6).tint(Theme.dim)
                         Text("已取 \(model.categoryDone) / \(model.categoryTotal) 个源")
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                     } else if model.categoryCanLoadMore {
                         Button("加载更多") { model.loadMoreCategory() }
-                            .font(.system(size: 11, weight: .medium))
+                            .scaledFont(11, weight: .medium)
                             .foregroundColor(Theme.redText)
                             .buttonStyle(.plain)
                     } else if !model.categoryItems.isEmpty {
                         Text("没有更多了")
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                     }
                 }
@@ -274,16 +274,16 @@ struct VodTabView: View {
                 if model.searching {
                     ProgressView().scaleEffect(0.6).tint(Theme.dim)
                     Text("已查 \(model.searchDone) / 共 \(model.searchTotal) 个源")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                         .monospacedDigit()
                     Button("取消") { model.cancelSearch() }
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(Theme.redText)
                         .buttonStyle(.plain)
                 } else if model.searchFinished {
                     Text("已查 \(model.searchTotal) 个源")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 }
                 Spacer()
@@ -291,7 +291,7 @@ struct VodTabView: View {
             ForEach(model.searchGroups) { group in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(group.sourceName)
-                        .font(.system(size: 11, weight: .semibold))
+                        .scaledFont(11, weight: .semibold)
                         .foregroundColor(Theme.sub)
                     ForEach(group.items) { item in
                         NavigationLink {
@@ -312,7 +312,7 @@ struct VodTabView: View {
             }
             if model.searchFinished && model.searchGroups.isEmpty && model.searchErrors.isEmpty {
                 Text("已查 \(model.searchTotal) 个源，没有找到「\(model.searchWord)」。")
-                    .font(.system(size: 13))
+                    .scaledFont(13)
                     .foregroundColor(Theme.sub)
             }
             errorNotes(model.searchErrors)
@@ -358,14 +358,14 @@ struct VodTabView: View {
         return VStack(alignment: .leading, spacing: 5) {
             PosterView(path: m.pic, height: w * 3 / 2, corner: 7, width: w)
             Text(m.name)
-                .font(.system(size: 12, weight: .medium))
+                .scaledFont(12, weight: .medium)
                 .foregroundColor(Theme.text)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             if !meta.isEmpty {
                 Text(meta.joined(separator: " · "))
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .lineLimit(1)
             }
@@ -379,24 +379,24 @@ struct VodTabView: View {
                 .frame(width: 46)
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
-                    .font(.system(size: 14, weight: .medium))
+                    .scaledFont(14, weight: .medium)
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     if !year.isEmpty {
                         Text(year)
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                     }
                     Text(note)
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                         .lineLimit(1)
                 }
             }
             Spacer(minLength: 4)
             Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundColor(Theme.dim)
         }
         .padding(8)
@@ -410,7 +410,7 @@ struct VodTabView: View {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(notes, id: \.self) { n in
                     Text(n)
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -508,25 +508,25 @@ struct VodItemDetailView: View {
                 .frame(width: 100)
             VStack(alignment: .leading, spacing: 4) {
                 Text(merged.name)
-                    .font(.system(size: 17, weight: .semibold))
+                    .scaledFont(17, weight: .semibold)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if !merged.year.isEmpty {
                     Text(merged.year)
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 }
                 Text("\(merged.items.count) 个源有这部片")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.sub)
                 if let e = linkEntry {
                     Text("已在我的片单（\(e.title)）· 播到节点会问要不要标记")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("不在我的片单 · 只播放，不写打卡")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 }
                 Spacer(minLength: 0)
@@ -545,8 +545,7 @@ struct VodItemDetailView: View {
                         playError = ""
                     } label: {
                         Text(duplicateNames ? "\(item.sourceName) · \(item.vodId)" : item.sourceName)
-                            .font(.system(size: 11,
-                                          weight: current.id == item.id ? .semibold : .regular))
+                            .scaledFont(11, weight: current.id == item.id ? .semibold : .regular)
                             .foregroundColor(current.id == item.id ? .white : Theme.sub)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
@@ -563,18 +562,18 @@ struct VodItemDetailView: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline) {
                 Text("选集播放")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundColor(Theme.text)
                 Spacer()
                 Text(current.sourceName)
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             }
 
             let lines = current.lines
             if lines.isEmpty {
                 Text("这个源返回的条目没有播放地址。")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             } else {
                 if lines.count > 1 {
@@ -586,8 +585,7 @@ struct VodItemDetailView: View {
                                     playError = ""
                                 } label: {
                                     Text(line.name)
-                                        .font(.system(size: 10,
-                                                      weight: lineIndex == idx ? .semibold : .regular))
+                                        .scaledFont(11, weight: lineIndex == idx ? .semibold : .regular)
                                         .foregroundColor(lineIndex == idx ? .white : Theme.sub)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
@@ -604,7 +602,7 @@ struct VodItemDetailView: View {
                 let eps = lines[idx].episodes
                 if eps.isEmpty {
                     Text("这条线路没有可播放的集。")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5),
@@ -615,12 +613,12 @@ struct VodItemDetailView: View {
                                      lineName: lines[idx].name, lineCount: eps.count)
                             } label: {
                                 Text(ep.name)
-                                    .font(.system(size: 10, weight: .medium))
+                                    .scaledFont(11, weight: .medium)
                                     .foregroundColor(Theme.text)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 32)
+                                    .frame(minHeight: 32)
                                     .background(Theme.cardHi)
                                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                             }
@@ -632,7 +630,7 @@ struct VodItemDetailView: View {
 
             if !playError.isEmpty {
                 Text(playError)
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.redText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -658,7 +656,7 @@ struct VodItemDetailView: View {
             }
             .buttonStyle(.plain)
             Text("这部片在 App 的本地清单里：打卡、逐集面板都以本地条目为准，不重复建片单条目。")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
         } else if let e = linkEntry {
@@ -676,7 +674,7 @@ struct VodItemDetailView: View {
             }
             .buttonStyle(.plain)
             Text("片名 / 年份 / 海报用源里的数据；季集留空，打开详情时按豆瓣集数回填 —— 不按线路集数编季结构。")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -685,9 +683,9 @@ struct VodItemDetailView: View {
     private func actionLabel(_ title: String, icon: String, done: Bool) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .bold))
+                .scaledFont(13, weight: .bold)
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
         }
         .foregroundColor(done ? Theme.sub : .white)
         .frame(maxWidth: .infinity)

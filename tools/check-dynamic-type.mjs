@@ -86,19 +86,19 @@ const refs = new Set([...pbx.matchAll(/\b([0-9A-F]{24})\b/g)].map((m) => m[1]));
 const missing = [...refs].filter((u) => !defs.has(u));
 ok(missing.length === 0, `引用的 UUID 都有定义${missing.length ? '：' + missing.join(',') : ''}`);
 
-console.log('\n④ 试水 / 批次 1–4：固定字号递减，scaledFont 递增');
+console.log('\n④ 试水 / 批次 1–5：固定字号递减，scaledFont 递增');
 ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的 row(title:) 仍是批次 0 试水点（整行待批次 6 一起换）');
 const scaledUse = countIn(/\.scaledFont\(/g);
-ok(scaledUse === 142, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45 + 批次 4 HomeDetailView 53）`);
+ok(scaledUse === 189, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45 + 批次 4 HomeDetailView 53 + 批次 5 VodTabView 47）`);
 /* 代码里的 `.system(size:`（不含注释）：HEAD 301。批次 0 的 MineView −1、
  * ScaledFont 自身实现 +2（scaledFont(_:) 与 scaledFont(unscaled:) 各一行）、
  * 批次 1 的 ItemRowView −12、批次 2 的 WatchlistView −22 / ListDetailView −9、
- * 批次 3 的 HotView −45、批次 4 的 HomeDetailView −53 → 161；
- * 扣掉 ScaledFont 自己那两行 = 159。 */
+ * 批次 3 的 HotView −45、批次 4 的 HomeDetailView −53、批次 5 的 VodTabView −47 → 114；
+ * 扣掉 ScaledFont 自己那两行 = 112。 */
 const fixedAll = countIn(/\.system\(size:/g);
-ok(fixedAll === 161, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 1 − 12 − 31 − 45 − 53 + 2）`);
+ok(fixedAll === 114, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 1 − 12 − 31 − 45 − 53 − 47 + 2）`);
 const fixedBiz = fixedAll - (codeOf(read('ScaledFont.swift')).match(/\.system\(size:/g) || []).length;
-ok(fixedBiz === 159, `业务视图固定字号 ${fixedBiz} 处（基线 301，已减 142）`);
+ok(fixedBiz === 112, `业务视图固定字号 ${fixedBiz} 处（基线 301，已减 189）`);
 ok(!/\.system\(size: 9[,)\s]/.test(all.map((x) => x.src).join('\n')), '9pt 仍是 0（A 档成果没回退）');
 
 console.log('\n⑤ A 档成果不回退');
@@ -109,10 +109,10 @@ ok(/\.frame\(minWidth: 44, minHeight: 44\)/.test(codeOf(read('ItemRowView.swift'
 ok((codeOf(read('VodTabView.swift')).match(/\.frame\(minWidth: 44, minHeight: 44\)/g) || []).length === 1,
   'VodTabView「搜索」按钮 44×44 未被回退');
 
-console.log('\n⑥ 红线：10 处 frame(height:) 与 lineLimit / fixedSize / minimumScaleFactor 计数不减');
+console.log('\n⑥ 红线：9 处 frame(height:) 与 lineLimit / fixedSize / minimumScaleFactor 计数不减');
 const allSrc = all.map((x) => x.src).join('\n');
 const heightFrames = all.reduce((n, x) => n + (x.src.match(/\.frame\(height: /g) || []).length, 0);
-ok(heightFrames === 10, `固定 frame(height:) ${heightFrames} 处（批次 3 改 HotView:229、批次 4 改 HomeDetailView:518/:795 为 minHeight；剩 VodTabView:623 待批次 5）`);
+ok(heightFrames === 9, `固定 frame(height:) ${heightFrames} 处（批次 3–5 已把四处文字容器改 minHeight，待改归零；余 9 处全是进度条 / 图片容器 / 播放器胶囊）`);
 const limits1 = countIn(/lineLimit\(1\)/g);
 const limits2 = countIn(/lineLimit\(2\)/g);
 const fixedSize = countIn(/fixedSize\(/g);
@@ -208,9 +208,9 @@ ok(!/\.frame\(width: 44, height: 44\)/.test(rowCode), '打卡热区不再写死 
 ok((rowCode.match(/openArea \{/g) || []).length === 3, '三热区划分未动（海报 / 文字列 / chevron）');
 ok(/var onOpen: \(\(\) -> Void\)\? = nil/.test(rowCode), '大行的 onOpen 回调未动');
 ok((rowCode.match(/NavigationLink \{/g) || []).length === 1, '仍只有小行走 NavigationLink');
-/* S7 进行中：93 处 10pt 并入对应批次，批次 2 改了 WatchlistView 7 处、批次 3 改了 HotView 19 处、批次 4 改了 HomeDetailView 26 处 → 41 */
+/* S7 进行中：93 处 10pt 并入对应批次，批次 2 改了 WatchlistView 7 处、批次 3 改了 HotView 19 处、批次 4 改了 HomeDetailView 26 处、批次 5 改了 VodTabView 22 处 → 19 */
 const tenPt = countIn(/\.system\(size: 10[,)\s]/g);
-ok(tenPt === 41, `10pt 剩 ${tenPt} 处（S7 总帐 93，批次 2 已减 7、批次 3 已减 19、批次 4 已减 26；批次 5–6 逐批递减）`);
+ok(tenPt === 19, `10pt 剩 ${tenPt} 处（S7 总帐 93，批次 2 已减 7、批次 3 已减 19、批次 4 已减 26、批次 5 已减 22；批次 6 收尾）`);
 
 console.log('\n⑨ 批次 2：WatchlistView + ListDetailView 全部跟随字号（31 处）');
 const watchCode = codeOf(read('WatchlistView.swift'));
@@ -294,6 +294,31 @@ ok(/\.lineLimit\(1\)\n\s*\.minimumScaleFactor\(0\.7\)/.test(homeCode), '剧集�
 /* 坑 4：UI 测试锚点一个不动 */
 ok(/\.accessibilityIdentifier\("resume-play"\)/.test(homeCode), 'resume-play 锚点未动');
 ok(/Text\(done \? "取消已看" : "标记已看"\)/.test(homeCode), '打卡按钮文案锚点未动');
+
+console.log('\n⑫ 批次 5：VodTabView（含 VodItemDetailView）全部跟随字号（47 处）');
+const vodCode5 = codeOf(read('VodTabView.swift'));
+ok(!/\.system\(size:/.test(vodCode5), 'VodTabView 里 .system(size:) 字面量归零（47 处全换）');
+const vodScaled = (vodCode5.match(/\.scaledFont\(/g) || []).length;
+ok(vodScaled === 47, `VodTabView 里 scaledFont ${vodScaled} 处（应为 47）`);
+ok((vodCode5.match(/\.scaledFont\(11/g) || []).length >= 22, 'S7 的 22 处 10pt 已全变 scaledFont(11)');
+/* 本批全是字面量，一个 @ScaledMetric 都不该新引入 */
+ok(!/@ScaledMetric/.test(vodCode5), '没有新引入 @ScaledMetric（全是字面量）');
+ok(!/scaledFont\(unscaled:/.test(vodCode5), '没有 unscaled: 分支（没有派生值可用）');
+/* 坑 1：三处三元 weight 原样保留（含两处跨行合并后的一行写法） */
+ok(/\.scaledFont\(11, weight: on \? \.semibold : \.regular\)/.test(vodCode5), 'chip 三元 weight 保留');
+ok(/\.scaledFont\(11, weight: current\.id == item\.id \? \.semibold : \.regular\)/.test(vodCode5), '源 chips 三元 weight 保留');
+ok(/\.scaledFont\(11, weight: lineIndex == idx \? \.semibold : \.regular\)/.test(vodCode5), '线路三元 weight 保留');
+/* 坑 2：全仓最后一处 height→minHeight；热区与装饰保持固定 */
+ok(/\.frame\(minHeight: 32\)/.test(vodCode5) && !/\.frame\(height: 32\)/.test(vodCode5), '剧集按钮 32 改 minHeight（全仓最后一处）');
+ok(/\.frame\(width: 44, height: 44\)/.test(vodCode5), '清除按钮 44×44 固定热区未回退');
+ok(/\.frame\(minWidth: 44, minHeight: 44\)/.test(vodCode5), '搜索文字按钮 min44 未回退');
+/* 坑 3：剧集按钮的 lineLimit + minimumScaleFactor 原样保留 */
+ok(/\.lineLimit\(1\)\n\s*\.minimumScaleFactor\(0\.7\)/.test(vodCode5), '剧集按钮 lineLimit/minimumScaleFactor 未删');
+/* 坑 4：UI 测试锚点一个不动 */
+ok(/\.accessibilityIdentifier\("vod-search-field"\)/.test(vodCode5), 'vod-search-field 锚点未动');
+ok(/\.accessibilityIdentifier\("vod-chip-" \+ title\)/.test(vodCode5), 'vod-chip 锚点未动');
+/* 坑 6：gridWidth 是网格宽度，不是字号 —— 不缩放 */
+ok(/max\(72, \(UIScreen\.main\.bounds\.width - 32 - 20\) \/ 3\)/.test(vodCode5), 'gridWidth 计算属性未动（网格宽度不缩放）');
 
 if (failed) {
   console.error('\n自检失败：' + failed + ' 项');

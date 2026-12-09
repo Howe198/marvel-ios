@@ -86,12 +86,12 @@ const ninePt = all.filter((x) => /\.system\(size: 9[,)\s]/.test(x.src)).map((x) 
 ok(ninePt.length === 0, `9pt 残留 ${ninePt.length} 个文件${ninePt.length ? '：' + ninePt.join(', ') : ''}`);
 /* S7（p16 B 档拍板）：10pt 与 9pt 同属 HIG 违规（下限 11pt），93 处并入 B 档对应批次，
  * 一次改成 scaledFont(11)。批次 2 已改 WatchlistView 7 处、批次 3 已改 HotView 19 处、
- * 批次 4 已改 HomeDetailView 26 处 → 剩 41。逐批递减，最终归零。 */
+ * 批次 4 已改 HomeDetailView 26 处、批次 5 已改 VodTabView 22 处 → 剩 19。逐批递减，最终归零。 */
 const tenPt = all.reduce((n, x) => n + (codeOf(x.src).match(/\.system\(size: 10[,)\s]/g) || []).length, 0);
 const tenFiles = all.filter((x) => /\.system\(size: 10[,)\s]/.test(codeOf(x.src))).map((x) => x.f);
-ok(tenPt === 41, `10pt 剩 ${tenPt} 处（批次 4 后应 41 = 93 − 7 − 19 − 26）${tenPt ? '：' + tenFiles.join(', ') : ''}`);
+ok(tenPt === 19, `10pt 剩 ${tenPt} 处（批次 5 后应 19 = 93 − 7 − 19 − 26 − 22）${tenPt ? '：' + tenFiles.join(', ') : ''}`);
 ok(/\.scaledFont\(11, weight: \.bold\)/.test(codeOf(hot)), 'HotCard 的 ✓ 角标 11pt（批次 3 走 scaledFont）');
-ok(/Text\("已查 [\s\S]{0,80}?\.font\(\.system\(size: 13\)\)/.test(codeOf(vodTab)), '空结果文案 13pt（原 11pt）');
+ok(/Text\("已查 [\s\S]{0,80}?\.scaledFont\(13\)/.test(codeOf(vodTab)), '空结果文案 13pt（批次 5 走 scaledFont，字号不变）');
 /* B 档批次 1 起 badgeSize 由 @ScaledMetric 派生，但下限必须夹住：
  * 小档位下 @ScaledMetric 会返回比基准更小的数，不能把 A 档刚补到 11pt 的角标缩回去。 */
 ok(/private var badgeSize: CGFloat \{ max\(11, large \? badgeBase : badgeBase - 1\) \}/.test(codeOf(itemRow)),
@@ -172,16 +172,16 @@ ok((codeOf(vodTab).match(/\.frame\(minWidth: 44, minHeight: 44\)/g) || []).lengt
 /* 28pt 正好卡在 HIG 最低值；32pt 是「高于最低值、不破五列网格」的折中 */
 const allSrc = all.map((x) => x.src).join('\n');
 ok(!/\.frame\(height: 28\)/.test(allSrc), '工程内没有 28pt 固定高（已提到 32）');
-ok(/\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(height: 32\)/.test(codeOf(vodTab)),
-  'VodTabView 剧集按钮高度 32（宽度仍是 maxWidth: .infinity）');
+ok(/\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(minHeight: 32\)/.test(codeOf(vodTab)),
+  'VodTabView 剧集按钮 minHeight 32（批次 5 改 min，宽度仍 maxWidth: .infinity）');
 ok(/\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(minHeight: 32\)/.test(codeOf(homeDetail)),
   'HomeDetailView 剧集按钮 minHeight 32（批次 4 改 min，宽度仍 maxWidth: .infinity）');
 ok((codeOf(vodPlayback).match(/\.frame\(height: 32\)/g) || []).length === 4,
   'VodPlayback 关闭按钮 32pt（投屏 chip 三处原本就是 32，共 4 处）');
-/* 红线：不许靠删约束假装修好。VodTabView:623 仍是固定 height 32（批次 5 才改），
- * HomeDetailView 的剧集按钮批次 4 已改 minHeight —— 两段分开断言。 */
-ok(/\.lineLimit\(1\)\n\s*\.minimumScaleFactor\(0\.7\)\n\s*\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(height: 32\)/
-  .test(codeOf(vodTab)), 'VodTabView 剧集按钮的 lineLimit / minimumScaleFactor 未被删（仍是 height 32）');
+/* 红线：不许靠删约束假装修好。两处剧集按钮均已改 minHeight（批次 4 HomeDetailView、
+ * 批次 5 VodTabView），lineLimit + minimumScaleFactor 前缀一律保留。 */
+ok(/\.lineLimit\(1\)\n\s*\.minimumScaleFactor\(0\.7\)\n\s*\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(minHeight: 32\)/
+  .test(codeOf(vodTab)), 'VodTabView 剧集按钮的 lineLimit / minimumScaleFactor 未被删（minHeight 32）');
 ok(/\.lineLimit\(1\)\n\s*\.minimumScaleFactor\(0\.7\)\n\s*\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(minHeight: 32\)/
   .test(codeOf(homeDetail)), 'HomeDetailView 剧集按钮的 lineLimit / minimumScaleFactor 未被删（minHeight 32）');
 
