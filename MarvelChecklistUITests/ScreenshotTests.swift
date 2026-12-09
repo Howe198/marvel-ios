@@ -16,6 +16,7 @@ final class ScreenshotTests: XCTestCase {
 
     func testScreenshotTour() {
         let app = XCUIApplication()
+        app.launchArguments = ["-uitest-seed"]
         app.launch()
 
         // 01 推荐页（首屏）：等热门内容真的出来再截；网络超时就截加载态

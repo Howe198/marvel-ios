@@ -30,6 +30,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 struct MarvelChecklistApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    /* B 档验收基建（2026-12-09）：UI 截图测试的数据 seed 门控。
+     * 只有启动参数带 `-uitest-seed` 才写一批 fixture（见文件末尾 UITestSeed）；
+     * 正常启动（没有这个参数）走的是零变化路径 —— 门控外一行 seed 代码都不执行。
+     *
+     * 时序：App.init 先于 body → 先于 RootView 里各 `@ObservedObject = XxxStore.shared`
+     * 的属性初始化；各 store 的 private init() { load() } 读 UserDefaults 时 seed 已经写完。 */
+    init() {
+        _appDelegate = UIApplicationDelegateAdaptor(AppDelegate.self)
+        if CommandLine.arguments.contains("-uitest-seed") {
+            UITestSeed.apply()
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -102,5 +115,181 @@ struct PlaceholderView: View {
                     .padding(.top, 2)
             }
         }
+    }
+}
+
+/* B 档验收基建（2026-12-09）：UI 截图测试的数据 seed。
+ *
+ * 只在启动参数含 `-uitest-seed` 时由 `MarvelChecklistApp.init()` 调一次 ——
+ * `XCUIApplication.launchArguments` → App 读 `CommandLine.arguments` 是 Apple 原生的
+ * UI 测试置态做法，不引第三方库、不改任何业务数据路径。正常启动不执行这里一行。
+ *
+ * 四条红线（违反即返工）：
+ *   · 只写 UserDefaults 的 `native_*` 键。`mcu_*` 只作为 progress 快照内部的 storageKey
+ *     出现（那是存档形状本身，不是这里新建 mcu 键）。
+ *   · 不调 ProgressStore.toggle / FireworksCenter / UIImpactFeedbackGenerator ——
+ *     seed 不许放烟花、不许有触觉。
+ *   · 不发网络请求、不 mock 网络：seed 之后真实刷新照旧跑，成功就覆盖、失败就标 stale。
+ *   · 只写本机存储，不碰存档文件、不碰 pbxproj。
+ *
+ * 时序（本机证明不了，靠云端截图「片单非空」来证明）：App.init 先于 body → 先于各视图
+ * `@ObservedObject ... = XxxStore.shared` 的属性初始化，所以各 store 的 private init() { load() }
+ * 读 UserDefaults 时，这里的 fixture 已经写完。
+ */
+enum UITestSeed {
+    /// added 的固定基准（2026 年中的量级）。不用 Date() —— 让「未看在前 + 最近加的在上」
+    /// 的排布每次都一样，截图才可重复比对。
+    private static let addedBase = 1_780_000_000_000
+
+    static func apply() {
+        seedWatchlist()
+        seedProgress()
+        seedHotCache()
+        seedUpdateAlert()
+        /* 修 P0-2：清单卡被专题去重掉之后既有锚点不可达（详见 uiTestInjectFixtureList 的注释）。
+         * 只改 DataStore 内存里的 lists，不写任何存储键。 */
+        DataStore.shared.uiTestInjectFixtureList()
+    }
+
+    // MARK: - ① 我的片单（3 条：1 部剧集 + 2 部电影，其中 1 部已看）
+
+    private static func seedWatchlist() {
+        /* 不用 WatchlistStore.add()：它生成随机 id，而且 note 写不进去（add 口没有 note 参数）。
+         * 直接构造 Entry（internal 的 memberwise init）再编码，id 固定、字段全可控。 */
+        let entries: [WatchlistStore.Entry] = [
+            WatchlistStore.Entry(
+                id: "seed-series-1",
+                title: "旺达·幻视",
+                type: "剧集",
+                year: "2021",
+                en: "WandaVision",
+                min: 363,
+                d: "9.0",
+                intro: "",
+                note: "追到第 8 集",
+                cover: "img/p2628036511.jpg",   // endgame 条目的本地封面，离线可渲染
+                coverRemote: "",
+                added: addedBase + 300,
+                doubanId: "",
+                seasons: [["n": 1, "eps": 8]]),
+            WatchlistStore.Entry(
+                id: "seed-movie-1",
+                title: "钢铁侠",
+                type: "电影",
+                year: "2008",
+                en: "Iron Man",
+                min: 126,
+                d: "7.9",
+                intro: "",
+                note: "周末补",
+                cover: "img/p2196695849.jpg",   // beginner 条目的本地封面
+                coverRemote: "",
+                added: addedBase + 200,
+                doubanId: "",
+                seasons: nil),
+            WatchlistStore.Entry(
+                id: "seed-movie-2",
+                title: "无敌浩克",
+                type: "电影",
+                year: "2008",
+                en: "The Incredible Hulk",
+                min: 112,
+                d: "6.8",
+                intro: "",
+                note: "已看完",
+                cover: "img/p916263375.jpg",    // beginner 条目的本地封面
+                coverRemote: "",
+                added: addedBase + 100,
+                doubanId: "",
+                seasons: nil),
+        ]
+        guard let raw = try? JSONEncoder().encode(entries) else { return }
+        UserDefaults.standard.set(raw, forKey: "native_watchlist_v1")
+    }
+
+    // MARK: - ② 打卡状态（v2 快照形状：只写 done）
+
+    private static func seedProgress() {
+        /* 时间戳取「当前 − 1 天」：让「我的」页的本月小结 / 连续打卡非零；
+         * 又不会因为刚好卡在零点而时有时无。 */
+        let ts = (Int(Date().timeIntervalSince1970) - 86_400) * 1000
+        /* 键名是清单的 storageKey（mcu_*）—— 这是 done 的键形状，不是直接写 mcu_* 存储键。
+         * mcu_endgame_v1 那两条给 HotCard 的 ✓ 角标用：HotView.land 按片名匹配到 endgame 条目，
+         * 再由 progress.isDone 判角标。mcu_uitest_v1 给注入的 fixture 清单（已看 1 / M）。
+         * ProgressStore.Snapshot 是 private，所以用 JSONSerialization 写字典，不去碰它。 */
+        let done: [String: [String: Int]] = [
+            "mcu_movies_v1": ["seed-movie-2": ts],
+            "mcu_endgame_v1": ["endgame-encore": ts, "wandavision": ts],   // endgame items[0] / items[1]
+            "mcu_uitest_v1": ["endgame-encore": ts],
+        ]
+        guard let raw = try? JSONSerialization.data(withJSONObject: ["done": done]) else { return }
+        UserDefaults.standard.set(raw, forKey: "native_progress_v1")
+    }
+
+    // MARK: - ③ 热门池本地暂存（两个池子各 8 条 → 出「展开更多」）
+
+    private static func seedHotCache() {
+        /* 片名 / 评分从真实清单条目抄：前 2 条 = endgame items[0..1]，
+         * 这样 HotView.land 的片名匹配能命中，✓ 角标确定性出现。
+         * cover / coverSmall 用空串 → HotCard.load 走 url.isEmpty → 首字占位块：
+         * 离线、确定性，且恰好验证占位首字那个字号。真实海报依赖网络，截图不保证。 */
+        let movie: [DoubanClient.HotItem] = [
+            DoubanClient.HotItem(id: "seed-hot-m1", title: "复仇者联盟4：终局之战（加码臻享版）",
+                                 rate: "8.5", cover: "", coverSmall: "", kind: "电影", type: "电影"),
+            DoubanClient.HotItem(id: "seed-hot-m2", title: "旺达·幻视",
+                                 rate: "9.0", cover: "", coverSmall: "", kind: "电影", type: "电影"),
+            DoubanClient.HotItem(id: "seed-hot-m3", title: "南京照相馆",
+                                 rate: "8.7", cover: "", coverSmall: "", kind: "电影", type: "电影"),
+            DoubanClient.HotItem(id: "seed-hot-m4", title: "哪吒之魔童闹海",
+                                 rate: "8.4", cover: "", coverSmall: "", kind: "电影", type: "电影"),
+            DoubanClient.HotItem(id: "seed-hot-m5", title: "罗小黑战记2",
+                                 rate: "8.7", cover: "", coverSmall: "", kind: "电影", type: "电影"),
+            DoubanClient.HotItem(id: "seed-hot-m6", title: "浪浪山小妖怪",
+                                 rate: "8.5", cover: "", coverSmall: "", kind: "电影", type: "电影"),
+            DoubanClient.HotItem(id: "seed-hot-m7", title: "捕风追影",
+                                 rate: "8.0", cover: "", coverSmall: "", kind: "电影", type: "电影"),
+            DoubanClient.HotItem(id: "seed-hot-m8", title: "F1：狂飙飞车",
+                                 rate: "8.7", cover: "", coverSmall: "", kind: "电影", type: "电影"),
+        ]
+        let tv: [DoubanClient.HotItem] = [
+            DoubanClient.HotItem(id: "seed-hot-t1", title: "洛基 第一季",
+                                 rate: "8.5", cover: "", coverSmall: "", kind: "剧集", type: "剧集"),
+            DoubanClient.HotItem(id: "seed-hot-t2", title: "洛基 第二季",
+                                 rate: "9.0", cover: "", coverSmall: "", kind: "剧集", type: "剧集"),
+            DoubanClient.HotItem(id: "seed-hot-t3", title: "月光骑士",
+                                 rate: "7.9", cover: "", coverSmall: "", kind: "剧集", type: "剧集"),
+            DoubanClient.HotItem(id: "seed-hot-t4", title: "X战警97 第一、二季",
+                                 rate: "9.0", cover: "", coverSmall: "", kind: "剧集", type: "剧集"),
+            DoubanClient.HotItem(id: "seed-hot-t5", title: "你的友好邻居蜘蛛侠 第一季",
+                                 rate: "8.4", cover: "", coverSmall: "", kind: "剧集", type: "剧集"),
+            DoubanClient.HotItem(id: "seed-hot-t6", title: "无尽的尽头",
+                                 rate: "8.6", cover: "", coverSmall: "", kind: "剧集", type: "剧集"),
+            DoubanClient.HotItem(id: "seed-hot-t7", title: "异人之下之决战！碧游村",
+                                 rate: "8.4", cover: "", coverSmall: "", kind: "剧集", type: "剧集"),
+            DoubanClient.HotItem(id: "seed-hot-t8", title: "假如…？ 第一至三季",
+                                 rate: "8.6", cover: "", coverSmall: "", kind: "剧集", type: "剧集"),
+        ]
+        /* 键名与 HotCache 里的私有常量一致（"native_hot_cache_v1"）：
+         * 那个常量是 private，取不到，这里写字面量，注释里标明来源。 */
+        let payload = HotCache.Payload(at: Date(), pools: ["movie:hot": movie, "tv:hot": tv])
+        guard let raw = try? JSONEncoder().encode(payload) else { return }
+        UserDefaults.standard.set(raw, forKey: "native_hot_cache_v1")
+    }
+
+    // MARK: - ④ 片单更新提示三键（pending / seen / check）
+
+    private static func seedUpdateAlert() {
+        /* 键常量用 UpdateAlertStore 的公开常量，不抄字面量。
+         * seen 记 7、pending 记最新 8 → 「更新到第 8 集」+「点掉」确定性出现；
+         * check 记 Date() → 启动检查落在 6 小时 cooldown 内直接跳过（无源时本来也静默跳过）。 */
+        let pending = ["seed-series-1": UpdateHit(entryId: "seed-series-1",
+                                                 latest: 8,
+                                                 remarks: "更新至第8集",
+                                                 at: Date())]
+        if let raw = try? JSONEncoder().encode(pending) {
+            UserDefaults.standard.set(raw, forKey: UpdateAlertStore.pendingKey)
+        }
+        UserDefaults.standard.set(["seed-series-1": 7], forKey: UpdateAlertStore.seenKey)
+        UserDefaults.standard.set(Date(), forKey: UpdateAlertStore.checkKey)
     }
 }

@@ -19,6 +19,7 @@ final class DynamicTypeScreenshots: XCTestCase {
 
     func testAX3Tour() {
         let app = XCUIApplication()
+        app.launchArguments = ["-uitest-seed"]
         app.launch()
 
         // 01 推荐页（首屏）：等热门内容或加载态稳定再截（与默认档位同一等待口径）
@@ -66,6 +67,7 @@ final class DynamicTypeScreenshots: XCTestCase {
      * 找不到元素就截 `-unavailable` 如实标注，不伪造、不 mock、不改业务数据。 */
     func testAX3DetailPages() {
         let app = XCUIApplication()
+        app.launchArguments = ["-uitest-seed"]
         app.launch()
 
         _ = wait(app.tabBars.firstMatch, 15)
@@ -132,6 +134,80 @@ final class DynamicTypeScreenshots: XCTestCase {
             _ = wait(app.navigationBars["专题"], 6)
         } else {
             shot(app, "ax3-06-topic-detail-unavailable")
+        }
+    }
+
+    /* 数据驱动页巡游（2026-12-09 补，B 档验收基建）。
+     *
+     * 为什么单独一个方法：本批起 UI 测试带数据 seed（启动参数 -uitest-seed），
+     * 「我的片单」非空之后才有剧集详情与逐集面板可看；搜索候选仍依赖真实豆瓣接口。
+     * 与 testAX3DetailPages 同一取舍：新导航万一卡住，不连累已验证的 5 张顶层页。
+     * 导航与等待口径照抄默认档位那份已有的走法（搜索候选 / 失败横幅的等待顺序），
+     * 不发明新走法；找不到页面就截 `-unavailable` 如实标注，不伪造、不 mock。
+     * 搜索放最后：键盘弹出会挡住 TabBar。 */
+    func testAX3DataPages() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest-seed"]
+        app.launch()
+
+        _ = wait(app.tabBars.firstMatch, 15)
+        settle(0.6)
+
+        // 10 我的片单 → 剧集详情（HomeDetailView 的剧集形态）
+        app.tabBars.buttons["我的片单"].tap()
+        _ = wait(app.navigationBars["我的片单"], 6)
+        settle(0.6)
+
+        /* seed 的固定 id 保证这个详情入口存在（watch-detail-link-<entry.id>）。 */
+        let seriesLink = app.descendants(matching: .any)["watch-detail-link-seed-series-1"]
+        if seriesLink.waitForExistence(timeout: 6) {
+            seriesLink.tap()
+            _ = wait(app.navigationBars.firstMatch, 6)
+            settle(0.6)
+            shot(app, "ax3-10-home-detail-series")
+
+            /* 11 逐集面板：按现有可见文案定位（「逐集打卡」标题 + 集号按钮），不新增 identifier。 */
+            let panelTitle = app.staticTexts["逐集打卡"]
+            if panelTitle.waitForExistence(timeout: 4) {
+                for _ in 0..<4 where !panelTitle.isHittable { app.swipeUp() }
+                let firstEp = app.buttons.matching(NSPredicate(format: "label == '1'")).firstMatch
+                if firstEp.exists && firstEp.isHittable {
+                    firstEp.tap()
+                    settle(0.4)
+                }
+                shot(app, "ax3-11-episode-panel")
+            } else {
+                shot(app, "ax3-11-episode-panel-unavailable")
+            }
+
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            _ = wait(app.navigationBars["我的片单"], 6)
+        } else {
+            shot(app, "ax3-10-home-detail-series-unavailable")
+        }
+
+        // 02 首页搜索（蜘蛛侠）：真实接口，命中 / 失败 / 超时三种态都如实截
+        app.tabBars.buttons["推荐"].tap()
+        _ = wait(app.navigationBars["推荐"], 6)
+        settle(0.6)
+
+        let field = app.textFields["home-search-field"]
+        if field.waitForExistence(timeout: 8) {
+            field.tap()
+            field.typeText("蜘蛛侠")
+            // 等「候选容器」或「失败重试」出现，不拿热门池里的同名海报当候选
+            let box = app.descendants(matching: .any)["search-suggestions"]
+            let failed = app.descendants(matching: .any)["search-failed"]
+            if wait(box, 15) {
+                settle(0.4)
+                shot(app, "ax3-02-search")
+            } else if wait(failed, 3) {
+                shot(app, "ax3-02-search-failed")
+            } else {
+                shot(app, "ax3-02-search-timeout")
+            }
+        } else {
+            shot(app, "ax3-02-search-field-missing")
         }
     }
 

@@ -76,6 +76,49 @@ final class DataStore: ObservableObject {
     func displayItems(_ list: ListDef) -> [Item] {
         list.storageKey == WatchlistStore.storageKey ? watchlistItems() : list.items
     }
+
+    // MARK: - UI 截图测试专用注入口（B 档验收基建 2026-12-09）
+
+    /* 修 P0-2：`ScreenshotTests` / `DynamicTypeScreenshots` 的既有锚点
+     * 「终局之战往后 · 追到《毁灭之日》」是 endgame 清单卡的 short（native-data.json），
+     * 而那张卡已被 `TopicsView.listCardsAbsorbedByTopic` 去重掉 → 清单详情的两个 job
+     * 恒为 `04-list-detail-unavailable`，ItemRowView 的小行（large: false）根本走不到。
+     *
+     * 这里注入一份**同内容的 fixture 清单**把锚点放回来：
+     *   · key = "uitestFixture"：不在去重集合里，`TopicsView.cards` 的清单循环会自然出卡；
+     *   · storageKey = "mcu_uitest_v1"：既不是 movies（不会被当成用户自建）也不与既有清单撞键；
+     *   · short 原样保留锚点字符串（一字不差）；
+     *   · items 复用 endgame 的真实条目 —— 它们已在 `itemsById` 里，不需要重建索引。
+     *
+     * 只改内存里的 `lists`，不写任何存储键、不动 TopicsView 一行。
+     * 只由 `UITestSeed.apply()`（启动参数 -uitest-seed）调用；正常启动不执行。 */
+    func uiTestInjectFixtureList() {
+        guard let src = list("endgame"), let old = data else { return }
+        let fixture = ListDef(key: "uitestFixture",
+                              storageKey: "mcu_uitest_v1",
+                              title: src.title,
+                              short: src.short,
+                              sub: src.sub,
+                              tiers: src.tiers,
+                              tierLabels: src.tierLabels,
+                              flatTitle: src.flatTitle,
+                              addable: src.addable,
+                              hero: src.hero,
+                              foot: src.foot,
+                              badges: src.badges,
+                              count: src.count,
+                              items: src.items)
+        /* NativeData.lists 是 let → 构造新 NativeData（memberwise init），其余字段照抄。 */
+        data = NativeData(generatedAt: old.generatedAt,
+                          source: old.source,
+                          release: old.release,
+                          listCount: old.listCount,
+                          itemCount: old.itemCount,
+                          lists: old.lists + [fixture],
+                          topics: old.topics,
+                          topicCount: old.topicCount,
+                          topicItemCount: old.topicItemCount)
+    }
 }
 
 final class ProgressStore: ObservableObject {
