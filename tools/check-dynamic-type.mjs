@@ -86,18 +86,18 @@ const refs = new Set([...pbx.matchAll(/\b([0-9A-F]{24})\b/g)].map((m) => m[1]));
 const missing = [...refs].filter((u) => !defs.has(u));
 ok(missing.length === 0, `引用的 UUID 都有定义${missing.length ? '：' + missing.join(',') : ''}`);
 
-console.log('\n④ 试水 / 批次 1–2：固定字号递减，scaledFont 递增');
+console.log('\n④ 试水 / 批次 1–3：固定字号递减，scaledFont 递增');
 ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的 row(title:) 仍是批次 0 试水点（整行待批次 6 一起换）');
 const scaledUse = countIn(/\.scaledFont\(/g);
-ok(scaledUse === 44, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31）`);
+ok(scaledUse === 89, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45）`);
 /* 代码里的 `.system(size:`（不含注释）：HEAD 301。批次 0 的 MineView −1、
  * ScaledFont 自身实现 +2（scaledFont(_:) 与 scaledFont(unscaled:) 各一行）、
- * 批次 1 的 ItemRowView −12、批次 2 的 WatchlistView −22 / ListDetailView −9 → 259；
- * 扣掉 ScaledFont 自己那两行 = 257。 */
+ * 批次 1 的 ItemRowView −12、批次 2 的 WatchlistView −22 / ListDetailView −9、
+ * 批次 3 的 HotView −45 → 214；扣掉 ScaledFont 自己那两行 = 212。 */
 const fixedAll = countIn(/\.system\(size:/g);
-ok(fixedAll === 259, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 1 − 12 − 31 + 2）`);
+ok(fixedAll === 214, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 1 − 12 − 31 − 45 + 2）`);
 const fixedBiz = fixedAll - (codeOf(read('ScaledFont.swift')).match(/\.system\(size:/g) || []).length;
-ok(fixedBiz === 257, `业务视图固定字号 ${fixedBiz} 处（基线 301，已减 44）`);
+ok(fixedBiz === 212, `业务视图固定字号 ${fixedBiz} 处（基线 301，已减 89）`);
 ok(!/\.system\(size: 9[,)\s]/.test(all.map((x) => x.src).join('\n')), '9pt 仍是 0（A 档成果没回退）');
 
 console.log('\n⑤ A 档成果不回退');
@@ -108,10 +108,10 @@ ok(/\.frame\(minWidth: 44, minHeight: 44\)/.test(codeOf(read('ItemRowView.swift'
 ok((codeOf(read('VodTabView.swift')).match(/\.frame\(minWidth: 44, minHeight: 44\)/g) || []).length === 1,
   'VodTabView「搜索」按钮 44×44 未被回退');
 
-console.log('\n⑥ 红线：13 处 frame(height:) 与 lineLimit / fixedSize / minimumScaleFactor 计数不减');
+console.log('\n⑥ 红线：12 处 frame(height:) 与 lineLimit / fixedSize / minimumScaleFactor 计数不减');
 const allSrc = all.map((x) => x.src).join('\n');
 const heightFrames = all.reduce((n, x) => n + (x.src.match(/\.frame\(height: /g) || []).length, 0);
-ok(heightFrames === 13, `固定 frame(height:) ${heightFrames} 处（批次 0 不改，分类表见回执）`);
+ok(heightFrames === 12, `固定 frame(height:) ${heightFrames} 处（批次 3 把 HotView:229 的 172 改成 minHeight；其余分类表见回执）`);
 const limits1 = countIn(/lineLimit\(1\)/g);
 const limits2 = countIn(/lineLimit\(2\)/g);
 const fixedSize = countIn(/fixedSize\(/g);
@@ -207,9 +207,9 @@ ok(!/\.frame\(width: 44, height: 44\)/.test(rowCode), '打卡热区不再写死 
 ok((rowCode.match(/openArea \{/g) || []).length === 3, '三热区划分未动（海报 / 文字列 / chevron）');
 ok(/var onOpen: \(\(\) -> Void\)\? = nil/.test(rowCode), '大行的 onOpen 回调未动');
 ok((rowCode.match(/NavigationLink \{/g) || []).length === 1, '仍只有小行走 NavigationLink');
-/* S7 进行中：93 处 10pt 并入对应批次，批次 2 改了 WatchlistView 7 处 → 86 */
+/* S7 进行中：93 处 10pt 并入对应批次，批次 2 改了 WatchlistView 7 处、批次 3 改了 HotView 19 处 → 67 */
 const tenPt = countIn(/\.system\(size: 10[,)\s]/g);
-ok(tenPt === 86, `10pt 剩 ${tenPt} 处（S7 总帐 93，批次 2 已减 7；批次 3–6 逐批递减）`);
+ok(tenPt === 67, `10pt 剩 ${tenPt} 处（S7 总帐 93，批次 2 已减 7、批次 3 已减 19；批次 4–6 逐批递减）`);
 
 console.log('\n⑨ 批次 2：WatchlistView + ListDetailView 全部跟随字号（31 处）');
 const watchCode = codeOf(read('WatchlistView.swift'));
@@ -244,6 +244,32 @@ ok(/\.scaledFont\(12, weight: on \? \.semibold : \.regular\)/.test(listCode),
   'ListDetail chip 的三元 weight 原样保留（未改成固定 weight）');
 ok(/\.padding\(\.horizontal, 12\)\n\s*\.padding\(\.vertical, 5\)/.test(listCode),
   'chip 的内边距仍固定 12 / 5（文字放大后胶囊自然变高）');
+console.log('\n⑨ 批次 3：HotView 全部跟随字号（45 处）');
+const hotCode = codeOf(read('HotView.swift'));
+ok(!/\.system\(size:/.test(hotCode), 'HotView 里 .system(size:) 字面量归零（45 处全换）');
+const hotScaled = (hotCode.match(/\.scaledFont\(/g) || []).length;
+ok(hotScaled === 45, `HotView 里 scaledFont ${hotScaled} 处（应为 45）`);
+/* 本批全是字面量，一个 @ScaledMetric 都不该新引入（派生值才走 unscaled:） */
+ok(!/@ScaledMetric/.test(hotCode), '没有新引入 @ScaledMetric（全是字面量）');
+ok(!/scaledFont\(unscaled:/.test(hotCode), '没有 unscaled: 分支（没有派生值可用）');
+/* 坑 1：两处 design: .rounded 必须原样保留（倒计时数字的字体设计） */
+ok(/\.scaledFont\(27, weight: \.heavy, design: \.rounded\)/.test(hotCode) &&
+   /\.scaledFont\(19, weight: \.semibold, design: \.rounded\)/.test(hotCode), '两处 design: .rounded 保留');
+/* 坑 4：21pt 标题上的 minimumScaleFactor(0.8) 不在本批范围，不许删 */
+ok(/\.minimumScaleFactor\(0\.8\)/.test(hotCode), '倒计时标题 minimumScaleFactor(0.8) 未被删');
+/* 坑 2：本批唯一的 frame 改动 —— 172 改 minHeight */
+ok(/\.frame\(minHeight: 172\)/.test(hotCode) && !/\.frame\(height: 172\)/.test(hotCode), '倒计时卡 172 改 minHeight');
+/* 坑 3：三元 weight 原样保留 */
+ok(/\.scaledFont\(11, weight: t\.key == s\.tab \? \.semibold : \.regular\)/.test(hotCode), '小标题三元 weight 原样保留');
+/* 坑 2 表：其余 frame 一律不动（44 热区 / 图片槽 / 海报槽） */
+ok(/\.frame\(width: 44, height: 44\)/.test(hotCode), '清除按钮 44×44 固定热区未回退');
+ok((hotCode.match(/PosterView\(path: [^\n]+height: 54, corner: 5\)\n\s*\.frame\(width: 38\)/g) || []).length === 2,
+  '两处候选/接力海报仍固定 38×54');
+ok(/aspectRatio\(Self\.posterRatio, contentMode: \.fit\)/.test(hotCode), 'HotCard 海报槽比例未动');
+ok((hotCode.match(/\.contentTransition\(\.numericText\(\)\)/g) || []).length === 2, '倒计时数字过渡未动');
+/* 坑 5 只看不改：倒计时那三个 Text 不能带 lineLimit（带了就变成“截断处理”而不是“如实暴露宽度风险”） */
+ok(!/\.scaledFont\(27[^\n]*\n\s*\.lineLimit/.test(hotCode), '倒计时天数未用 lineLimit 遮盖宽度风险');
+
 if (failed) {
   console.error('\n自检失败：' + failed + ' 项');
   process.exit(1);

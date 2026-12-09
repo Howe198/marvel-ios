@@ -185,38 +185,38 @@ struct HotView: View {
                     VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 6) {
                             Text("近期热点")
-                                .font(.system(size: 10, weight: .semibold))
+                                .scaledFont(11, weight: .semibold)
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Theme.red)
                                 .clipShape(Capsule())
                             Text(MarvelCountdown.releaseText)
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(.white.opacity(0.75))
                             Spacer(minLength: 0)
                         }
 
                         Text(MarvelCountdown.title)
-                            .font(.system(size: 21, weight: .bold))
+                            .scaledFont(21, weight: .bold)
                             .foregroundColor(.white)
                             .lineLimit(2)
                             .minimumScaleFactor(0.8)
 
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text("距上映")
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(.white.opacity(0.7))
                             Text("\(left.days)")
-                                .font(.system(size: 27, weight: .heavy, design: .rounded))
+                                .scaledFont(27, weight: .heavy, design: .rounded)
                                 .foregroundColor(.white)
                                 .monospacedDigit()
                                 .contentTransition(.numericText())
                             Text("天")
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(.white.opacity(0.7))
                             Text(String(format: "%02d:%02d:%02d", left.hours, left.minutes, left.seconds))
-                                .font(.system(size: 19, weight: .semibold, design: .rounded))
+                                .scaledFont(19, weight: .semibold, design: .rounded)
                                 .foregroundColor(.white)
                                 .monospacedDigit()
                                 .contentTransition(.numericText())
@@ -226,7 +226,7 @@ struct HotView: View {
                     }
                     .padding(14)
                 }
-                .frame(height: 172)
+                .frame(minHeight: 172)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("home-countdown")
@@ -268,10 +268,10 @@ struct HotView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14))
+                .scaledFont(14)
                 .foregroundColor(Theme.dim)
             TextField("搜片名，加入我的片单", text: $query)
-                .font(.system(size: 14))
+                .scaledFont(14)
                 .foregroundColor(Theme.text)
                 .focused($searchFocused)
                 // UI 截图测试定位用；不改任何行为
@@ -295,7 +295,7 @@ struct HotView: View {
                     vodSearching = false
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
+                        .scaledFont(14)
                         .foregroundColor(Theme.dim)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -397,10 +397,10 @@ struct HotView: View {
         } label: {
             VStack(spacing: 5) {
                 Text("搜索没连上")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundColor(Theme.text)
                 Text("点此重试。豆瓣搜索接口可能限流，隔几秒再试也行。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .multilineTextAlignment(.center)
             }
@@ -424,18 +424,18 @@ struct HotView: View {
                             .frame(width: 38)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.title)
-                                .font(.system(size: 13, weight: .medium))
+                                .scaledFont(13, weight: .medium)
                                 .foregroundColor(Theme.text)
                                 .lineLimit(1)
                             Text([s.year, s.isSeries ? "剧集" : "电影"].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(Theme.dimText)
                         }
                         Spacer()
                         if watchlist.contains(doubanId: s.id) || watchlist.contains(title: s.title) {
-                            Text("已在片单").font(.system(size: 10)).foregroundColor(Theme.dimText)
+                            Text("已在片单").scaledFont(11).foregroundColor(Theme.dimText)
                         } else {
-                            Text("＋ 加入").font(.system(size: 10, weight: .medium)).foregroundColor(Theme.redText)
+                            Text("＋ 加入").scaledFont(11, weight: .medium).foregroundColor(Theme.redText)
                         }
                     }
                     .padding(.vertical, 8)
@@ -462,11 +462,11 @@ struct HotView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Text("来自点播源")
-                    .font(.system(size: 11, weight: .semibold))
+                    .scaledFont(11, weight: .semibold)
                     .foregroundColor(Theme.redText)
                 Text(sugFailed ? "豆瓣搜索没连上，下面是点播源的直查结果"
                                : "豆瓣没有结果，下面是点播源的直查结果")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                 Spacer()
             }
@@ -481,18 +481,18 @@ struct HotView: View {
                             .frame(width: 38)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(m.name)
-                                .font(.system(size: 13, weight: .medium))
+                                .scaledFont(13, weight: .medium)
                                 .foregroundColor(Theme.text)
                                 .lineLimit(1)
                             Text([m.year, "\(m.items.count) 个源"].filter { !$0.isEmpty }
                                     .joined(separator: " · "))
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(Theme.dimText)
                                 .lineLimit(1)
                         }
                         Spacer()
                         Text("播放")
-                            .font(.system(size: 10, weight: .medium))
+                            .scaledFont(11, weight: .medium)
                             .foregroundColor(Theme.redText)
                     }
                     .padding(.vertical, 7)
@@ -517,7 +517,7 @@ struct HotView: View {
         HStack(spacing: 8) {
             ProgressView().scaleEffect(0.7).tint(Theme.dim)
             Text("豆瓣没有结果，正在查 \(vodSources.activeSources.count) 个点播源…")
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
             Spacer()
         }
@@ -634,13 +634,13 @@ struct HotView: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text(s.title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundColor(Theme.text)
                 Spacer()
                 if !atText.isEmpty {
                     Button { Task { await refresh(force: true) } } label: {
                         Text(atText)
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                     }
                     .buttonStyle(.plain)
@@ -655,7 +655,7 @@ struct HotView: View {
                             switchTab(section: s.key, tab: t.key)
                         } label: {
                             Text(t.label)
-                                .font(.system(size: 11, weight: t.key == s.tab ? .semibold : .regular))
+                                .scaledFont(11, weight: t.key == s.tab ? .semibold : .regular)
                                 .foregroundColor(t.key == s.tab ? Color.white : Theme.sub)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 4)
@@ -694,7 +694,7 @@ struct HotView: View {
     private func hint(_ text: String, color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text)
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundColor(color)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)
@@ -724,7 +724,7 @@ struct HotView: View {
                     toggleMore(s.key)
                 } label: {
                     Text(s.more ? "收起" : "展开更多（\(s.pool.count) 部）")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(Theme.sub)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
@@ -740,10 +740,10 @@ struct HotView: View {
         } label: {
             VStack(spacing: 5) {
                 Text("热门没连上")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundColor(Theme.text)
                 Text("检查网络后点此重试。豆瓣接口可能限流，隔一两分钟再试也行。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .multilineTextAlignment(.center)
             }
@@ -757,7 +757,7 @@ struct HotView: View {
 
     private var footerNote: some View {
         Text("热门与短评来自豆瓣公开接口，与豆瓣无官方关联；评分仅供参考。拉不到时会显示上次结果或重试入口。")
-            .font(.system(size: 10))
+            .scaledFont(11)
             .foregroundColor(Theme.dimText)
             .padding(.top, 4)
     }
@@ -860,13 +860,13 @@ struct HotView: View {
     private var reviewsCard: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("热评")
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundColor(Theme.text)
             ForEach($reviews) { $r in
                 reviewRow($r)
             }
             Text("短评来自豆瓣公开接口；取不到的行会写明「短评没取到」，不会演成「这部片没有短评」。")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
         }
         .padding(12)
@@ -880,11 +880,11 @@ struct HotView: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text(row.title)
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(12, weight: .medium)
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
                 Text("豆瓣 \(row.rate.isEmpty ? "—" : RateText.one(row.rate))")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.sub)
                     .monospacedDigit()
                 Spacer()
@@ -893,7 +893,7 @@ struct HotView: View {
                         r.wrappedValue.open.toggle()
                     } label: {
                         Text(row.open ? "收起" : "展开")
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.redText)
                     }
                     .buttonStyle(.plain)
@@ -901,22 +901,22 @@ struct HotView: View {
             }
             switch row.state {
             case .loading, .idle:
-                Text("短评加载中…").font(.system(size: 10)).foregroundColor(Theme.dimText)
+                Text("短评加载中…").scaledFont(11).foregroundColor(Theme.dimText)
             case .fail:
-                Text("短评没取到").font(.system(size: 10)).foregroundColor(Theme.orange)
+                Text("短评没取到").scaledFont(11).foregroundColor(Theme.orange)
             case .none:
-                Text("这部还没有短评").font(.system(size: 10)).foregroundColor(Theme.dimText)
+                Text("这部还没有短评").scaledFont(11).foregroundColor(Theme.dimText)
             case .ok:
                 if row.open {
                     ForEach(row.comments.prefix(10)) { c in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.text)
-                                .font(.system(size: 11))
+                                .scaledFont(11)
                                 .foregroundColor(Theme.sub)
                                 .fixedSize(horizontal: false, vertical: true)
                             if !c.author.isEmpty {
                                 Text("— " + c.author)
-                                    .font(.system(size: 11))
+                                    .scaledFont(11)
                                     .foregroundColor(Theme.dimText)
                             }
                         }
@@ -924,7 +924,7 @@ struct HotView: View {
                     }
                 } else {
                     Text(row.preview)
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(Theme.sub)
                         .lineLimit(2)
                 }
@@ -1015,7 +1015,7 @@ private struct HotCard: View {
                         .aspectRatio(contentMode: .fill)
                 } else if phase >= 2 || url.isEmpty {
                     Text(String(item.title.prefix(1)))
-                        .font(.system(size: 20, weight: .semibold))
+                        .scaledFont(20, weight: .semibold)
                         .foregroundColor(Theme.dimText)
                 }
             }
@@ -1025,7 +1025,7 @@ private struct HotCard: View {
             .overlay(alignment: .topTrailing) {
                 if land.done {
                     Text("✓")
-                        .font(.system(size: 11, weight: .bold))
+                        .scaledFont(11, weight: .bold)
                         .foregroundColor(.white)
                         .padding(3)
                         .background(Theme.red)
@@ -1036,13 +1036,13 @@ private struct HotCard: View {
             .task(id: url) { await load() }
 
             Text(item.title)
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(land.done ? Theme.dimText : Theme.text)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
 
             Text(item.rate.isEmpty ? "—" : RateText.one(item.rate))
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundColor(Theme.sub)
                 .monospacedDigit()
         }
