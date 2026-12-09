@@ -43,7 +43,7 @@ SwiftUI 原生实现，**不再用 WKWebView 壳**。数据来自小程序源码
 | 必看 / 选看（预置划分） + 打卡烟花 | 已移植（2026-12-01，p2） |
 | 新建清单（自建多份片单） | 未移植（只有一份「我的片单」） |
 | 无障碍 A 档（p16） | 已实现（2026-12-08；文字前景换 `Theme.dimText`(0.61) / `Theme.redText`，三背景对比度 5.97/5.35/4.60 与 6.10/5.46/4.69 全过 WCAG AA 4.5:1；图标 / tint / 勾选圆圈 / 按钮底色继续用 `dim` / `red`；**9pt 全部清零（含 `ItemRowView.badgeSize` 计算属性：小行 11 / 大行 12）**；角标改成「提亮色当前景 + 原色@0.14 当底色」（前景与底色共用同一个变量会让底色跟着变亮，净对比度等于没改）；占位首字块换 `dimText`；8 个仅图标按钮补 VoiceOver 标签（行内打卡带「打卡：」前缀，避免与详情页按钮同名）；「搜索」文字按钮补 44×44；5 个小热区补 44×44；三处 28pt 控件提到 32pt；打卡勾上时加一次触觉（取消不震）。**只能真机验**：VoiceOver 朗读、实际热区命中、屏幕渲染的最终对比度） |
-| 无障碍 B 档 · Dynamic Type（p16 · 批次 0–3 / 7） | 基础设施 + 行组件 + 片单页已落地（2026-12-08）。批次 0：`ScaledFont.swift`（`ViewModifier` + `@ScaledMetric`，两个入口 `scaledFont(_:)` / `scaledFont(unscaled:)`）、根视图 `.dynamicTypeSize(...DynamicTypeSize.accessibility3)` 卡上限、`MineView` 一处 13pt 试水、`DynamicTypeScreenshots.swift` + `screenshots-ax3` job（**已云端编译验证**：run `48031309185`）。批次 1：`ItemRowView` 12 处字号全换 `scaledFont`、`@ScaledMetric` 基准（保留大/小行 17/14、12/11、22/19、14/12、34/15 比例并各自夹下限）、打卡热区 `minWidth/minHeight: 44`；**海报改回固定 112×168 / 42×60**（AX3 下海报放大把片名挤成竖排单字，已修）。批次 2：`WatchlistView` 22 处 + `ListDetailView` 9 处全换 `scaledFont`，含 S7 的 7 处 10pt→`scaledFont(11)`；两处的海报 / 装饰圆点 / chip 内边距保持固定，三处 44×44 热区保持固定 frame。批次 3：`HotView` 45 处（含 S7 的 19 处 10pt→`scaledFont(11)`）全换 `scaledFont`，两处 `design: .rounded`（27 heavy / 19 semibold）、小标题三元 weight、倒计时标题的 `minimumScaleFactor(0.8)` 原样保留；倒计时卡 `frame(height: 172)` → `minHeight: 172`（本批唯一 frame 改动），海报槽 / 38×54 图片 / 44×44 热区 / 胶囊内边距保持固定。**批次 4–6（其余 212 处固定字号 + S7 剩余 67 处 10pt）未做**，每批都要 AX3 截图验收。**只能真机 / 模拟器验**：缩放比例与布局） |
+| 无障碍 B 档 · Dynamic Type（p16 · 批次 0–4 / 7） | 基础设施 + 行组件 + 片单页已落地（2026-12-08）。批次 0：`ScaledFont.swift`（`ViewModifier` + `@ScaledMetric`，两个入口 `scaledFont(_:)` / `scaledFont(unscaled:)`）、根视图 `.dynamicTypeSize(...DynamicTypeSize.accessibility3)` 卡上限、`MineView` 一处 13pt 试水、`DynamicTypeScreenshots.swift` + `screenshots-ax3` job（**已云端编译验证**：run `48031309185`）。批次 1：`ItemRowView` 12 处字号全换 `scaledFont`、`@ScaledMetric` 基准（保留大/小行 17/14、12/11、22/19、14/12、34/15 比例并各自夹下限）、打卡热区 `minWidth/minHeight: 44`；**海报改回固定 112×168 / 42×60**（AX3 下海报放大把片名挤成竖排单字，已修）。批次 2：`WatchlistView` 22 处 + `ListDetailView` 9 处全换 `scaledFont`，含 S7 的 7 处 10pt→`scaledFont(11)`；两处的海报 / 装饰圆点 / chip 内边距保持固定，三处 44×44 热区保持固定 frame。批次 3：`HotView` 45 处（含 S7 的 19 处 10pt→`scaledFont(11)`）全换 `scaledFont`，两处 `design: .rounded`（27 heavy / 19 semibold）、小标题三元 weight、倒计时标题的 `minimumScaleFactor(0.8)` 原样保留；倒计时卡 `frame(height: 172)` → `minHeight: 172`（本批唯一 frame 改动），海报槽 / 38×54 图片 / 44×44 热区 / 胶囊内边距保持固定。批次 4：`HomeDetailView` 53 处（含 S7 的 26 处 10pt→`scaledFont(11)`）全换 `scaledFont`，四处三元 weight（季切换 / 集号 / 源切换 / 线路切换）与剧集按钮的 `lineLimit(1)` + `minimumScaleFactor(0.7)` 原样保留；集号方块 `frame(height: 30)` 与剧集按钮 `frame(height: 32)` → `minHeight`（本批两处 frame 改动），头部海报 116×168 / 进度条 4 / `ProgressView().scaleEffect(0.6)` 保持固定。**批次 5–6（其余 159 处固定字号 + S7 剩余 41 处 10pt）未做**，每批都要 AX3 截图验收。**只能真机 / 模拟器验**：缩放比例与布局） |
 
 五个 tab 全部去占位（p7 起第 4 个是「点播」）。专题与清单共用同一份打卡状态（同一 `(storageKey, 条目 id)`），
 在专题里勾的，回清单详情就是同一条已勾。
@@ -120,8 +120,8 @@ tools/
   check-vod-grid.mjs         点播网格：3 列 2:3 / 三行信息 / chips 只有一处（32 项）
   check-topic-dedupe.mjs     专题去重：两两集合关系与 Swift 过滤（39 项）
   check-keyboard.mjs         键盘收起：四处输入 × 三条路径（29 项）
-  check-a11y.mjs             无障碍 A 档 + S7 10pt 总帐：对比色 / 角标底色 / 标签 / 热区 / 触觉（63 项）
-  check-dynamic-type.mjs     Dynamic Type 批次 0–3：ScaledFont 两入口 / 上限 / 接线 / 行组件、片单页与推荐页换字号 / 红线（99 项）
+  check-a11y.mjs             无障碍 A 档 + S7 10pt 总帐：对比色 / 角标底色 / 标签 / 热区 / 触觉（64 项）
+  check-dynamic-type.mjs     Dynamic Type 批次 0–4：ScaledFont 两入口 / 上限 / 接线 / 行组件、片单页、推荐页与详情页换字号 / 红线（114 项）
 docs/ios-deploy-guide.md     云编译 + 免费签名装机流程
 ```
 
@@ -167,8 +167,9 @@ node tools/check-keyboard.mjs               # 键盘收起
 
 ## 怎么编译装机
 
-见 `docs/ios-deploy-guide.md`。要点：**源码仓库平时私有**，先按私有直接触发编译；若被计费拦下，
-再临时改公开、编完立即改回私有。Actions 手动 Run workflow，产物上传到公开的 `Howe198/marvel-ios-dist`
+见 `docs/ios-deploy-guide.md`。要点：**仓库现 public**；`ios-build.yml` 只有 `workflow_dispatch`，
+`screenshots.yml` 是 `workflow_dispatch` + `pull_request`（只改了 `MarvelChecklist/**` 等路径的 PR 才跑），
+不靠 push 自动出图 —— 一律 `gh workflow run <wf> --ref master` 手动触发。产物上传到公开的 `Howe198/marvel-ios-dist`
 再发链接。IPA 用 iloader 线装 / SideStore 无线装。
 
 ## 装机后验收清单（p15 · 2026-12-07）
@@ -225,6 +226,15 @@ node tools/check-keyboard.mjs               # 键盘收起
 16. **AX3 下 `lineLimit` 截断不算缺陷（本批已拍板）**：热门卡片名（`lineLimit(2)`，三列网格下约 4 字/行）、热评 preview（`lineLimit(2)`）、候选 / 接力片名（`lineLimit(1)`）被截断属可接受，**不要当缺陷上报**；但文字重叠、溢出容器、半个字形被切、倒计时数字不可读 = 缺陷，要停下上报。
 17. **倒计时卡在 AX3 下可能放不下一行**（27pt→约 60pt 天数 + 19pt→约 42pt 时间 + 两个约 24pt 标签，内容宽约 362pt）：卡已改 `minHeight: 172` 允许长高，但**时间数字换行 / 重叠 / 不可读就是缺陷**，必须停下附裁剪图上报，不许自行加 `minimumScaleFactor`、删 `monospacedDigit` 或改字号比例。
 18. **倒计时卡验证窗口截止 2026-12-16（目标上映日）**：到点后 `remaining()` 返回 nil、整卡不渲染，本批这 7 处字号（188 / 195 / 201 / 208 / 211 / 216 / 219）就再也截不到。AX3 与默认档截图**必须在 12-16 前完成**。
+
+**批次 4（`HomeDetailView`）新增 —— 默认档位零变化，AX3 整块放大**
+
+19. **默认档位**下影片详情页**与上一版一致**：头部片名 / 年份类型 / 英文名 / 红标、infoLine、评分 chip、剧集进度与逐集面板、季切换、在线播放与源 / 线路列表、简介、底部两个按钮全部是原字号。
+20. **AX3** 下这些文字一起放大：头部标题 VStack（片名 18 / 年份类型 12 / 英文名 11 / 红标 11）、infoLine 标签 + 内容（一处覆盖类型 / 主演 / 片长 / 地区 / 彩蛋五行）、三枚评分 chip、剧集进度 header + 进度行 + 逐集 header、季切换条与季头（第 N 季 X/Y / 本季全看 / 全部取消）、集号方块、在线播放 header、继续观看行（图标 + 标题 + 说明 + chevron）、未添加源 / 未找到源 / 失败 / 同名候选 / 线路 / 剧集按钮那几块、简介 block、「标记已看」与「加入我的片单」两个按钮 —— 同一视觉行出现「左边巨大右边很小」就是漏换。
+21. **AX3 下不跟着变的是有意的**：头部海报仍 116×168、进度条仍 `height: 4`、胶囊 / chip / 方块的 padding 与圆角不变、`ProgressView().scaleEffect(0.6)` 不变。图片与装饰放大不增加可读性，只会把文字挤没。
+22. **集号方块 30 / 剧集按钮 32 已由 `height` 改 `minHeight`**：AX3 下这两处会跟着长高（6 列集号网格、5 列剧集网格）。**若文字溢出方块、方块重叠、或集号数字不可读 = 缺陷**，停下附裁剪图上报。
+23. **AX3 下 `lineLimit` 截断不算缺陷（同批次 3 拍板口径）**：英文名（`lineLimit(2)`）、infoLine 内容（`lineLimit(2)`）、同名候选片名（`lineLimit(1)`）、剧集按钮（`lineLimit(1)` + `minimumScaleFactor(0.7)`）被截断属可接受；但**头部海报 + 右侧文字列在 AX3 下若出现片名竖排单字、字形被横向切半**，那是缺陷，必须上报。
+24. 详情页的**在线播放数据态**（源列表 / 线路 / 同名候选 / 查询失败）依赖点播源网络，CI 不保证截到；截不到就如实标「本轮未触达」，不伪造、不为截到而内置源。
 
 **第十一批（p15）新增 —— 先验这一组**
 
@@ -414,16 +424,17 @@ node tools/check-keyboard.mjs               # 键盘收起
 - **p15 未编译**：本机没有 macOS / Swift 工具链，桥接头、ObjC↔Swift 互操作、头文件搜索路径都只是静态判断；「编译通过」只能等云端 CI 证明。
 - **p16 文字对比度只是按 RGB 算出来的，不是屏幕实测**：`tools/check-a11y.mjs` 核对的是 `Theme.swift` 里两个常量的取值与引用点；半透明叠层、`.opacity()`、海报底图会改变最终合成色，真机 / 模拟器截图才是最终证据。
 - **p16 的 VoiceOver 朗读顺序、44×44 实际命中都验不了**：本机没有模拟器。写法照的是 `ItemRowView` 打卡圆圈那个已知可用的范本（`frame` + `contentShape` 在 label 闭包内），但「我的片单」两个 44pt 按钮并排后片名区只剩约 180pt，**必须人眼看**有没有被挤换行。
-- **Dynamic Type 做到批次 3（`HotView`）**：基础设施 + 行组件 + 片单页 + 推荐页已跟随系统字号。**其余 212 处固定字号仍未换**（`HomeDetailView` 53 / `VodTabView` 47 / `MineView` 28 / `VodSourcesView` 27 / `TopicDetailView` 15 / `TopicsView` 9 / `VodPlayback` 8 / `ShelfView` 8 / `AboutView` 7 / `DLNACast` 6 / `MarvelChecklistApp` 3 / `TopicTheme` 1）—— 调大系统字号时，推荐页 / 片单 / 清单 / 专题这几处已经跟着放大，其余页面基本还是原样。批次 4–6 分批做。
-- **S7 的 10pt 还剩 67 处**：93 处已拍板「合并进对应批次」（10 → `scaledFont(11)` 一次到位）。批次 2 已改 `WatchlistView` 7 处、批次 3 已改 `HotView` 19 处，剩 67 处分布在 `HomeDetailView` 26 / `VodTabView` 22 / `MineView` 11 / `VodSourcesView` 5 / `TopicDetailView` 2 / `ShelfView` 1。`tools/check-a11y.mjs`（总帐）与 `tools/check-dynamic-type.mjs` 都按批递减断言。
+- **Dynamic Type 做到批次 4（`HomeDetailView`）**：基础设施 + 行组件 + 片单页 + 推荐页 + 详情页已跟随系统字号。**其余 159 处固定字号仍未换**（`VodTabView` 47 / `MineView` 28 / `VodSourcesView` 27 / `TopicDetailView` 15 / `TopicsView` 9 / `VodPlayback` 8 / `ShelfView` 8 / `AboutView` 7 / `DLNACast` 6 / `MarvelChecklistApp` 3 / `TopicTheme` 1）—— 调大系统字号时，推荐页 / 片单 / 清单 / 专题 / 影片详情这几处已经跟着放大，其余页面基本还是原样。批次 5–6 分批做。
+- **S7 的 10pt 还剩 41 处**：93 处已拍板「合并进对应批次」（10 → `scaledFont(11)` 一次到位）。批次 2 已改 `WatchlistView` 7 处、批次 3 已改 `HotView` 19 处、批次 4 已改 `HomeDetailView` 26 处，剩 41 处分布在 `VodTabView` 22 / `MineView` 11 / `VodSourcesView` 5 / `TopicDetailView` 2 / `ShelfView` 1。`tools/check-a11y.mjs`（总帐）与 `tools/check-dynamic-type.mjs` 都按批递减断言。
 - **Dynamic Type 批次 1 未编译**：`ItemRowView` 的 `@ScaledMetric` 基准 + `sized(_:ratio:)` 派生、`scaledFont` 调用、`minWidth/minHeight: 44` 都是静态改动（本机无 Swift 工具链），`tools/check-dynamic-type.mjs` 只守结构与取值关系；**「能编译」与「AX3 下没破布局」都要等云端 runner + 截图**。
 - **Dynamic Type 批次 2 未编译**：`WatchlistView` 22 处 + `ListDetailView` 9 处只是把 `.font(.system(size: N))` 换成 `.scaledFont(N)`（字面量，走 `scaledFont(_:)`，没有派生值所以不涉及 `unscaled:`），本机无 Swift 工具链，`tools/check-dynamic-type.mjs` 的 ⑨ 段只守结构（两文件 `.system(size:` 归零、scaledFont 22/9、海报与 44 热区未动、chip 三元保留）；**「能编译」与「AX3 下没破布局」仍要等云端 runner + 截图**。
 - **Dynamic Type 批次 3 未编译**：`HotView` 45 处（含 S7 的 19 处 10pt→11）同一样子逐处换 `.scaledFont`，倒计时卡只多改了一处 `frame(height: 172)` → `minHeight: 172`；两处 `design: .rounded`、三元 weight、`minimumScaleFactor(0.8)`、`monospacedDigit`、`contentTransition` 都是原结构照搬。本机无 Swift 工具链，`tools/check-dynamic-type.mjs` 的批次 3 段只守结构（`.system(size:` 归零、scaledFont 45、无 `@ScaledMetric` / `unscaled:`、rounded 2 处、172 已改 min、海报槽与 44 热区未动）；**倒计时行在 AX3 下的实际宽度只能看云端截图**。
+- **Dynamic Type 批次 4 未编译**：`HomeDetailView` 53 处（含 S7 的 26 处 10pt→11）逐处换 `.scaledFont`，另把集号方块 `frame(height: 30)` 与剧集按钮 `frame(height: 32)` 改成 `minHeight`；四处三元 weight、`lineLimit` / `minimumScaleFactor(0.7)` / `monospacedDigit` / `resume-play` 锚点都是原结构照搬（两处跨行三元合并成一行写法，表达式一字未改）。本机无 Swift 工具链，`tools/check-dynamic-type.mjs` 的批次 4 段只守结构；**AX3 下头部文字列与两处网格方块的实际排布只能看云端截图**。
 - **「我的片单」三处热区与 `ItemRowView` 不一致是有意的**：前者固定 44×44，后者 `minWidth/minHeight: 44`。前者那一行有 `lineLimit(1)` 的 bits / note，热区跟着字号涨会把文字挤没；后者图标更大（19→22）且行内没有第二条受限文字。
-- **AX3 截图需要主控方触发**：`screenshots-ax3` job 跑 `macos-15`，私有仓会被 Billing 拦。流程是「临时改公开 → 手动 Run 工作流 → 下载 `ui-screenshots-ax3` → 立刻改回 private」，agent 侧不改可见性。
-- **12 处 `frame(height:)` 的分类已定；批次 3 已把 `HotView:229` 的 172 改成 `minHeight`**：改 `minHeight` 还剩 3 处（`HomeDetailView:518` 集号方块 30、`HomeDetailView:795` 与 `VodTabView:623` 剧集按钮 32 —— 里面全是会放大的文字）；保持 `height` 9 处（三处进度条 `4` / `3` / `3` 是装饰、`TopicDetailView:87` hero 250 与 `TopicTheme:103` 是图片容器、`VodPlayback` 四处胶囊 32 是与播放器对齐的浮动控件高度）。逐处理由见当批回执。
+- **AX3 截图由主控方触发**：`screenshots-ax3` job 跑 `macos-15`。仓库现 public，主控方用 `gh workflow run screenshots.yml --ref master` 手动触发默认档与 AX3 两档、下载 `ui-screenshots-ax3`；agent 侧不改可见性、不 push。
+- **10 处 `frame(height:)` 的分类已定；批次 3 已把 `HotView:229` 的 172、批次 4 已把 `HomeDetailView:518` 的 30 与 `:795` 的 32 改成 `minHeight`**：改 `minHeight` 还剩 1 处（`VodTabView:623` 剧集按钮 32，批次 5 一起改）；保持 `height` 9 处（三处进度条 `4` / `3` / `3` 是装饰、`TopicDetailView:87` hero 250 与 `TopicTheme:103` 是图片容器、`VodPlayback` 四处胶囊 32 是与播放器对齐的浮动控件高度）。逐处理由见当批回执。
 - **仍低于 44pt 的控件（p16 未动，列为后续）**：`VodPlayback.swift` 的投屏 chip（`frame(height: 32)`，三处）、剧集按钮（本批已从 28pt 提到 **32pt**，`HomeDetailView` / `VodTabView` 各一处）、以及 DLNA 报错横幅的「关闭」按钮（也是 32pt）。它们高于 HIG 最低 28pt、低于默认 44pt；再提到 44 会挤爆五列网格或撑高播放页横幅，本批不取。
-- **p16 补充批全是静态改动、未编译**：角标前景/底色拆分（`statusFg` / `statusBg`）、`badgeSize` 11/12、占位首字换 `dimText`、搜索按钮 44×44、三处 28→32pt，**一处都没编译过** —— 本机无 Swift 工具链，私有仓 macOS runner 又被 Billing 拦住。
+- **p16 补充批全是静态改动、未编译**：角标前景/底色拆分（`statusFg` / `statusBg`）、`badgeSize` 11/12、占位首字换 `dimText`、搜索按钮 44×44、三处 28→32pt，**一处都没编译过** —— 本机无 Swift 工具链，编译只能等云端 CI。
 - **触觉只在主打卡（`ProgressStore.toggle`）**：逐集打卡 `toggleEpisode` 不加 —— 一次补多集会连震，且它没有烟花，加了语义不一致。
 
 - **UI 截图工作流已接入**：`MarvelChecklistUITests/ScreenshotTests` 在 PR 时自动跑并上传 `ui-screenshots`；

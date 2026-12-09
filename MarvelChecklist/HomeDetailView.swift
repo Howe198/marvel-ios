@@ -219,14 +219,14 @@ struct HomeDetailView: View {
 
             VStack(alignment: .leading, spacing: 7) {
                 Text(title)
-                    .font(.system(size: 18, weight: .bold))
+                    .scaledFont(18, weight: .bold)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
 
                 let parts = [year, typeText].filter { !$0.isEmpty }
                 if !parts.isEmpty {
                     Text(parts.joined(separator: " · "))
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundColor(Theme.sub)
                 }
 
@@ -254,14 +254,14 @@ struct HomeDetailView: View {
 
                 if let i = item, !i.en.isEmpty {
                     Text(i.en)
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                         .lineLimit(2)
                 }
 
                 if let i = item, !i.tierLabel.isEmpty {
                     Text(i.tierLabel)
-                        .font(.system(size: 10, weight: .medium))
+                        .scaledFont(11, weight: .medium)
                         .foregroundColor(Theme.redText)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -277,11 +277,11 @@ struct HomeDetailView: View {
     private func infoLine(_ label: String, _ value: String) -> some View {
         HStack(alignment: .top, spacing: 5) {
             Text(label)
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize()
             Text(value)
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundColor(Theme.sub)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -330,7 +330,7 @@ struct HomeDetailView: View {
         HStack(spacing: 6) {
             ForEach(ratingPairs, id: \.0) { kv in
                 Text("\(kv.0) \(kv.1)")
-                    .font(.system(size: 10, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundColor(Theme.text)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
@@ -356,17 +356,17 @@ struct HomeDetailView: View {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("剧集进度")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundColor(Theme.text)
                     Spacer()
                     if episodesTotal > 0 {
                         Text("已看 \(episodesWatched) / \(episodesTotal) 集")
-                            .font(.system(size: 12, weight: .medium))
+                            .scaledFont(12, weight: .medium)
                             .foregroundColor(Theme.sub)
                             .monospacedDigit()
                     } else {
                         Text("总集数未取到")
-                            .font(.system(size: 12, weight: .medium))
+                            .scaledFont(12, weight: .medium)
                             .foregroundColor(Theme.orange)
                     }
                 }
@@ -382,11 +382,11 @@ struct HomeDetailView: View {
                     .frame(height: 4)
                     HStack {
                         Text(seasonLine)
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                         Spacer()
                         Text("\(episodePctInt)%")
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                             .monospacedDigit()
                     }
@@ -395,11 +395,11 @@ struct HomeDetailView: View {
                         Divider().background(Theme.line)
                         HStack(alignment: .firstTextBaseline) {
                             Text("逐集打卡")
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, weight: .semibold)
                                 .foregroundColor(Theme.text)
                             Spacer()
                             Text("点第 N 集自动补齐前面")
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(Theme.dimText)
                         }
                         seasonTabs
@@ -414,7 +414,7 @@ struct HomeDetailView: View {
                         }
                         if !epNotice.isEmpty {
                             Text(epNotice)
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(Theme.orange)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -422,12 +422,12 @@ struct HomeDetailView: View {
                         Divider().background(Theme.line)
                         // 搜索候选还没加入片单：逐集状态没有落点，先说清入口，不摆假按钮。
                         Text("加入我的片单后可逐集打卡。")
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                     }
                 } else {
                     Text("这条没有季集数据，豆瓣详情也没返回集数，暂时算不出已看进度。")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -450,7 +450,7 @@ struct HomeDetailView: View {
                             epNotice = ""
                         } label: {
                             Text("第 \(s.n) 季")
-                                .font(.system(size: 11, weight: currentSeason == s.n ? .semibold : .regular))
+                                .scaledFont(11, weight: currentSeason == s.n ? .semibold : .regular)
                                 .foregroundColor(currentSeason == s.n ? .white : Theme.sub)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 4)
@@ -469,7 +469,7 @@ struct HomeDetailView: View {
         HStack(spacing: 10) {
             Text((seasonList.count > 1 ? "第 \(currentSeason) 季 " : "")
                  + "\(currentSeasonDone)/\(currentSeasonEps)")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .monospacedDigit()
             Spacer()
@@ -478,7 +478,7 @@ struct HomeDetailView: View {
                                    season: currentSeason, watched: true)
             } label: {
                 Text("本季全看")
-                    .font(.system(size: 10, weight: .medium))
+                    .scaledFont(11, weight: .medium)
                     .foregroundColor(Theme.redText)
             }
             .buttonStyle(.plain)
@@ -487,7 +487,7 @@ struct HomeDetailView: View {
                                    season: currentSeason, watched: false)
             } label: {
                 Text("全部取消")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             }
             .buttonStyle(.plain)
@@ -512,10 +512,10 @@ struct HomeDetailView: View {
             }
         } label: {
             Text("\(e)")
-                .font(.system(size: 12, weight: done ? .semibold : .regular))
+                .scaledFont(12, weight: done ? .semibold : .regular)
                 .foregroundColor(done ? .white : Theme.sub)
                 .frame(maxWidth: .infinity)
-                .frame(height: 30)
+                .frame(minHeight: 30)
                 .background(done ? Theme.red : Theme.cardHi)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
@@ -533,14 +533,14 @@ struct HomeDetailView: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline) {
                 Text("在线播放")
-                    .font(.system(size: 12, weight: .semibold))
+                    .scaledFont(12, weight: .semibold)
                     .foregroundColor(Theme.text)
                 Spacer()
                 if playbackLoading {
                     ProgressView().scaleEffect(0.6).tint(Theme.dim)
                 } else if !vodSources.activeSources.isEmpty {
                     Text("\(vodSources.activeSources.count) 个源")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 }
             }
@@ -554,19 +554,19 @@ struct HomeDetailView: View {
                 } label: {
                     HStack(spacing: 9) {
                         Image(systemName: "play.circle.fill")
-                            .font(.system(size: 22))
+                            .scaledFont(22)
                             .foregroundColor(Theme.red)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(mark.episodeText.isEmpty ? "继续观看" : "继续" + mark.episodeText)
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                                 .foregroundColor(Theme.text)
                             Text(mark.remainText + " · 从上次位置接着播")
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(Theme.dimText)
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
+                            .scaledFont(11, weight: .semibold)
                             .foregroundColor(Theme.dim)
                     }
                     .padding(.horizontal, 10)
@@ -581,17 +581,17 @@ struct HomeDetailView: View {
 
             if vodSources.activeSources.isEmpty {
                 Text("未添加点播源")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundColor(Theme.sub)
                 Text("在线播放需要你自己添加点播源；App 不内置任何源地址。")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
                 NavigationLink {
                     VodSourcesView()
                 } label: {
                     Text("去添加点播源")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
@@ -601,7 +601,7 @@ struct HomeDetailView: View {
                 .buttonStyle(.plain)
             } else if playbackLoading && playback.isEmpty {
                 Text("正在查询 \(vodSources.activeSources.count) 个源…")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             } else if let sp = selectedPlayback {
                 sourceTabs
@@ -609,17 +609,17 @@ struct HomeDetailView: View {
                 failureNotes
             } else {
                 Text("未找到播放源")
-                    .font(.system(size: 12))
+                    .scaledFont(12)
                     .foregroundColor(Theme.sub)
                 Text("已查 \(vodSources.activeSources.count) 个源，没有片名完全一致的结果。")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                 failureNotes
                 Button {
                     Task { await queryPlayback(force: true) }
                 } label: {
                     Text("重新查询")
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(11, weight: .medium)
                         .foregroundColor(Theme.redText)
                 }
                 .buttonStyle(.plain)
@@ -627,7 +627,7 @@ struct HomeDetailView: View {
 
             if !playError.isEmpty {
                 Text(playError)
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.redText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -666,8 +666,7 @@ struct HomeDetailView: View {
                             playError = ""
                         } label: {
                             Text(sp.source.name)
-                                .font(.system(size: 11,
-                                              weight: selectedPlayback?.id == sp.id ? .semibold : .regular))
+                                .scaledFont(11, weight: selectedPlayback?.id == sp.id ? .semibold : .regular)
                                 .foregroundColor(selectedPlayback?.id == sp.id ? .white : Theme.sub)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 4)
@@ -688,7 +687,7 @@ struct HomeDetailView: View {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(failed) { sp in
                     Text("\(sp.source.name)：\(sp.error ?? "查询失败")")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -701,7 +700,7 @@ struct HomeDetailView: View {
         let chosen = chosenItem(sp)
         if sp.candidates.count > 1 && selectedVodId == nil {
             Text("这个源有 \(sp.candidates.count) 条同名结果，先选一条：")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
             ForEach(sp.candidates) { item in
                 Button {
@@ -711,17 +710,17 @@ struct HomeDetailView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(item.name)
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundColor(Theme.text)
                             .lineLimit(1)
                         if !item.year.isEmpty {
                             Text(item.year)
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(Theme.dimText)
                         }
                         Spacer(minLength: 4)
                         Text("选这条")
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.redText)
                     }
                     .padding(.vertical, 6)
@@ -736,7 +735,7 @@ struct HomeDetailView: View {
                     selectedLine = 0
                     playError = ""
                 }
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.sub)
                 .buttonStyle(.plain)
             }
@@ -744,7 +743,7 @@ struct HomeDetailView: View {
             let lines = item.lines
             if lines.isEmpty {
                 Text("这个源返回的条目没有播放地址。")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             } else {
                 if lines.count > 1 {
@@ -756,8 +755,7 @@ struct HomeDetailView: View {
                                     playError = ""
                                 } label: {
                                     Text(line.name)
-                                        .font(.system(size: 10,
-                                                      weight: selectedLine == idx ? .semibold : .regular))
+                                        .scaledFont(11, weight: selectedLine == idx ? .semibold : .regular)
                                         .foregroundColor(selectedLine == idx ? .white : Theme.sub)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
@@ -774,7 +772,7 @@ struct HomeDetailView: View {
                 let eps = lines[idx].episodes
                 if eps.isEmpty {
                     Text("这条线路没有可播放的集。")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5),
@@ -787,12 +785,12 @@ struct HomeDetailView: View {
                                             lineName: lines[idx].name, lineCount: eps.count)
                             } label: {
                                 Text(ep.name)
-                                    .font(.system(size: 10, weight: .medium))
+                                    .scaledFont(11, weight: .medium)
                                     .foregroundColor(Theme.text)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 32)
+                                    .frame(minHeight: 32)
                                     .background(Theme.cardHi)
                                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                             }
@@ -1033,7 +1031,7 @@ struct HomeDetailView: View {
         } else if detailLoading {
             HStack(spacing: 6) {
                 ProgressView().scaleEffect(0.6).tint(Theme.dim)
-                Text("正在取简介…").font(.system(size: 11)).foregroundColor(Theme.dimText)
+                Text("正在取简介…").scaledFont(11).foregroundColor(Theme.dimText)
             }
         }
     }
@@ -1041,10 +1039,10 @@ struct HomeDetailView: View {
     private func block(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .foregroundColor(Theme.text)
             Text(text)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundColor(Theme.sub)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1066,7 +1064,7 @@ struct HomeDetailView: View {
                     progress.toggle(key, i.id)
                 } label: {
                     Text(done ? "取消已看" : "标记已看")
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(14, weight: .semibold)
                         .foregroundColor(done ? Theme.sub : .white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
@@ -1116,9 +1114,9 @@ struct HomeDetailView: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: added ? "checkmark" : "plus")
-                    .font(.system(size: 13, weight: .bold))
+                    .scaledFont(13, weight: .bold)
                 Text(added ? "已加入我的片单 · 点此移除" : "加入我的片单")
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
             }
             .foregroundColor(added ? Theme.sub : .white)
             .frame(maxWidth: .infinity)
