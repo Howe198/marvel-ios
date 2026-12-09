@@ -141,7 +141,7 @@ struct TopicsView: View {
 
     private var header: some View {
         Text("漫威补片 / 星球大战 / 年度榜单 / 艾美 / Apple TV+ 的完整清单")
-            .font(.system(size: 12))
+            .scaledFont(12)
             .foregroundColor(Theme.sub)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 2)
@@ -151,10 +151,10 @@ struct TopicsView: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("这份数据里没有专题")
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundColor(Theme.text)
             Text("AppData/native-data.json 是第 0 步之前导出的产物。重新跑 node tools/export-data.mjs 并重新打包即可。")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -261,24 +261,24 @@ private struct CatalogCard: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 } else {
                     Text(card.icon)
-                        .font(.system(size: 26))
+                        .scaledFont(26)
                 }
             }
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(card.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .scaledFont(16, weight: .semibold)
                     .foregroundColor(Theme.text)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(card.total == 0 ? "— / —" : "\(card.done) / \(card.total)")
-                        .font(.system(size: 17, weight: .bold))
+                        .scaledFont(17, weight: .bold)
                         .foregroundColor(Theme.text)
                         .monospacedDigit()
                     Text(card.total == 0 ? "" : "已看")
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundColor(Theme.sub)
                 }
 
@@ -296,7 +296,7 @@ private struct CatalogCard: View {
 
                 if !card.meta.isEmpty {
                     Text(card.meta)
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(card.meta.contains("距上映") ? Theme.redText : Theme.dimText)
                         .lineLimit(1)
                 }
@@ -305,7 +305,7 @@ private struct CatalogCard: View {
             Spacer(minLength: 4)
 
             Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.dim)
         }
         .padding(14)

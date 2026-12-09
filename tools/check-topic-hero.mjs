@@ -37,7 +37,8 @@ const rowsIdx = detail.indexOf("EntryCard(row: row)");
 ok(heroIdx > 0 && cdIdx > heroIdx && rowsIdx > cdIdx, "代码顺序 头图 → 倒计时 → 入口卡");
 ok(/LinearGradient\(colors: \[\.clear, heroTint\.opacity\(0\.55\), Theme\.bg\]/.test(detail), "头图底部渐变融进背景（色调取头图主色）");
 ok(/onTint: \{ heroTint = \$0 \}/.test(detail), "页面渐变跟着头图主色走");
-ok(/Text\(topic\.title\)[\s\S]{0,80}font\(\.system\(size: 24, weight: \.bold\)\)/.test(detail), "标题压在图上（24pt 粗体）");
+/* 批次 6 起字号走 scaledFont(24, weight: .bold)：档位跟随系统，默认档视觉不变 */
+ok(/Text\(topic\.title\)[\s\S]{0,80}scaledFont\(24, weight: \.bold\)/.test(detail), "标题压在图上（24pt 粗体，批次 6 走 scaledFont）");
 ok(/height: 250/.test(detail), "通栏高 250");
 
 console.log("④ 列表页：不再是纯 emoji 卡");

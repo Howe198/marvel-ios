@@ -98,7 +98,7 @@ struct MineView: View {
                 cell("\(s.lists)", "片单")
             }
             Text("看片时长 = 已看影片的官方片长相加（估算），App 并不记录你的实际观看时间。")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
@@ -108,13 +108,13 @@ struct MineView: View {
     private func cell(_ value: String, _ label: String, small: Bool = false) -> some View {
         VStack(spacing: 3) {
             Text(value)
-                .font(.system(size: small ? 13 : 19, weight: .bold))
+                .scaledFont(small ? 13 : 19, weight: .bold)
                 .foregroundColor(Theme.text)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(label)
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
         }
         .frame(maxWidth: .infinity)
@@ -141,7 +141,7 @@ struct MineView: View {
                 }
             } else {
                 Text("这个月还没看完任何一部。勾掉一部，这里就有数了。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             }
         }
@@ -157,7 +157,7 @@ struct MineView: View {
         return Card(title: "⏱ 最近观看", sub: recent.isEmpty ? "" : "本机记录") {
             if recent.isEmpty {
                 Text("还没有播放记录。在详情页点一集开始看，这里就会记下看到哪儿。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -165,7 +165,7 @@ struct MineView: View {
                     recentRow(m)
                 }
                 Text("只记「看到第几秒」用来续播；打卡仍按 90% 弹确认，跟这里无关。")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
@@ -195,7 +195,7 @@ struct MineView: View {
             HStack(spacing: 10) {
                 recentRowLabel(m)
                 Text("已不在清单里")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             }
         }
@@ -207,17 +207,17 @@ struct MineView: View {
                 .frame(width: 34)
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .scaledFont(13, weight: .medium)
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
                 Text(m.lineText)
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundColor(Theme.dim)
         }
         .contentShape(Rectangle())
@@ -281,7 +281,7 @@ struct MineView: View {
         return Card(title: "🎲 今晚看什么", sub: pool.isEmpty ? "" : "\(pool.count) 部没看过") {
             if pool.isEmpty {
                 Text("没有没看过的片了。去片单加几部，或者把清单里看过的勾掉一些。")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let pick = tonight {
@@ -290,12 +290,12 @@ struct MineView: View {
                         .frame(width: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(pick.title)
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundColor(Theme.text)
                             .lineLimit(2)
                         if !pick.sub.isEmpty {
                             Text(pick.sub)
-                                .font(.system(size: 10))
+                                .scaledFont(11)
                                 .foregroundColor(Theme.dimText)
                                 .lineLimit(1)
                         }
@@ -307,7 +307,7 @@ struct MineView: View {
                         rollTonight(pool)
                     } label: {
                         Text("换一部")
-                            .font(.system(size: 12, weight: .medium))
+                            .scaledFont(12, weight: .medium)
                             .foregroundColor(Theme.text)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
@@ -321,7 +321,7 @@ struct MineView: View {
                         tonightDestination(pick)
                     } label: {
                         Text("看这部")
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, weight: .semibold)
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
@@ -336,7 +336,7 @@ struct MineView: View {
                     rollTonight(pool)
                 } label: {
                     Text("抽一部")
-                        .font(.system(size: 12, weight: .semibold))
+                        .scaledFont(12, weight: .semibold)
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
@@ -346,7 +346,7 @@ struct MineView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("tonight-roll")
                 Text("从没看过的条目里随机抽一部，抽中了点进去就能播。")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -389,7 +389,7 @@ struct MineView: View {
             .buttonStyle(.plain)
 
             Text("App 不内置任何源地址；源由你自己添加，只存本机，不随存档导出。")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
@@ -415,7 +415,7 @@ struct MineView: View {
             .buttonStyle(.plain)
 
             Text("格式与小程序「备份与迁移」完全相同：这里导出的 JSON 能在小程序里导入，小程序导出的也能在这里导入。导出走系统分享，导入走文件选择；只装勾选、彩蛋、季集与自建片单，不装缓存与设置。")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
@@ -425,18 +425,18 @@ struct MineView: View {
     private func row(icon: String, title: String, value: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 13))
+                .scaledFont(13)
                 .foregroundColor(Theme.sub)
                 .frame(width: 18)
             Text(title)
-                .scaledFont(13)   /* B 档批次 0 试水：唯一一处换成 ScaledFont，默认档位下视觉与原 .system(size: 13) 完全一致 */
+                .scaledFont(13)   /* B 档批次 0 试水起点：批次 6 后本文件其余字号也已跟随系统，默认档位下视觉与原 .system(size: 13) 完全一致 */
                 .foregroundColor(Theme.text)
             Spacer()
             Text(value)
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(11, weight: .semibold)
                 .foregroundColor(Theme.dim)
         }
         .padding(.vertical, 7)
@@ -581,9 +581,9 @@ struct MineView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 10) {
                 ForEach(rows, id: \.name) { b in
                     VStack(spacing: 3) {
-                        Text(b.icon).font(.system(size: 20)).opacity(b.got ? 1 : 0.28)
+                        Text(b.icon).scaledFont(20).opacity(b.got ? 1 : 0.28)
                         Text(b.name)
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundColor(b.got ? Theme.text : Theme.dimText)
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
@@ -595,7 +595,7 @@ struct MineView: View {
                 }
             }
             Text("灰的是还没拿到的。同一枚徽章在任一片单里达成即点亮，规则与小程序 utils/stats.js 一致。")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
@@ -615,7 +615,7 @@ struct MineView: View {
             }
             .buttonStyle(.plain)
             Text("所有数据都存在本机（UserDefaults），不上传服务器；卸载即丢失，换机请先导出存档。本 App 与漫威、迪士尼、豆瓣等平台均无官方关联。")
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
@@ -633,12 +633,12 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundColor(Theme.text)
                 Spacer()
                 if !sub.isEmpty {
                     Text(sub)
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 }
             }

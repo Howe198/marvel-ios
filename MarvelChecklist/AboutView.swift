@@ -22,19 +22,19 @@ struct AboutView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     block("版本") {
                         Text("\(BuildInfo.id)")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundColor(Theme.sub)
                         Text("本次改动：\(BuildInfo.note)")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                     }
                     block("免责声明") {
                         Text("本 App 是一款个人作品，用于整理漫威影视作品的补片进度与私人待看清单，不提供在线播放与下载，也不与漫威、迪士尼、豆瓣、哔哩哔哩等任何平台存在官方关联；作品名称、Logo 及角色名归各自权利人所有。")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundColor(Theme.sub)
                             .fixedSize(horizontal: false, vertical: true)
                         Text("作品信息、评分、简介来自第三方公开数据，仅供个人记录与参考，不构成任何推荐或评价。")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundColor(Theme.sub)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -54,7 +54,7 @@ struct AboutView: View {
     private func block<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.text)
             content()
         }
@@ -85,10 +85,10 @@ struct PrivacyView: View {
                     ForEach(items, id: \.0) { kv in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(kv.0)
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, weight: .semibold)
                                 .foregroundColor(Theme.text)
                             Text(kv.1)
-                                .font(.system(size: 11))
+                                .scaledFont(11)
                                 .foregroundColor(Theme.sub)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

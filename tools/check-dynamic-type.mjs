@@ -86,19 +86,19 @@ const refs = new Set([...pbx.matchAll(/\b([0-9A-F]{24})\b/g)].map((m) => m[1]));
 const missing = [...refs].filter((u) => !defs.has(u));
 ok(missing.length === 0, `引用的 UUID 都有定义${missing.length ? '：' + missing.join(',') : ''}`);
 
-console.log('\n④ 试水 / 批次 1–5：固定字号递减，scaledFont 递增');
-ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的 row(title:) 仍是批次 0 试水点（整行待批次 6 一起换）');
+console.log('\n④ 试水 / 批次 1–6：固定字号递减，scaledFont 递增');
+ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的批次 0 试水标记仍在（批次 6 已把本文件其余 28 处一起换）');
 const scaledUse = countIn(/\.scaledFont\(/g);
-ok(scaledUse === 189, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45 + 批次 4 HomeDetailView 53 + 批次 5 VodTabView 47）`);
+ok(scaledUse === 298, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45 + 批次 4 HomeDetailView 53 + 批次 5 VodTabView 47 + 批次 6 收尾 109）`);
 /* 代码里的 `.system(size:`（不含注释）：HEAD 301。批次 0 的 MineView −1、
  * ScaledFont 自身实现 +2（scaledFont(_:) 与 scaledFont(unscaled:) 各一行）、
  * 批次 1 的 ItemRowView −12、批次 2 的 WatchlistView −22 / ListDetailView −9、
- * 批次 3 的 HotView −45、批次 4 的 HomeDetailView −53、批次 5 的 VodTabView −47 → 114；
- * 扣掉 ScaledFont 自己那两行 = 112。 */
+ * 批次 3 的 HotView −45、批次 4 的 HomeDetailView −53、批次 5 的 VodTabView −47、
+ * 批次 6 收尾 10 文件 −109 → 5；扣掉 ScaledFont 自己那两行 = 3。 */
 const fixedAll = countIn(/\.system\(size:/g);
-ok(fixedAll === 114, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 1 − 12 − 31 − 45 − 53 − 47 + 2）`);
+ok(fixedAll === 5, `固定字号（含注释外的全部代码）${fixedAll} 处（301 − 298 + 2）`);
 const fixedBiz = fixedAll - (codeOf(read('ScaledFont.swift')).match(/\.system\(size:/g) || []).length;
-ok(fixedBiz === 112, `业务视图固定字号 ${fixedBiz} 处（基线 301，已减 189）`);
+ok(fixedBiz === 3, `业务视图固定字号 ${fixedBiz} 处（基线 301，已减 298；余 3 处为坑 1 保留：ShelfView:126 / TopicDetailView:273 / TopicTheme:99）`);
 ok(!/\.system\(size: 9[,)\s]/.test(all.map((x) => x.src).join('\n')), '9pt 仍是 0（A 档成果没回退）');
 
 console.log('\n⑤ A 档成果不回退');
@@ -112,7 +112,7 @@ ok((codeOf(read('VodTabView.swift')).match(/\.frame\(minWidth: 44, minHeight: 44
 console.log('\n⑥ 红线：9 处 frame(height:) 与 lineLimit / fixedSize / minimumScaleFactor 计数不减');
 const allSrc = all.map((x) => x.src).join('\n');
 const heightFrames = all.reduce((n, x) => n + (x.src.match(/\.frame\(height: /g) || []).length, 0);
-ok(heightFrames === 9, `固定 frame(height:) ${heightFrames} 处（批次 3–5 已把四处文字容器改 minHeight，待改归零；余 9 处全是进度条 / 图片容器 / 播放器胶囊）`);
+ok(heightFrames === 9, `固定 frame(height:) ${heightFrames} 处（批次 6 未动 frame；余 9 处全是进度条 / 图片容器 / 播放器胶囊）`);
 const limits1 = countIn(/lineLimit\(1\)/g);
 const limits2 = countIn(/lineLimit\(2\)/g);
 const fixedSize = countIn(/fixedSize\(/g);
@@ -208,9 +208,10 @@ ok(!/\.frame\(width: 44, height: 44\)/.test(rowCode), '打卡热区不再写死 
 ok((rowCode.match(/openArea \{/g) || []).length === 3, '三热区划分未动（海报 / 文字列 / chevron）');
 ok(/var onOpen: \(\(\) -> Void\)\? = nil/.test(rowCode), '大行的 onOpen 回调未动');
 ok((rowCode.match(/NavigationLink \{/g) || []).length === 1, '仍只有小行走 NavigationLink');
-/* S7 进行中：93 处 10pt 并入对应批次，批次 2 改了 WatchlistView 7 处、批次 3 改了 HotView 19 处、批次 4 改了 HomeDetailView 26 处、批次 5 改了 VodTabView 22 处 → 19 */
+/* S7 已收尾：93 处 10pt 全部并入对应批次 —— 批次 2 WatchlistView 7 / 批次 3 HotView 19 /
+ * 批次 4 HomeDetailView 26 / 批次 5 VodTabView 22 / 批次 6 收尾 19 → 0 */
 const tenPt = countIn(/\.system\(size: 10[,)\s]/g);
-ok(tenPt === 19, `10pt 剩 ${tenPt} 处（S7 总帐 93，批次 2 已减 7、批次 3 已减 19、批次 4 已减 26、批次 5 已减 22；批次 6 收尾）`);
+ok(tenPt === 0, `10pt 剩 ${tenPt} 处（S7 总帐 93，批次 2–6 已逐批减完，收尾归零）`);
 
 console.log('\n⑨ 批次 2：WatchlistView + ListDetailView 全部跟随字号（31 处）');
 const watchCode = codeOf(read('WatchlistView.swift'));
@@ -319,6 +320,46 @@ ok(/\.accessibilityIdentifier\("vod-search-field"\)/.test(vodCode5), 'vod-search
 ok(/\.accessibilityIdentifier\("vod-chip-" \+ title\)/.test(vodCode5), 'vod-chip 锚点未动');
 /* 坑 6：gridWidth 是网格宽度，不是字号 —— 不缩放 */
 ok(/max\(72, \(UIScreen\.main\.bounds\.width - 32 - 20\) \/ 3\)/.test(vodCode5), 'gridWidth 计算属性未动（网格宽度不缩放）');
+
+console.log('\n⑬ 批次 6：收尾 10 文件（换 109 / 保留 3）');
+/* 全换的 7 个文件：代码里一个字面量都不该剩 */
+const b6 = ['MineView', 'VodSourcesView', 'TopicsView', 'VodPlayback', 'AboutView', 'DLNACast', 'MarvelChecklistApp'];
+for (const f of b6) {
+  ok(!/\.system\(size:/.test(codeOf(read(f + '.swift'))), f + ' 固定字号归零');
+}
+/* 保留 3 处（坑 1）：图像替代 / 控制图形 + 固定容器，AX3 会溢出 */
+const detailCode6 = codeOf(read('TopicDetailView.swift'));
+const detailSys = (detailCode6.match(/\.system\(size:/g) || []).length;
+ok(detailSys === 1 && /\.font\(\.system\(size: 20\)\)/.test(detailCode6),
+  `TopicDetailView 只剩 :273 固定槽 emoji 一处（实际 ${detailSys} 处）`);
+ok(((detailCode6.match(/\.scaledFont\(/g) || []).length) === 14, 'TopicDetailView 其余 14 处已换 scaledFont');
+const shelfCode6 = codeOf(read('ShelfView.swift'));
+const shelfSys = (shelfCode6.match(/\.system\(size:/g) || []).length;
+ok(shelfSys === 1 && /\.font\(\.system\(size: 20\)\)/.test(shelfCode6),
+  `ShelfView 只剩 :126 打卡控制图标一处（实际 ${shelfSys} 处）`);
+ok((shelfCode6.match(/\.scaledFont\(/g) || []).length === 7, 'ShelfView 其余 7 处已换 scaledFont');
+const themeCode6 = codeOf(read('TopicTheme.swift'));
+ok((themeCode6.match(/\.system\(size:/g) || []).length === 1 && /\.font\(\.system\(size: 72, weight: \.bold\)\)/.test(themeCode6),
+  'TopicTheme 只剩 :99 固定高容器占位字一处');
+/* 坑 3：三元 / design 必须原样带进 scaledFont */
+ok(/\.scaledFont\(small \? 13 : 19, weight: \.bold\)/.test(codeOf(read('MineView.swift'))), 'MineView 三元 size 保留');
+ok(/\.scaledFont\(13, design: \.monospaced\)/.test(codeOf(read('DLNACast.swift'))), 'DLNACast monospaced design 保留');
+ok((codeOf(read('VodPlayback.swift')).match(/\.frame\(height: 32\)/g) || []).length === 4, 'VodPlayback 四胶囊 32 未动');
+/* 本批全是字面量：一个新 @ScaledMetric / unscaled: 都不允许 */
+const allB6 = b6.concat(['TopicDetailView', 'ShelfView', 'TopicTheme']).map((f) => codeOf(read(f + '.swift'))).join('\n');
+ok(!/@ScaledMetric/.test(allB6), '批次 6 没有新引入 @ScaledMetric');
+ok(!/scaledFont\(unscaled:/.test(allB6), '批次 6 没有 unscaled: 分支');
+/* 坑 2：本批 10 文件里的 8 处 frame(height:) 一个不动（全局共 9 处，另 1 处在 HomeDetailView:382） */
+ok((allB6.match(/\.frame\(height: /g) || []).length === 8, '批次 6 的 8 处 height 全未动');
+/* 坑 5：UI 测试锚点一个不动 */
+ok(/\.accessibilityIdentifier\("tonight-reroll"\)/.test(codeOf(read('MineView.swift'))) &&
+   /\.accessibilityIdentifier\("tonight-roll"\)/.test(codeOf(read('MineView.swift'))), 'MineView 三个今晚锚点未动');
+ok(/\.accessibilityIdentifier\("topic-hero"\)/.test(detailCode6), 'topic-hero 锚点未动');
+ok(/\.accessibilityIdentifier\("dlna-device-row"\)/.test(codeOf(read('DLNACast.swift'))), 'dlna-device-row 锚点未动');
+/* 本批不碰 seed 批的入口：UITestSeed / 门控必须在，且本批只换了 3 行占位文案 */
+const appCode6 = codeOf(read('MarvelChecklistApp.swift'));
+ok(/UITestSeed\.apply\(\)/.test(appCode6) && /CommandLine\.arguments\.contains\("-uitest-seed"\)/.test(appCode6),
+  'MarvelChecklistApp 的 UITestSeed 门控未动（seed 批口径）');
 
 if (failed) {
   console.error('\n自检失败：' + failed + ' 项');

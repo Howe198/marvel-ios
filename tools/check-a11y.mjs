@@ -86,10 +86,10 @@ const ninePt = all.filter((x) => /\.system\(size: 9[,)\s]/.test(x.src)).map((x) 
 ok(ninePt.length === 0, `9pt 残留 ${ninePt.length} 个文件${ninePt.length ? '：' + ninePt.join(', ') : ''}`);
 /* S7（p16 B 档拍板）：10pt 与 9pt 同属 HIG 违规（下限 11pt），93 处并入 B 档对应批次，
  * 一次改成 scaledFont(11)。批次 2 已改 WatchlistView 7 处、批次 3 已改 HotView 19 处、
- * 批次 4 已改 HomeDetailView 26 处、批次 5 已改 VodTabView 22 处 → 剩 19。逐批递减，最终归零。 */
+ * 批次 4 已改 HomeDetailView 26 处、批次 5 已改 VodTabView 22 处、批次 6 收尾 19 处 → 剩 0。 */
 const tenPt = all.reduce((n, x) => n + (codeOf(x.src).match(/\.system\(size: 10[,)\s]/g) || []).length, 0);
 const tenFiles = all.filter((x) => /\.system\(size: 10[,)\s]/.test(codeOf(x.src))).map((x) => x.f);
-ok(tenPt === 19, `10pt 剩 ${tenPt} 处（批次 5 后应 19 = 93 − 7 − 19 − 26 − 22）${tenPt ? '：' + tenFiles.join(', ') : ''}`);
+ok(tenPt === 0, `10pt 剩 ${tenPt} 处（批次 6 后应 0 = 93 − 7 − 19 − 26 − 22 − 19）${tenPt ? '：' + tenFiles.join(', ') : ''}`);
 ok(/\.scaledFont\(11, weight: \.bold\)/.test(codeOf(hot)), 'HotCard 的 ✓ 角标 11pt（批次 3 走 scaledFont）');
 ok(/Text\("已查 [\s\S]{0,80}?\.scaledFont\(13\)/.test(codeOf(vodTab)), '空结果文案 13pt（批次 5 走 scaledFont，字号不变）');
 /* B 档批次 1 起 badgeSize 由 @ScaledMetric 派生，但下限必须夹住：
@@ -157,10 +157,11 @@ ok(/\.scaledFont\(unscaled: placeholderSize, weight: \.semibold\)\n\s*\.foregrou
   .test(codeOf(itemRow)), 'ItemRowView 首字占位块用 dimText + scaledFont(unscaled: placeholderSize)');
 ok(/\.scaledFont\(20, weight: \.semibold\)\n\s*\.foregroundColor\(Theme\.dimText\)/
   .test(codeOf(hot)), 'HotCard 首字占位块用 dimText（原 dim 2.67:1；批次 3 走 scaledFont）');
-/* 图标与 emoji 不受前景对比度约束，仍用 dim */
+/* 图标与 emoji 不受前景对比度约束，仍用 dim。
+ * 批次 6 起占位 emoji 的字号走 scaledFont(22)（文字字号跟随系统），颜色口径不变。 */
 ok(/\.foregroundColor\(Theme\.dim\)/.test(codeOf(itemRow)), 'chevron 图标仍用 Theme.dim（非文字）');
-ok(/Text\("🎬"\)\.font\(\.system\(size: 22\)\)\.foregroundColor\(Theme\.dim\)/.test(codeOf(shelf)),
-  'ShelfView 占位 emoji 仍用 Theme.dim（非文字）');
+ok(/Text\("🎬"\)\.scaledFont\(22\)\.foregroundColor\(Theme\.dim\)/.test(codeOf(shelf)),
+  'ShelfView 占位 emoji 仍用 Theme.dim（非文字；批次 6 字号走 scaledFont(22)）');
 
 /* 搜索是文字按钮，主控方上一轮只扫了「仅图标按钮」，漏了它；
  * 用 minWidth / minHeight 而不是固定宽高，文案不会被压变形。 */

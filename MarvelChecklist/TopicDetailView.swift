@@ -53,7 +53,7 @@ struct TopicDetailView: View {
                         }
 
                         Text("各清单进度独立记录，不会互相影响；数据都存在本机。")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                             .padding(.top, 6)
                             .padding(.horizontal, 2)
@@ -89,12 +89,12 @@ struct TopicDetailView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(topic.title)
-                    .font(.system(size: 24, weight: .bold))
+                    .scaledFont(24, weight: .bold)
                     .foregroundColor(Theme.text)
                     .lineLimit(2)
                 if !topic.tip.isEmpty {
                     Text(topic.tip)
-                        .font(.system(size: 12))
+                        .scaledFont(12)
                         .foregroundColor(Theme.sub)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -123,34 +123,34 @@ struct TopicDetailView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 6) {
                         Text("旗舰")
-                            .font(.system(size: 10, weight: .semibold))
+                            .scaledFont(11, weight: .semibold)
                             .foregroundColor(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Theme.red)
                             .clipShape(Capsule())
                         Text(MarvelCountdown.title)
-                            .font(.system(size: 13, weight: .semibold))
+                            .scaledFont(13, weight: .semibold)
                             .foregroundColor(Theme.text)
                             .lineLimit(1)
                     }
 
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("\(left.days)")
-                            .font(.system(size: 28, weight: .bold))
+                            .scaledFont(28, weight: .bold)
                             .foregroundColor(Theme.text)
                             .monospacedDigit()
                         Text("天")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundColor(Theme.sub)
                         Text(String(format: "%02d:%02d:%02d", left.hours, left.minutes, left.seconds))
-                            .font(.system(size: 20, weight: .bold))
+                            .scaledFont(20, weight: .bold)
                             .foregroundColor(Theme.text)
                             .monospacedDigit()
                     }
 
                     Text("\(MarvelCountdown.releaseText) · 日期与首页、小程序同一份")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,18 +197,18 @@ struct TopicDetailView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.entry.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(15, weight: .semibold)
                         .foregroundColor(Theme.text)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
 
                     HStack(spacing: 4) {
                         Text("\(row.done)")
-                            .font(.system(size: 14, weight: .bold))
+                            .scaledFont(14, weight: .bold)
                             .foregroundColor(Theme.text)
                             .monospacedDigit()
                         Text("/ \(row.total) 已看")
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundColor(Theme.sub)
                     }
 
@@ -230,7 +230,7 @@ struct TopicDetailView: View {
                 Spacer(minLength: 4)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundColor(Theme.dim)
             }
             .padding(14)
@@ -249,7 +249,7 @@ struct TopicDetailView: View {
             ].filter { !$0.isEmpty }
             if !parts.isEmpty {
                 Text(parts.joined(separator: " · "))
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
             }

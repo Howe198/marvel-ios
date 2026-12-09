@@ -282,14 +282,14 @@ struct DLNADevicePicker: View {
         VStack(spacing: 12) {
             if model.searchEnded {
                 Text("未发现设备，请确认电视与手机在同一 Wi-Fi，且电视已开启 DLNA / 无线投屏")
-                    .font(.system(size: 15))
+                    .scaledFont(15)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
                 Button("重新搜索") { model.beginSearch() }
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold)
             } else {
                 ProgressView("正在搜索同一 Wi-Fi 下的电视…")
-                    .font(.system(size: 15))
+                    .scaledFont(15)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -300,13 +300,13 @@ struct DLNADevicePicker: View {
     private func deviceRow(_ device: CLUPnPDevice) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(device.friendlyName ?? "未命名设备")
-                .font(.system(size: 16, weight: .semibold))
+                .scaledFont(16, weight: .semibold)
                 .foregroundColor(.primary)
             Text(device.modelName ?? "型号未知")
-                .font(.system(size: 13))
+                .scaledFont(13)
                 .foregroundColor(.secondary)
             Text(device.location?.host ?? "IP 未知")
-                .font(.system(size: 13, design: .monospaced))
+                .scaledFont(13, design: .monospaced)
                 .foregroundColor(.secondary)
         }
         .padding(.vertical, 6)

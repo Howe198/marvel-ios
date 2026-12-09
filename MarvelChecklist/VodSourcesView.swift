@@ -105,7 +105,7 @@ struct VodSourcesView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(subscriptionStatusText)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, weight: .semibold)
                     .foregroundColor(Theme.text)
                 Spacer(minLength: 4)
                 if sub.syncing {
@@ -115,7 +115,7 @@ struct VodSourcesView: View {
 
             if !sub.settings.url.isEmpty {
                 Text(sub.settings.url)
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .lineLimit(2)
                     .textSelection(.enabled)
@@ -123,7 +123,7 @@ struct VodSourcesView: View {
 
             if let err = sub.settings.lastError, !err.isEmpty {
                 Text("同步失败：\(err)")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -134,7 +134,7 @@ struct VodSourcesView: View {
                 Button("订阅设置") { route = .subscription }
                 Spacer()
             }
-            .font(.system(size: 12, weight: .medium))
+            .scaledFont(12, weight: .medium)
             .buttonStyle(.plain)
             .foregroundColor(Theme.sub)
         }
@@ -161,10 +161,10 @@ struct VodSourcesView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("已保存 \(store.sources.count) 个源" + (store.activeSources.count != store.sources.count ? "（启用 \(store.activeSources.count)）" : ""))
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.text)
             Text("点右上角 + 添加接口地址；保存后会自动检测一次，失败也允许保存并如实显示状态。")
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -175,14 +175,14 @@ struct VodSourcesView: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("还没有点播源")
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold)
                 .foregroundColor(Theme.text)
             Text("App 不内置任何源地址。点右上角 +，填一个你有权访问的 MacCMS 接口地址（通常以 api.php/provide/vod/ 或 apijson.php 结尾）。")
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
             Text("有清单链接或现成的一串地址？点右上角「导入」，一次批量添加并自动检测。")
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundColor(Theme.sub)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -196,7 +196,7 @@ struct VodSourcesView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
                 Text(s.name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, weight: .semibold)
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
                 originBadge(s.origin)
@@ -205,25 +205,25 @@ struct VodSourcesView: View {
             }
 
             Text(s.base)
-                .font(.system(size: 10))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .lineLimit(2)
                 .textSelection(.enabled)
 
             if !s.isEnabled {
                 Text(s.disabledReason ?? "已停用")
-                    .font(.system(size: 10))
+                    .scaledFont(11)
                     .foregroundColor(Theme.orange)
                 if s.origin == .subscription {
                     Text("恢复启用后，清单再次移出它时仍会被停用；想永久保留请转为手动源。")
-                        .font(.system(size: 10))
+                        .scaledFont(11)
                         .foregroundColor(Theme.dimText)
                 }
             }
 
             if let t = s.checkedAt, s.status != .checking {
                 Text("上次检测 \(timeText(t))")
-                    .font(.system(size: 11))
+                    .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             }
 
@@ -247,7 +247,7 @@ struct VodSourcesView: View {
                 }
                 .foregroundColor(Theme.redText)
             }
-            .font(.system(size: 11, weight: .medium))
+            .scaledFont(11, weight: .medium)
             .buttonStyle(.plain)
         }
         .padding(12)
@@ -260,7 +260,7 @@ struct VodSourcesView: View {
         /* 前景与底色分开取色（同 tierBadge）：订阅徽标两支本来就过线，
          * 灰色那支必须把底色从 sub 换成 dim，否则 sub on sub@.14 只有 4.47。 */
         Text(o.text)
-            .font(.system(size: 11, weight: .medium))
+            .scaledFont(11, weight: .medium)
             .foregroundColor(o == .subscription ? Theme.orange : Theme.sub)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -270,7 +270,7 @@ struct VodSourcesView: View {
 
     private func statusBadge(_ st: VodStatus) -> some View {
         Text(st.text)
-            .font(.system(size: 11, weight: .medium))
+            .scaledFont(11, weight: .medium)
             .foregroundColor(statusFg(st))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -309,7 +309,7 @@ struct VodSourcesView: View {
 
     private var legalNote: some View {
         Text("App 不内置、也不分发任何源地址。订阅链接指向的清单由你自己维护，App 只按链接同步；可随时清空链接只用手动源。源配置只存本机，不随存档导出/导入。")
-            .font(.system(size: 10))
+            .scaledFont(11)
             .foregroundColor(Theme.dimText)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 6)
@@ -390,7 +390,7 @@ private struct VodSourceEditor: View {
                 }
                 Section {
                     Text("App 不内置任何源地址。请只添加你有权访问的接口；订阅 / 手动源都只存本机，不随存档导出。")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(.secondary)
                 }
                 if let e = error {
@@ -471,7 +471,7 @@ private struct VodSubscriptionEditor: View {
 
                 Section {
                     Text("订阅链接指向的清单由你自己维护，App 只按链接同步；可随时清空链接只用手动源。同步只增、只停用，不删除手动源。")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -479,7 +479,7 @@ private struct VodSubscriptionEditor: View {
                 if let err = store.settings.lastError, !err.isEmpty {
                     Section {
                         Text(err)
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundColor(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -488,7 +488,7 @@ private struct VodSubscriptionEditor: View {
                 if let t = store.settings.lastSyncedAt {
                     Section {
                         Text("上次同步：\(timeText(t))")
-                            .font(.system(size: 11))
+                            .scaledFont(11)
                             .foregroundColor(.secondary)
                     }
                 }
@@ -563,7 +563,7 @@ private struct VodImportSheet: View {
                     }
                     .disabled(busy || trimmed(link).isEmpty)
                     Text("链接要直接返回清单文本或 JSON 数组（不是网页）。App 不内置任何源地址。")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(.secondary)
                 }
 
@@ -582,7 +582,7 @@ private struct VodImportSheet: View {
 
                 Section("格式") {
                     Text("每行一个：「名称 | 接口地址」「名称,接口地址」或只有地址；名称缺省用域名。`#` 开头是注释。也支持 JSON 数组 [{\"name\":\"…\",\"url\":\"…\"}]。只接受 http/https；与现有源重复的会跳过。")
-                        .font(.system(size: 11))
+                        .scaledFont(11)
                         .foregroundColor(.secondary)
                 }
 
@@ -591,21 +591,21 @@ private struct VodImportSheet: View {
                         HStack(spacing: 8) {
                             ProgressView()
                             Text("正在检测 \(done) / \(total) 个源…")
-                                .font(.system(size: 12))
+                                .scaledFont(12)
                         }
                     }
                 }
                 if let m = message {
                     Section {
                         Text(m)
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if let e = error {
                     Section {
                         Text(e)
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundColor(.red)
                             .fixedSize(horizontal: false, vertical: true)
                     }

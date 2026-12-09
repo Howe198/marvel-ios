@@ -118,10 +118,10 @@ struct VodPlayerSheet: View {
                         /* 已选设备、等电视响应：手机端**仍在播放**，不要静音。 */
                         HStack(spacing: 10) {
                             Text("正在连接：\(cast.castingName ?? "")（\(cast.castingHost ?? "")）…")
-                                .font(.system(size: 13, weight: .semibold))
+                                .scaledFont(13, weight: .semibold)
                                 .foregroundColor(.white)
                             Button("取消") { cast.stopCasting() }
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, weight: .semibold)
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 12)
                                 .frame(height: 32)
@@ -138,14 +138,14 @@ struct VodPlayerSheet: View {
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("正在投屏到：\(cast.castingName ?? "")（\(cast.castingHost ?? "")）")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .scaledFont(13, weight: .semibold)
                                     .foregroundColor(.white)
                                 Text("电视已开始播放，手机端已停止播放")
-                                    .font(.system(size: 11))
+                                    .scaledFont(11)
                                     .foregroundColor(.white.opacity(0.78))
                             }
                             Button("停止投屏") { cast.stopCasting() }
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, weight: .semibold)
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 12)
                                 .frame(height: 32)
@@ -164,11 +164,11 @@ struct VodPlayerSheet: View {
                     if let error = cast.castError {
                         HStack(spacing: 10) {
                             Text(error)
-                                .font(.system(size: 11))
+                                .scaledFont(11)
                                 .foregroundColor(.white.opacity(0.9))
                                 .fixedSize(horizontal: false, vertical: true)
                             Button("关闭") { cast.dismissError() }
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, weight: .semibold)
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 12)
                                 /* 28pt 正好卡在 HIG 最低值；32pt 是「高于最低值、不破横幅布局」的折中。 */
@@ -219,7 +219,7 @@ struct VodPlayerSheet: View {
     private func playerChip(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .scaledFont(12, weight: .semibold)
                 .foregroundColor(.white)
                 .padding(.horizontal, 12)
                 .frame(height: 32)

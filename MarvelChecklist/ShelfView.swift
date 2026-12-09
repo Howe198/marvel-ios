@@ -44,7 +44,7 @@ struct ShelfView: View {
     private var content: some View {
         if let err = store.loadError {
             Text(err)
-                .font(.system(size: 12))
+                .scaledFont(12)
                 .foregroundColor(Theme.redText)
                 .padding(.top, 30)
         }
@@ -68,11 +68,11 @@ struct ShelfView: View {
     private func sectionHeader(_ title: String, count: Int) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.text)
             Spacer()
             Text("\(count) 部")
-                .font(.system(size: 11))
+                .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .monospacedDigit()
         }
@@ -97,18 +97,18 @@ struct ShelfView: View {
 
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(item.title)
-                            .font(.system(size: 14, weight: .medium))
+                            .scaledFont(14, weight: .medium)
                             .foregroundColor(done ? Theme.dimText : Theme.text)
                             .lineLimit(2)
                         Spacer(minLength: 6)
                         Text(RateText.one(item.douban))
-                            .font(.system(size: 11, weight: .semibold))
+                            .scaledFont(11, weight: .semibold)
                             .foregroundColor(Theme.sub)
                             .monospacedDigit()
                     }
                     if !item.meta.isEmpty {
                         Text(item.meta)
-                            .font(.system(size: 10))
+                            .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                             .lineLimit(1)
                     }
@@ -190,7 +190,7 @@ struct PosterView: View {
     }
 
     private var placeholder: some View {
-        Text("🎬").font(.system(size: 22)).foregroundColor(Theme.dim)
+        Text("🎬").scaledFont(22).foregroundColor(Theme.dim)
     }
 
     private func loadRemote() async {
