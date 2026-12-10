@@ -187,11 +187,13 @@ struct VodTabView: View {
 
     private func chip(_ title: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
+            /* 2026-12-10 配色/尺寸优化：11pt+5pt 竖边距 tap 高仅 ~23pt，远低于 44pt 指南。
+             * 提到 14pt + 16/12 边距（tap 高 ≈44pt）；仍走 scaledFont，AX3 继续放大。 */
             Text(title)
-                .scaledFont(11, weight: on ? .semibold : .regular)
+                .scaledFont(14, weight: on ? .semibold : .regular)
                 .foregroundColor(on ? .white : Theme.sub)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
                 .background(on ? Theme.red : Theme.cardHi)
                 .clipShape(Capsule())
         }
