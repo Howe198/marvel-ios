@@ -305,8 +305,10 @@ ok((vodCode5.match(/\.scaledFont\(11/g) || []).length >= 22, 'S7 的 22 处 10pt
 /* 本批全是字面量，一个 @ScaledMetric 都不该新引入 */
 ok(!/@ScaledMetric/.test(vodCode5), '没有新引入 @ScaledMetric（全是字面量）');
 ok(!/scaledFont\(unscaled:/.test(vodCode5), '没有 unscaled: 分支（没有派生值可用）');
-/* 坑 1：三处三元 weight 原样保留（含两处跨行合并后的一行写法） */
-ok(/\.scaledFont\(11, weight: on \? \.semibold : \.regular\)/.test(vodCode5), 'chip 三元 weight 保留');
+/* 坑 1：三处三元 weight 原样保留（含两处跨行合并后的一行写法）
+ * 2026-12-10：分类 chip 按用户要求提尺寸 11→14（tap 高 ~44pt），锁值同步；
+ * 源 chips / 线路 chips 仍 11，不在本次范围。 */
+ok(/\.scaledFont\(14, weight: on \? \.semibold : \.regular\)/.test(vodCode5), 'chip 三元 weight 保留');
 ok(/\.scaledFont\(11, weight: current\.id == item\.id \? \.semibold : \.regular\)/.test(vodCode5), '源 chips 三元 weight 保留');
 ok(/\.scaledFont\(11, weight: lineIndex == idx \? \.semibold : \.regular\)/.test(vodCode5), '线路三元 weight 保留');
 /* 坑 2：全仓最后一处 height→minHeight；热区与装饰保持固定 */
