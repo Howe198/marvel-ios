@@ -41,6 +41,10 @@ struct MarvelChecklistApp: App {
         if CommandLine.arguments.contains("-uitest-seed") {
             UITestSeed.apply()
         }
+        /* tab 栏未选中提亮（2026-12-10 配色优化）：系统默认灰在本主题深色栏上偏暗，
+         * 细线图标尤其像融进背景。未选中统一提到 white 0.72；选中仍走 .tint(Theme.red)。
+         * 只动颜色，不动字号/布局/lineLimit。 */
+        UITabBar.appearance().unselectedItemTintColor = UIColor(white: 0.72, alpha: 1)
     }
 
     var body: some Scene {
@@ -65,13 +69,13 @@ struct RootView: View {
                 .tabItem { Label("推荐", systemImage: "sparkles") }
 
             WatchlistView()
-                .tabItem { Label("我的片单", systemImage: "bookmark") }
+                .tabItem { Label("我的片单", systemImage: "bookmark.fill") }
 
             TopicsView()
                 .tabItem { Label("专题", systemImage: "square.grid.2x2") }
 
             VodTabView()
-                .tabItem { Label("点播", systemImage: "play.rectangle") }
+                .tabItem { Label("点播", systemImage: "play.rectangle.fill") }
 
             MineView()
                 .tabItem { Label("我的", systemImage: "person") }
