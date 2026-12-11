@@ -516,6 +516,9 @@ final class VodClient {
     private var lastAtByHost: [String: Date] = [:]
     /// searchAll 结果缓存（5 分钟 TTL）：同一剧重复进详情不再重查全源。
     private var fanoutCache: [String: (at: Date, results: [VodSourceResult])] = [:]
+    /// 失败源冷却（10 分钟）：冷却期内复用上次失败结果、不发请求，避免死源每轮拖满超时。
+    /// force=true（详情页强制刷新）绕过冷却与缓存。
+    private var coolUntil: [String: (until: Date, last: VodSourceResult)] = [:]
     private let lock = NSLock()
 
     private let session: URLSession = {
@@ -647,29 +650,36 @@ final class VodClient {
     /// 单源失败只记 error，不影响其他源；返回顺序与 sources 一致。
     /// 2026-12-11 提速：原串行 + 全局 0.4s 间隔 + 单源 15s 超时，23 源光间隔与死源等待就数十秒；
     /// 并发把墙钟压到≈最慢活源量级，缓存让重复进详情秒回。不承诺固定倍数，见验证说明。
-    func searchAll(sources: [VodSource], title: String) async -> [VodSourceResult] {
+    func searchAll(sources: [VodSource], title: String, force: Bool = false) async -> [VodSourceResult] {
         let key = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             + "|" + sources.map { $0.id }.sorted().joined(separator: ",")
         lock.lock()
-        if let hit = fanoutCache[key], Date().timeIntervalSince(hit.at) < 300 {
+        if !force, let hit = fanoutCache[key], Date().timeIntervalSince(hit.at) < 300 {
             lock.unlock()
             return hit.results
         }
+        let now = Date()
+        var slots = [VodSourceResult?](repeating: nil, count: sources.count)
+        var pending: [(Int, VodSource)] = []
+        for (i, s) in sources.enumerated() {
+            if !force, let c = coolUntil[s.id], c.until > now {
+                slots[i] = c.last
+            } else {
+                pending.append((i, s))
+            }
+        }
         lock.unlock()
 
-        let results: [VodSourceResult] = await withTaskGroup(of: (Int, VodSourceResult).self) { group in
-            var slots = [VodSourceResult?](repeating: nil, count: sources.count)
+        let filled: [VodSourceResult] = await withTaskGroup(of: (Int, VodSourceResult).self) { group in
             var next = 0
-            for _ in 0..<min(8, sources.count) {
-                let i = next; next += 1
-                let s = sources[i]
+            for _ in 0..<min(8, pending.count) {
+                let (i, s) = pending[next]; next += 1
                 group.addTask { (i, await self.fanoutOne(source: s, title: title)) }
             }
             while let (i, r) = await group.next() {
                 slots[i] = r
-                if next < sources.count {
-                    let j = next; next += 1
-                    let s = sources[j]
+                if next < pending.count {
+                    let (j, s) = pending[next]; next += 1
                     group.addTask { (j, await self.fanoutOne(source: s, title: title)) }
                 }
             }
@@ -678,17 +688,25 @@ final class VodClient {
 
         lock.lock()
         if fanoutCache.count >= 32 { fanoutCache.removeAll() }
-        fanoutCache[key] = (Date(), results)
+        fanoutCache[key] = (Date(), filled)
         lock.unlock()
-        return results
+        return filled
     }
 
     private func fanoutOne(source: VodSource, title: String) async -> VodSourceResult {
         do {
             let items = try await search(source: source, title: title, fanout: fanoutTimeout)
-            return VodSourceResult(source: source, items: items, error: nil)
+            let ok = VodSourceResult(source: source, items: items, error: nil)
+            lock.lock()
+            coolUntil.removeValue(forKey: source.id)
+            lock.unlock()
+            return ok
         } catch {
-            return VodSourceResult(source: source, items: [], error: error.localizedDescription)
+            let bad = VodSourceResult(source: source, items: [], error: error.localizedDescription)
+            lock.lock()
+            coolUntil[source.id] = (Date().addingTimeInterval(600), bad)
+            lock.unlock()
+            return bad
         }
     }
 }

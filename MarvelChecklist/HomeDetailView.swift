@@ -964,7 +964,7 @@ struct HomeDetailView: View {
             playbackLoading = true
             playError = ""
         }
-        let results = await VodClient.shared.searchAll(sources: sources, title: title)
+        let results = await VodClient.shared.searchAll(sources: sources, title: title, force: force)
         let key = MatchKey.norm(title)
         let targetYear = Self.firstYear(year)
 
