@@ -124,6 +124,7 @@ final class VodSourceStore: ObservableObject {
         let s = VodSource(name: name, base: base)
         sources.append(s)
         save()
+        didMutate(id: nil)
         return s
     }
 
@@ -137,6 +138,7 @@ final class VodSourceStore: ObservableObject {
                           jsRule: rule, jsEngine: engine)
         sources.append(s)
         save()
+        didMutate(id: nil)
         return s
     }
 
@@ -148,11 +150,19 @@ final class VodSourceStore: ObservableObject {
         sources[i].status = .unknown
         sources[i].checkedAt = nil
         save()
+        didMutate(id: id)
     }
 
     func remove(id: String) {
         sources.removeAll { $0.id == id }
         save()
+        didMutate(id: id)
+    }
+
+    /// 源变化后：清跨源结果缓存（M6），并作废这个源的 JSContext / 规则对象（H7）。
+    private func didMutate(id: String?) {
+        VodClient.shared.invalidateSourceCaches()
+        if let id { VodDrpyEngine.shared.forget(sourceId: id) }
     }
 
     func setStatus(id: String, status: VodStatus) {
@@ -170,6 +180,7 @@ final class VodSourceStore: ObservableObject {
         sources[i].isEnabled = enabled
         sources[i].disabledReason = enabled ? nil : reason
         saveVerified()
+        didMutate(id: id)
     }
 
     /// 把订阅源转为手动源：此后清单同步再也管不到它（mergeSubscription 只动订阅源）。
@@ -184,6 +195,7 @@ final class VodSourceStore: ObservableObject {
             sources[i].disabledReason = nil
         }
         saveVerified()
+        didMutate(id: id)
     }
 
     /// 订阅合并：只增、只停用，永不删除。
@@ -240,6 +252,7 @@ final class VodSourceStore: ObservableObject {
             sources = snapshot
             return nil
         }
+        didMutate(id: nil)
         return (added, updated, disabled)
     }
 
@@ -307,13 +320,9 @@ struct VodSubscriptionSettings: Codable, Equatable {
 final class VodSubscriptionStore: ObservableObject {
     static let shared = VodSubscriptionStore()
     static let storageKey = "native_vod_subscription_v1"
-    static let defaultURL = "https://raw.githubusercontent.com/Howe198/marvel-vod-sources/main/sources.json"
-    static let mirrorURL = "https://cdn.jsdelivr.net/gh/Howe198/marvel-vod-sources@main/sources.json"
 
     @Published private(set) var settings: VodSubscriptionSettings
     @Published private(set) var syncing = false
-
-    private let session: URLSession
 
     private enum SyncOutcome {
         case ok(added: Int, updated: Int, disabled: Int, etag: String?, lastModified: String?)
@@ -323,11 +332,6 @@ final class VodSubscriptionStore: ObservableObject {
 
     private init() {
         settings = Self.load()
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 20
-        cfg.timeoutIntervalForResource = 20
-        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        session = URLSession(configuration: cfg)
     }
 
     // MARK: 设置
@@ -338,10 +342,6 @@ final class VodSubscriptionStore: ObservableObject {
         settings.lastModified = nil
         settings.lastError = nil
         save()
-    }
-
-    func restoreDefault() {
-        setURL(Self.defaultURL)
     }
 
     /// 清空 = 关闭订阅，只用手动源；已同步的源一个不动。
@@ -375,19 +375,8 @@ final class VodSubscriptionStore: ObservableObject {
         let etag = settings.etag
         let modified = settings.lastModified
 
-        var outcome = await fetch(url: url, conditional: true,
+        let outcome = await fetch(url: url, conditional: true,
                                   etag: etag, lastModified: modified)
-        var usedMirror = false
-
-        // 只有默认清单链接才去试备用镜像；用户自定义的链接不越俎代庖。
-        if case .failed = outcome, raw == Self.defaultURL,
-           let mirror = URL(string: Self.mirrorURL) {
-            usedMirror = true
-            outcome = await fetch(url: mirror, conditional: false, etag: nil, lastModified: nil)
-            if case .ok(let a, let u, let d, _, _) = outcome {
-                outcome = .ok(added: a, updated: u, disabled: d, etag: nil, lastModified: nil)
-            }
-        }
 
         syncing = false
         switch outcome {
@@ -395,15 +384,8 @@ final class VodSubscriptionStore: ObservableObject {
             settings.lastSyncedAt = Int(Date().timeIntervalSince1970 * 1000)
             settings.lastError = nil
             settings.url = raw
-            if usedMirror {
-                // 走备用镜像成功：主链接的 ETag / Last-Modified 已经过时。
-                // 必须清空，否则下次主链接恢复时会带上旧条件头，可能收到 304 而跳过更新。
-                settings.etag = nil
-                settings.lastModified = nil
-            } else {
-                settings.etag = newTag
-                settings.lastModified = newModified
-            }
+            settings.etag = newTag
+            settings.lastModified = newModified
             save()
             print("[VodSubscription] 同步完成：新增 \(a) / 恢复 \(u) / 停用 \(d)")
         case .notModified:
@@ -430,14 +412,18 @@ final class VodSubscriptionStore: ObservableObject {
         }
 
         do {
-            let (data, resp) = try await session.data(for: req)
-            guard let http = resp as? HTTPURLResponse else { return .failed("没有收到 HTTP 响应") }
+            // H3：边下边计数，超过 8MB 立即取消。
+            let resp = try await VodHTTP.fetch(req,
+                                               timeout: 20,
+                                               maxBytes: VodJSLimits.maxFeedBytes,
+                                               requireHTTPS: false)
+            let http = resp.http
             if http.statusCode == 304 { return .notModified }
             guard (200...299).contains(http.statusCode) else {
                 return .failed("清单链接返回 HTTP \(http.statusCode)")
             }
-            guard let body = String(data: data, encoding: .utf8)
-                    ?? String(data: data, encoding: .isoLatin1) else {
+            guard let body = String(data: resp.data, encoding: .utf8)
+                    ?? String(data: resp.data, encoding: .isoLatin1) else {
                 return .failed("下载到的内容不是文本")
             }
 
@@ -462,7 +448,8 @@ final class VodSubscriptionStore: ObservableObject {
     private static func load() -> VodSubscriptionSettings {
         guard let raw = UserDefaults.standard.data(forKey: storageKey),
               let decoded = try? JSONDecoder().decode(VodSubscriptionSettings.self, from: raw) else {
-            return VodSubscriptionSettings(url: defaultURL, etag: nil, lastModified: nil,
+            // 首次使用必须由用户自己填清单链接：App 不内置任何默认订阅地址。
+            return VodSubscriptionSettings(url: "", etag: nil, lastModified: nil,
                                            lastSyncedAt: nil, lastError: nil)
         }
         return decoded
@@ -572,14 +559,6 @@ final class VodClient {
     private var coolUntil: [String: (until: Date, last: VodSourceResult)] = [:]
     private let lock = NSLock()
 
-    private let session: URLSession = {
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 15
-        cfg.timeoutIntervalForResource = 20
-        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: cfg)
-    }()
-
     private init() {}
 
     /// 拼接请求：保留基地址已有 query，再补 ac/wd/ids/at 等参数。
@@ -599,7 +578,7 @@ final class VodClient {
         return comps.url
     }
 
-    private func slot(host: String) async {
+    private func slot(host: String) async throws {
         lock.lock()
         let now = Date()
         let last = lastAtByHost[host] ?? Date.distantPast
@@ -607,22 +586,35 @@ final class VodClient {
         lastAtByHost[host] = now.addingTimeInterval(wait)
         lock.unlock()
         if wait > 0 {
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            // H8：这里不能吞取消，否则页面退出后任务还会继续排队打源站。
+            try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
         }
     }
 
     private func get(_ url: URL, timeout override: TimeInterval? = nil) async throws -> Data {
-        await slot(host: url.host ?? "_")
+        try Task.checkCancellation()
+        try await slot(host: url.host ?? "_")
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
         req.timeoutInterval = override ?? timeout
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
                      forHTTPHeaderField: "User-Agent")
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
-        let (data, resp) = try await session.data(for: req)
-        guard let http = resp as? HTTPURLResponse else { throw VodError.http(-1) }
-        guard (200...299).contains(http.statusCode) else { throw VodError.http(http.statusCode) }
-        return data
+        // H3：边下边计数，超过上限立即取消，不等下完再判断。
+        let resp: VodHTTPResponse
+        do {
+            resp = try await VodHTTP.fetch(req,
+                                           timeout: override ?? timeout,
+                                           maxBytes: VodJSLimits.maxFeedBytes,
+                                           requireHTTPS: false)
+        } catch let e as VodHTTPError {
+            if case .cancelled = e { throw CancellationError() }
+            throw VodError.unsupported(e.localizedDescription)
+        }
+        guard (200...299).contains(resp.http.statusCode) else {
+            throw VodError.http(resp.http.statusCode)
+        }
+        return resp.data
     }
 
     /// JS 源在 PR-B 起走 VodDrpyEngine；这里只给 MacCMS 链路用，防止把规则地址当接口请求。
@@ -664,6 +656,7 @@ final class VodClient {
     }
 
     func search(source: VodSource, title: String, fanout: TimeInterval? = nil) async throws -> [VodItem] {
+        try Task.checkCancellation()
         if source.kind == .js {
             return try await VodDrpyEngine.shared.search(source: source, title: title, timeout: fanout)
         }
@@ -679,6 +672,7 @@ final class VodClient {
     /// 最近更新：不带 wd 取详情接口的一页（MacCMS 的 ac=detail 无筛选时按入库顺序返回）。
     /// JS 源：drpy2 没有「最近更新」环节，退化成首页分类的第一页（category(第一类, 1)）。
     func latest(source: VodSource, page: Int = 1) async throws -> [VodItem] {
+        try Task.checkCancellation()
         if source.kind == .js {
             let classes = try await VodDrpyEngine.shared.classes(source: source)
             guard let first = classes.first else { return [] }
@@ -698,6 +692,7 @@ final class VodClient {
 
     /// 分类浏览：用该源自己的 type_id 取第 page 页（同名分类在不同源 id 不同，不能混用）。
     func list(source: VodSource, typeId: String, page: Int = 1) async throws -> [VodItem] {
+        try Task.checkCancellation()
         if source.kind == .js {
             return try await VodDrpyEngine.shared.list(source: source,
                                                        typeId: typeId,
@@ -716,6 +711,7 @@ final class VodClient {
 
     /// 分类清单：`ac=list` 的 class 数组。
     func classes(source: VodSource) async throws -> [VodClass] {
+        try Task.checkCancellation()
         if source.kind == .js {
             return try await VodDrpyEngine.shared.classes(source: source)
         }
@@ -729,6 +725,7 @@ final class VodClient {
     }
 
     func detail(source: VodSource, vodId: String) async throws -> VodItem? {
+        try Task.checkCancellation()
         if source.kind == .js {
             return try await VodDrpyEngine.shared.detail(source: source, vodId: vodId)
         }
@@ -742,6 +739,43 @@ final class VodClient {
         return try VodParser.parseList(data, source: source).first
     }
 
+    /// B2：把一个集地址解析成**可播直链**。
+    /// - JS 源：调 drpy2 的 play(flag, id, flags)，只接受 `parse=1 / jx=0` 且扩展名是媒体直链；
+    ///   需要外部解析接口（parse=0）的直接返回 nil，不假装能播。
+    /// - MacCMS：集地址本来就是直链；不是 m3u8/mp4 等媒体扩展名就返回 nil。
+    func play(source: VodSource, flag: String, id: String, flags: [String] = []) async throws -> URL? {
+        try Task.checkCancellation()
+        if source.kind == .js {
+            let json = try await VodDrpyEngine.shared.play(source: source, flag: flag,
+                                                           id: id, flags: flags)
+            guard !json.isEmpty,
+                  let data = json.data(using: .utf8),
+                  let rawObject = try? JSONSerialization.jsonObject(with: data),
+                  let obj = rawObject as? [String: Any],
+                  let raw = obj["url"] as? String,
+                  let url = URL(string: raw),
+                  VodPlaybackSupport.isDirectMedia(url) else {
+                return nil
+            }
+            let parse = (obj["parse"] as? NSNumber)?.intValue ?? 1
+            let jx = (obj["jx"] as? NSNumber)?.intValue ?? 0
+            return (parse == 1 && jx == 0) ? url : nil
+        }
+        try requireMacCMS(source)
+        guard let url = URL(string: id.trimmingCharacters(in: .whitespacesAndNewlines)),
+              VodPlaybackSupport.isDirectMedia(url) else { return nil }
+        return url
+    }
+
+    /// 源增删改后清掉跨源缓存与失败冷却（M6）：旧 base / 规则 / 类型分流的缓存不能继续用。
+    func invalidateSourceCaches() {
+        lock.lock()
+        fanoutCache.removeAll()
+        coolUntil.removeAll()
+        lastAtByHost.removeAll()
+        lock.unlock()
+    }
+
     /// 逐源查询：有界并发（上限 8）+ 按 host 间隔 + 5 分钟结果缓存；
     /// 单源失败只记 error，不影响其他源；返回顺序与 sources 一致。
     /// 2026-12-11 提速：原串行 + 全局 0.4s 间隔 + 单源 15s 超时，23 源光间隔与死源等待就数十秒；
@@ -749,8 +783,14 @@ final class VodClient {
     func searchAll(sources: [VodSource], title: String, force: Bool = false) async -> [VodSourceResult] {
         let perf = VodPerf.begin("client.searchAll",
                                  meta: "sources=\(sources.count) force=\(force)")
+        // M6：缓存 key 带上源的 base / kind / 规则地址。源改过地址或从 MacCMS 改成 JS 后，
+        // 不能继续命中旧结果；规则内容变化由引擎侧的内容哈希兜住。
+        let sourceSig = sources
+            .map { "\($0.id)|\($0.kind.rawValue)|\($0.base)|\($0.jsRule ?? "")" }
+            .sorted()
+            .joined(separator: ";")
         let key = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            + "|" + sources.map { $0.id }.sorted().joined(separator: ",")
+            + "|" + sourceSig
         lock.lock()
         if !force, let hit = fanoutCache[key], Date().timeIntervalSince(hit.at) < 300 {
             lock.unlock()
@@ -778,6 +818,11 @@ final class VodClient {
                 group.addTask { (i, await self.fanoutOne(source: s, title: title)) }
             }
             while let (i, r) = await group.next() {
+                if Task.isCancelled {
+                    // 页面退出 / 重新查询：停止继续 fan-out，已回来的结果还可以用。
+                    group.cancelAll()
+                    break
+                }
                 slots[i] = r
                 if next < pending.count {
                     let (j, s) = pending[next]; next += 1
@@ -787,10 +832,13 @@ final class VodClient {
             return slots.compactMap { $0 }
         }
 
-        lock.lock()
-        if fanoutCache.count >= 32 { fanoutCache.removeAll() }
-        fanoutCache[key] = (Date(), filled)
-        lock.unlock()
+        // 取消的查询不写缓存，避免把半截结果当成 5 分钟的"权威结果"。
+        if !Task.isCancelled {
+            lock.lock()
+            if fanoutCache.count >= 32 { fanoutCache.removeAll() }
+            fanoutCache[key] = (Date(), filled)
+            lock.unlock()
+        }
         VodPerf.end(perf, extra: "cache=miss cooled=\(cooled) results=\(filled.count)")
         return filled
     }
@@ -805,6 +853,10 @@ final class VodClient {
             lock.unlock()
             VodPerf.end(perf, extra: "items=\(items.count) ok=true")
             return ok
+        } catch is CancellationError {
+            // H8：取消不是"源坏了"，不写失败冷却，也不挂错误行。
+            VodPerf.end(perf, extra: "items=0 cancelled=true")
+            return VodSourceResult(source: source, items: [], error: nil)
         } catch {
             let bad = VodSourceResult(source: source, items: [], error: error.localizedDescription)
             lock.lock()

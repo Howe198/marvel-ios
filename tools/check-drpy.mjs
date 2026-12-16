@@ -142,10 +142,8 @@ const sandbox = {
   },
   print: (...a) => logs.push(a.join(' ')),
   log: (...a) => logs.push(a.join(' ')),
-  setTimeout,
-  clearTimeout,
-  setInterval,
-  clearInterval,
+  /* 故意不提供 setTimeout / setInterval：JavaScriptCore 没有事件循环，
+   * 真实 App 里也没有这两个全局。自检必须和真机环境同形（M9）。 */
 };
 sandbox.globalThis = sandbox;
 const ctx = vm.createContext(sandbox);
@@ -253,6 +251,30 @@ check('宿主垫片的 pd 会把相对地址补成绝对地址',
   htmlObj ? String(htmlObj.list[0].vod_id) : '');
 
 say('');
+say('C3. 选择器子代 / 后代区分（H6 对照测试）');
+const SEL_HTML = '<div class="a"><span>直接</span><i><span>后代</span></i></div>';
+const childCount = ctx.pdfa(SEL_HTML, '.a > span').length;
+const childText = ctx.pdfh(SEL_HTML, '.a > span');
+const descCount = ctx.pdfa(SEL_HTML, '.a span').length;
+check('.a > span 只匹配直接子节点（H6 修复）', childCount === 1 && childText === '直接',
+  `count=${childCount} text=${childText}`);
+check('.a span 仍匹配全部后代', descCount === 2, `count=${descCount}`);
+check('子代组合符前有空格也不会退化成后代（.a > span）',
+  ctx.pdfa(SEL_HTML, '.a  >  span').length === 1);
+check('选择器多段：.a > i > span', ctx.pdfh(SEL_HTML, '.a > i > span') === '后代');
+check('宿主垫片只在 parseHTML 开头算一次 toLowerCase',
+  /var lower = html\.toLowerCase\(\);/.test(hostOut) &&
+  !/html\.toLowerCase\(\)\.indexOf/.test(hostOut));
+check('descendants 用显式栈 + 限深/限节点（不再递归）',
+  /var stack = \[\{ n: node, d: 0 \}\]/.test(hostOut) &&
+  /MAX_DEPTH/.test(hostOut) && /MAX_NODES/.test(hostOut));
+check('L4：不提供 setTimeout / setInterval（JSCore 无事件循环）',
+  !/g\.setTimeout|g\.setInterval/.test(hostOut) &&
+  !/setTimeout/.test(drpy2Out) && !/setInterval/.test(drpy2Out));
+check('L4：drpy2 的 fetch(url) 映射到宿主 req',
+  /g\.fetch = function \(url, opts\)/.test(hostOut) && /g\.req\(String\(url\)/.test(hostOut));
+
+say('');
 say('D. Swift 侧结构检查');
 const ENGINE = 'MarvelChecklist/VodDrpyEngine.swift';
 const CACHE = 'MarvelChecklist/VodJSRuleCache.swift';
@@ -262,15 +284,15 @@ const engine = exists(ENGINE) ? read(ENGINE) : '';
 const cache = exists(CACHE) ? read(CACHE) : '';
 const source = exists(SOURCE) ? read(SOURCE) : '';
 
-check('引擎用 JavaScriptCore（import + JSContext）',
-  /^import JavaScriptCore$/m.test(engine) && /JSContext\(\)!/.test(engine));
+check('引擎用 JavaScriptCore（import + 可失败 JSContext 初始化）',
+  /^import JavaScriptCore$/m.test(engine) && /guard let context = JSContext\(\)/.test(engine));
 check('引擎挂 exceptionHandler', /exceptionHandler\s*=/.test(engine) && /context\.exception/.test(engine));
 check('引擎有单次调用限时（默认 15s / 硬上限 20s）',
   /VodJSLimits\.callTimeout/.test(engine) && /VodJSLimits\.maxCallTimeout/.test(engine) &&
   /static let callTimeout: TimeInterval = 15/.test(source) &&
   /static let maxCallTimeout: TimeInterval = 20/.test(source));
 check('引擎有超时后作废/重建 JSContext 的口径',
-  /discard\(rt\)/.test(engine) && /作废/.test(engine));
+  /discard\(rt, sourceId:/.test(engine) && /作废/.test(engine));
 check('规则缓存 TTL 6 小时常量',
   /static let ruleTTL: TimeInterval = 6 \* 3600/.test(source) && /VodJSLimits\.ruleTTL/.test(cache));
 check('缓存目录只在 Caches 下', /cachesDirectory/.test(cache) && /drpy-rules/.test(cache));
@@ -283,8 +305,8 @@ const loadEngineBody = engine.slice(engine.indexOf('private func loadEngine'),
 check('引擎脚本只从 Bundle 读（loadEngine 内没有任何网络调用）',
   /bundleScript\("drpy-core-lite.global"\)/.test(loadEngineBody) &&
   !/URLSession|session\.|dataTask/.test(loadEngineBody));
-check('引擎里只有一处网络出口（宿主 req 的 dataTask）',
-  (engine.match(/dataTask\(/g) || []).length === 1);
+check('引擎的网络出口只有 VodHTTP.fetch（不再自己起 dataTask）',
+  !/dataTask\(/.test(engine) && /VodHTTP\.fetch/.test(engine));
 
 // 安全边界：只注入 __hostLog 与 req 两个宿主对象
 const setObjectKeys = [...engine.matchAll(/setObject\([^,]+,\s*forKeyedSubscript:\s*"([^"]+)"/g)].map((m) => m[1]);
@@ -323,10 +345,13 @@ check('home 调 home()', /callDRPY\("home", args: \[\]/.test(engine));
 check('结果交给 VodParser.parseList / parseClasses',
   /VodParser\.parseList/.test(engine) && /VodParser\.parseClasses/.test(engine));
 check('丢掉 drpy2 的 no_data 兜底条目', /no_data/.test(engine));
-check('req 只放行 http(s)', /scheme == "http" \|\| scheme == "https"/.test(engine));
+check('req 走统一网络护栏（http(s) + 私网/loopback 拦截）',
+  /VodNetGuard\.rejection\(for: url, requireHTTPS: false\)/.test(engine) &&
+  /scheme == "http" \|\| scheme == "https"/.test(source) &&
+  /isPrivateIPv4|isPrivateIPv6/.test(source));
 check('req 响应上限 8MB', /maxResponseBytes = 8 \* 1024 \* 1024/.test(source) &&
   /VodJSLimits\.maxResponseBytes/.test(engine));
-check('req 用 ephemeral 会话', /URLSessionConfiguration\.ephemeral/.test(engine));
+check('网络层用 ephemeral 会话', /URLSessionConfiguration\.ephemeral/.test(source));
 
 const client = read('MarvelChecklist/VodClient.swift');
 check('VodClient 按 kind 分流到引擎',

@@ -83,11 +83,8 @@ struct VodSourcesView: View {
                 VodSubscriptionEditor(store: sub)
             }
         }
-        .task {
-            let raw = sub.settings.url.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !raw.isEmpty else { return }
-            _ = await sub.sync()
-        }
+        /* 不在页面出现时自动同步：清单链接由用户自己配置，只有点「立即同步」才发请求。
+         * 这既符合「App 不内置任何源地址」的口径，也避免每次进页面都打一次源站。 */
         .alert("删除这个点播源？", isPresented: $showDeleteConfirm) {
             Button("删除", role: .destructive) {
                 if let s = pendingDelete { store.remove(id: s.id) }
@@ -391,6 +388,9 @@ private struct VodSourceEditor: View {
     @State private var name: String
     @State private var base: String
     @State private var error: String?
+    /// H2：明文 http / URL 含凭据时先警告，用户确认后才保存。
+    @State private var warning: String?
+    @State private var pendingSave: (String, String)?
     /* 第八批第 6 步：两个输入框各自能失焦 —— 保存时收键盘、滚动时也收。 */
     @FocusState private var focused: Field?
 
@@ -446,6 +446,19 @@ private struct VodSourceEditor: View {
                     Button("保存") { save() }
                 }
             }
+            .alert("保存前请确认", isPresented: Binding(
+                get: { warning != nil },
+                set: { if !$0 { warning = nil; pendingSave = nil } })) {
+                Button("仍然保存") {
+                    guard let p = pendingSave else { return }
+                    warning = nil
+                    pendingSave = nil
+                    commit(name: p.0, base: p.1)
+                }
+                Button("取消", role: .cancel) { warning = nil; pendingSave = nil }
+            } message: {
+                Text(warning ?? "")
+            }
         }
     }
 
@@ -463,8 +476,35 @@ private struct VodSourceEditor: View {
             error = "地址要以 http:// 或 https:// 开头，并且能解析出域名"
             return
         }
-        onSave(n, b)
+        var warnings: [String] = []
+        if lower.hasPrefix("http://") {
+            warnings.append("这是明文 http 地址。系统 ATS 已收紧（NSAllowsArbitraryLoads=false），"
+                + "API 请求大概率会被拦截；只有 AVPlayer 的媒体播放单独放行。建议改用 https。")
+        }
+        if Self.containsCredential(b) {
+            warnings.append("地址的 query 里带 token / key / password 一类的凭据。"
+                + "源配置只存本机 UserDefaults（不进存档、不上传），但仍是明文；"
+                + "建议去掉凭据或改用不需要凭据的地址。")
+        }
+        if !warnings.isEmpty {
+            warning = warnings.joined(separator: "\n\n")
+            pendingSave = (n, b)
+            return
+        }
+        commit(name: n, base: b)
+    }
+
+    private func commit(name: String, base: String) {
+        onSave(name, base)
         dismiss()
+    }
+
+    private static func containsCredential(_ raw: String) -> Bool {
+        guard let comps = URLComponents(string: raw),
+              let items = comps.queryItems else { return false }
+        let keys: Set<String> = ["token", "access_token", "key", "apikey", "api_key",
+                                 "auth", "authorization", "secret", "password", "passwd", "sign"]
+        return items.contains { keys.contains($0.name.lowercased()) }
     }
 }
 
@@ -495,10 +535,6 @@ private struct VodSubscriptionEditor: View {
                 }
 
                 Section {
-                    Button("恢复默认") {
-                        store.restoreDefault()
-                        url = store.settings.url
-                    }
                     Button("清空（关闭订阅）", role: .destructive) {
                         store.clear()
                         url = ""
@@ -742,15 +778,18 @@ private struct VodImportSheet: View {
         defer { busy = false }
         do {
             var req = URLRequest(url: url)
-            req.timeoutInterval = 20
             req.setValue("text/plain, application/json, */*", forHTTPHeaderField: "Accept")
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                error = "清单链接返回 HTTP \(http.statusCode)"
+            // H3：边下边计数，超过上限立即取消。
+            let resp = try await VodHTTP.fetch(req,
+                                               timeout: 20,
+                                               maxBytes: VodJSLimits.maxFeedBytes,
+                                               requireHTTPS: false)
+            guard (200...299).contains(resp.http.statusCode) else {
+                error = "清单链接返回 HTTP \(resp.http.statusCode)"
                 return
             }
-            guard let body = String(data: data, encoding: .utf8)
-                    ?? String(data: data, encoding: .isoLatin1) else {
+            guard let body = String(data: resp.data, encoding: .utf8)
+                    ?? String(data: resp.data, encoding: .isoLatin1) else {
                 error = "下载到的内容不是文本"
                 return
             }
@@ -838,15 +877,18 @@ private struct VodImportSheet: View {
         defer { busy = false }
         do {
             var req = URLRequest(url: url)
-            req.timeoutInterval = 20
             req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                error = "TVBox 配置链接返回 HTTP \(http.statusCode)"
+            // H3：边下边计数，超过上限立即取消。
+            let resp = try await VodHTTP.fetch(req,
+                                               timeout: 20,
+                                               maxBytes: VodJSLimits.maxFeedBytes,
+                                               requireHTTPS: false)
+            guard (200...299).contains(resp.http.statusCode) else {
+                error = "TVBox 配置链接返回 HTTP \(resp.http.statusCode)"
                 return
             }
-            guard let body = String(data: data, encoding: .utf8)
-                    ?? String(data: data, encoding: .isoLatin1) else {
+            guard let body = String(data: resp.data, encoding: .utf8)
+                    ?? String(data: resp.data, encoding: .isoLatin1) else {
                 error = "下载到的内容不是文本"
                 return
             }
@@ -894,13 +936,21 @@ private struct VodImportSheet: View {
         if outcome.skippedOther > 0 { parts.append("跳过其他 \(outcome.skippedOther) 个") }
         if outcome.skippedDuplicate > 0 { parts.append("跳过重复 \(outcome.skippedDuplicate) 个") }
         if outcome.skippedRelative > 0 { parts.append("跳过相对路径 \(outcome.skippedRelative) 个") }
+        let added = addedMac + addedJS
         var msg = "TVBox 配置：" + parts.joined(separator: "；") + "。"
         if !outcome.gaps.isEmpty {
             msg += "\n配置缺口：" + outcome.gaps.joined(separator: "；") + "。"
         }
+        let insecure = added.filter {
+            $0.base.lowercased().hasPrefix("http://")
+                || ($0.jsRule ?? "").lowercased().hasPrefix("http://")
+        }.count
+        if insecure > 0 {
+            msg += "\n警告：有 \(insecure) 个源是明文 http。系统 ATS 会拦截 API/规则请求"
+                + "（JS 规则下载强制 HTTPS），这些源大概率不可用；建议换 https 地址。"
+        }
         message = msg
 
-        let added = addedMac + addedJS
         guard !added.isEmpty else {
             message = msg + "\n没有新源需要检测。"
             return

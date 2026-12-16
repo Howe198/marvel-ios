@@ -43,6 +43,11 @@ struct HomeDetailView: View {
     @State private var selectedLine = 0
     @State private var playTarget: PlayTarget?
     @State private var playError = ""
+    /// B2：选区集前按源 + vodId 调 detail；详情成功前不直接拿列表 lines 当最终结果。
+    @State private var detailItem: VodItem?
+    @State private var detailLoading = false
+    @State private var detailError = ""
+    @State private var resolvingEpisode = false
 
     private struct SourcePlayback: Identifiable {
         let source: VodSource
@@ -90,6 +95,7 @@ struct HomeDetailView: View {
             detailLoading = false
         }
         .task { await queryPlayback(force: false) }
+        .task(id: activeCandidateKey) { await loadDetailForActive() }
         .onChange(of: vodSources.sources) { _, _ in
             // 增删改源后回到详情页：重新查一遍，状态不留在旧源上
             Task { await queryPlayback(force: true) }
@@ -653,6 +659,57 @@ struct HomeDetailView: View {
         return playback.first { !$0.candidates.isEmpty }
     }
 
+    private var activeCandidate: (item: VodItem, source: VodSource)? {
+        guard let sp = selectedPlayback, let item = chosenItem(sp) else { return nil }
+        return (item, sp.source)
+    }
+
+    private var activeCandidateKey: String { activeCandidate?.item.id ?? "" }
+
+    /// 详情返回的选集优先；没有详情 / 详情为空时退回列表线路（界面会标注）。
+    private func playableLines(for item: VodItem) -> (lines: [VodLine], dropped: Int) {
+        let raw: [VodLine]
+        if let d = detailItem, d.sourceId == item.sourceId, d.vodId == item.vodId,
+           !d.lines.isEmpty {
+            raw = d.lines
+        } else {
+            raw = item.lines
+        }
+        return VodPlaybackSupport.sanitize(raw)
+    }
+
+    private func loadDetailForActive() async {
+        guard let active = activeCandidate else {
+            detailItem = nil
+            detailError = ""
+            return
+        }
+        if detailItem?.sourceId == active.item.sourceId,
+           detailItem?.vodId == active.item.vodId,
+           !(detailItem?.lines.isEmpty ?? true) {
+            return
+        }
+        detailItem = nil
+        detailError = ""
+        detailLoading = true
+        defer { detailLoading = false }
+        do {
+            let item = try await VodClient.shared.detail(source: active.source, vodId: active.item.vodId)
+            if Task.isCancelled { return }
+            if let item {
+                detailItem = item
+                if item.lines.isEmpty {
+                    detailError = "详情没有返回播放线路；下面是列表接口给出的线路（可能不完整）。"
+                }
+            } else {
+                detailError = "详情没有返回条目；下面是列表接口给出的线路（可能不完整）。"
+            }
+        } catch {
+            if Task.isCancelled { return }
+            detailError = "详情读取失败：\(error.localizedDescription)\n下面是列表接口给出的线路（可能不完整）。"
+        }
+    }
+
     @ViewBuilder
     private var sourceTabs: some View {
         let usable = playback.filter { !$0.candidates.isEmpty }
@@ -741,9 +798,36 @@ struct HomeDetailView: View {
                 .buttonStyle(.plain)
             }
 
-            let lines = item.lines
+            if detailLoading {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.6)
+                    Text("正在读取详情与选集…")
+                        .scaledFont(11)
+                        .foregroundColor(Theme.dimText)
+                }
+            }
+            if !detailError.isEmpty {
+                Text(detailError)
+                    .scaledFont(11)
+                    .foregroundColor(Theme.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if resolvingEpisode {
+                Text("正在解析这一集的直链…")
+                    .scaledFont(11)
+                    .foregroundColor(Theme.dimText)
+            }
+
+            let clean = playableLines(for: item)
+            let lines = clean.lines
+            if clean.dropped > 0 {
+                Text("已忽略 \(clean.dropped) 个明确不可播的地址（非 m3u8/mp4 等媒体直链）。")
+                    .scaledFont(11)
+                    .foregroundColor(Theme.dimText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if lines.isEmpty {
-                Text("这个源返回的条目没有播放地址。")
+                Text(detailLoading ? "详情返回后才有选集。" : "这个源没有可播放的线路。")
                     .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             } else {
@@ -783,7 +867,8 @@ struct HomeDetailView: View {
                                 /* 把「第几集 / 哪条线路 / 这条线路几集」一起带进播放会话，
                                  * 播放完的确认才知道该记到哪一集。 */
                                 playEpisode(ep, index: offset + 1,
-                                            lineName: lines[idx].name, lineCount: eps.count)
+                                            lineName: lines[idx].name, lineCount: eps.count,
+                                            source: sp.source)
                             } label: {
                                 Text(ep.name)
                                     .scaledFont(11, weight: .medium)
@@ -812,13 +897,42 @@ struct HomeDetailView: View {
     }
 
     private func playEpisode(_ ep: VodEpisode, index: Int, lineName: String, lineCount: Int,
-                             startAt: Double = 0) {
+                             source: VodSource, startAt: Double = 0) {
         guard let u = URL(string: ep.url), VodPlaybackSupport.canPlay(u) else {
             playError = "该地址不支持播放"
             return
         }
         playError = ""
-        playTarget = PlayTarget(url: u,
+        if VodPlaybackSupport.isDirectMedia(u) {
+            presentPlayback(u, ep: ep, index: index, lineName: lineName,
+                            lineCount: lineCount, startAt: startAt)
+            return
+        }
+        guard source.kind == .js else {
+            playError = "该地址不是 m3u8/mp4 直链，MacCMS 源无法再解析。"
+            return
+        }
+        resolvingEpisode = true
+        Task { @MainActor in
+            defer { resolvingEpisode = false }
+            do {
+                guard let resolved = try await VodClient.shared.play(source: source,
+                                                                     flag: lineName,
+                                                                     id: ep.url) else {
+                    playError = "这一集需要外部解析接口才能拿到直链，App 不内置解析，无法播放。"
+                    return
+                }
+                presentPlayback(resolved, ep: ep, index: index, lineName: lineName,
+                                lineCount: lineCount, startAt: startAt)
+            } catch {
+                playError = "解析直链失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func presentPlayback(_ url: URL, ep: VodEpisode, index: Int, lineName: String,
+                                 lineCount: Int, startAt: Double) {
+        playTarget = PlayTarget(url: url,
                                 episodeIndex: index,
                                 episodeName: ep.name,
                                 lineName: lineName,
@@ -846,18 +960,30 @@ struct HomeDetailView: View {
                 playError = "这个源没有同名结果，先在上面选一条"
                 return
             }
-            var lineIdx = item.lines.firstIndex { $0.name == mark.lineName } ?? 0
-            if !item.lines.indices.contains(lineIdx) { lineIdx = 0 }
-            guard item.lines.indices.contains(lineIdx), !item.lines[lineIdx].episodes.isEmpty else {
+            // B2：续播也要先拿详情选集；拿不到才退回列表线路。
+            var raw = item.lines
+            do {
+                if let d = try await VodClient.shared.detail(source: sp.source, vodId: item.vodId),
+                   !d.lines.isEmpty {
+                    detailItem = d
+                    raw = d.lines
+                }
+            } catch {
+                // 详情失败就退回列表线路；播放页仍会按 play() 尝试解析。
+            }
+            let lines = VodPlaybackSupport.sanitize(raw).lines
+            var lineIdx = lines.firstIndex { $0.name == mark.lineName } ?? 0
+            if !lines.indices.contains(lineIdx) { lineIdx = 0 }
+            guard lines.indices.contains(lineIdx), !lines[lineIdx].episodes.isEmpty else {
                 playError = "这条线路没有可播放的集"
                 return
             }
-            let eps = item.lines[lineIdx].episodes
+            let eps = lines[lineIdx].episodes
             let idx = min(max(1, mark.episodeIndex), eps.count)
             selectedLine = lineIdx
             playEpisode(eps[idx - 1], index: idx,
-                        lineName: item.lines[lineIdx].name, lineCount: eps.count,
-                        startAt: mark.position)
+                        lineName: lines[lineIdx].name, lineCount: eps.count,
+                        source: sp.source, startAt: mark.position)
         }
     }
 
