@@ -156,7 +156,8 @@ struct HomeDetailView: View {
 
     private var episodesWatched: Int {
         guard episodesTotal > 0, let ctx = episodeContext else { return 0 }
-        return progress.episodeStats(ctx.key, ctx.id, seasons: seasons).done
+        /* 修复 1：整部已看时按总集数显示（派生，不写逐集记录）。 */
+        return progress.effectiveEpisodeStats(ctx.key, ctx.id, seasons: seasons).done
     }
 
     private var seasonList: [(n: Int, eps: Int)] { SeasonMath.norm(seasons) }
@@ -166,7 +167,7 @@ struct HomeDetailView: View {
         guard !ss.isEmpty else { return 0 }
         if let p = pickedSeason, ss.contains(where: { $0.n == p }) { return p }
         guard let ctx = episodeContext else { return ss[0].n }
-        let st = progress.episodeStats(ctx.key, ctx.id, seasons: seasons)
+        let st = progress.effectiveEpisodeStats(ctx.key, ctx.id, seasons: seasons)
         return ss.first { (st.bySeason[$0.n] ?? 0) < $0.eps }?.n ?? ss[0].n
     }
 
@@ -174,7 +175,7 @@ struct HomeDetailView: View {
 
     private var currentSeasonDone: Int {
         guard let ctx = episodeContext else { return 0 }
-        let st = progress.episodeStats(ctx.key, ctx.id, seasons: seasons)
+        let st = progress.effectiveEpisodeStats(ctx.key, ctx.id, seasons: seasons)
         return st.bySeason[currentSeason] ?? 0
     }
 

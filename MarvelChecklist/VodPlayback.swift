@@ -69,6 +69,19 @@ struct VodPlayerSheet: View {
     @StateObject private var cast = DLNACastModel()
     @State private var showCastPicker = false
 
+    /* 修复 3（2026-12-16）：右上「填充 / 竖屏 / 投屏」与控制层同显同隐。
+     * AVPlayerViewController 的控制层显隐没有公开回调，所以用
+     * 「画面点按 + 与系统节奏对齐的自动收起计时器」同步：
+     *   · 出现即开始 5 秒倒计时（系统控制层也是静置约 5 秒收起）；
+     *   · 点画面切换显隐；暂停 / 播完时系统控制层常驻，这三个按钮也常驻；
+     *   · 收起后 allowsHitTesting(false)，点右上角会落到画面上去唤出控制层，不误触。 */
+    @State private var controlsVisible = true
+    @State private var isPlaying = false
+    @State private var chromeHideTask: Task<Void, Never>?
+
+    private static let chromeAutoHideSeconds: Double = 5
+    private static let chromeFadeSeconds: Double = 0.25
+
     /// 画面重力：默认适配（整幅可见，源本身带黑边就还是黑边）；填充模式裁切铺满。
     private var gravity: AVLayerVideoGravity { fillMode ? .resizeAspectFill : .resizeAspect }
 
@@ -82,6 +95,10 @@ struct VodPlayerSheet: View {
                               /* p15 修正：暂停绑定必须用 phoneShouldPause（只在收到 dlnaStartPlay 后为 true），
                                 * 不能用 isCasting —— 那个从「选设备」起就为 true，会让手机端过早静音。 */
                               paused: cast.phoneShouldPause,
+                              onTap: { onControl in
+                                  if onControl { keepChromeAlive() } else { toggleChrome() }
+                              },
+                              onPlayingChanged: { handlePlaybackState($0) },
                               onMilestone: { milestone in
                     guard !asked, milestone == target.promptOn, let text = promptText() else { return }
                     asked = true
@@ -93,22 +110,32 @@ struct VodPlayerSheet: View {
                 /* 播放页三个明确的控制按钮：
                  *   · 全屏 / 竖屏 —— requestGeometryUpdate 强制切方向，系统锁定旋转时也能进；
                  *   · 填充 / 适配 —— 源本身是 16:9 里套 2.35 画幅（四周黑边）时，填充裁切铺满。
-                 * 常显，不做自动隐藏：AVPlayerViewController 是 UIKit 视图，SwiftUI 覆盖层
-                 * 拿不到它控制层的显隐事件；常显比猜一个假的「点画面呼出」可靠。 */
+                 * 修复 3：跟随控制层显隐（见 controlsVisible 的注释），不再常驻。 */
                 HStack(spacing: 8) {
-                    playerChip(fillMode ? "适配" : "填充") { fillMode.toggle() }
-                        .accessibilityIdentifier("player-fill-toggle")
+                    playerChip(fillMode ? "适配" : "填充") {
+                        fillMode.toggle()
+                        keepChromeAlive()
+                    }
+                    .accessibilityIdentifier("player-fill-toggle")
                     playerChip(wide ? "竖屏" : "全屏") {
                         PlayerOrientation.request(wide ? .portrait : .landscapeRight)
+                        keepChromeAlive()
                     }
                     .accessibilityIdentifier("player-fullscreen-toggle")
                     /* 投屏（p15）：DLNA 设备列表。系统 AirPlay 按钮由 AVPlayerViewController 提供，
                      * 这里不再加第二套 AVRoutePickerView。 */
-                    playerChip("投屏") { showCastPicker = true }
-                        .accessibilityIdentifier("player-cast-toggle")
+                    playerChip("投屏") {
+                        showCastPicker = true
+                        keepChromeAlive()
+                    }
+                    .accessibilityIdentifier("player-cast-toggle")
                 }
                 .padding(.top, 14)
                 .padding(.trailing, 24)
+                .opacity(controlsVisible ? 1 : 0)
+                .allowsHitTesting(controlsVisible)
+                .accessibilityHidden(!controlsVisible)
+                .animation(.easeInOut(duration: Self.chromeFadeSeconds), value: controlsVisible)
 
                 /* 投屏状态行（p15 修正）：连接中 / 投屏中 / 失败 三态。
                  * 空闲时整块 opacity 0 且不吃点击（不拆 ZStack 结构，避免外层重排）；
@@ -198,8 +225,13 @@ struct VodPlayerSheet: View {
         /* 播放页在屏上才放开横屏；退出时收回并把界面转回竖屏（规则见 PlayerOrientation）。
          * p15：退出播放页同时断开 DLNA，别留后台连接。 */
         .onAppear { PlayerOrientation.setPlaying(true) }
+        .onAppear {
+            /* 播放页刚出现时系统控制层是显的，三个按钮也先显示，再跟着 5 秒静置收起。 */
+            revealChrome(autoHide: true)
+        }
         .onDisappear { PlayerOrientation.setPlaying(false) }
         .onDisappear { cast.finish() }
+        .onDisappear { chromeHideTask?.cancel() }
         .sheet(isPresented: $showCastPicker) {
             DLNADevicePicker(model: cast, url: target.url)
         }
@@ -214,6 +246,47 @@ struct VodPlayerSheet: View {
         } message: {
             Text("只在你点「标记」时写打卡；剧集按逐集规则补齐前面的集，不会按时长自动标记。")
         }
+    }
+
+    // MARK: - 右上按钮与控制层同步（修复 3）
+
+    /// 显示三个按钮；autoHide = 跟随系统节奏，5 秒后自动收起。
+    private func revealChrome(autoHide: Bool) {
+        chromeHideTask?.cancel()
+        chromeHideTask = nil
+        withAnimation(.easeInOut(duration: Self.chromeFadeSeconds)) { controlsVisible = true }
+        guard autoHide else { return }
+        chromeHideTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(Self.chromeAutoHideSeconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: Self.chromeFadeSeconds)) { controlsVisible = false }
+        }
+    }
+
+    private func hideChrome() {
+        chromeHideTask?.cancel()
+        chromeHideTask = nil
+        withAnimation(.easeInOut(duration: Self.chromeFadeSeconds)) { controlsVisible = false }
+    }
+
+    /// 画面点按：与系统控制层一致地切换显隐；在播时唤出后重新按 5 秒倒计时收起，
+    /// 暂停时系统控制层常驻，这里唤出后也不再单独收起。
+    private func toggleChrome() {
+        if controlsVisible { hideChrome() } else { revealChrome(autoHide: isPlaying) }
+    }
+
+    /// 点了三个按钮之一：系统侧任何控制操作都会重置自动收起计时，这里同样续 5 秒。
+    private func keepChromeAlive() {
+        revealChrome(autoHide: isPlaying)
+    }
+
+    /// 播放层回报「在播 / 暂停」：只在真正切换时动作 ——
+    /// 缓冲（.waitingToPlayAtSpecifiedRate 也算在播）不会把已收起的按钮又唤出来。
+    /// 暂停（含投屏暂停、播完）时控制层常驻，按钮也常驻。
+    private func handlePlaybackState(_ playing: Bool) {
+        guard playing != isPlaying else { return }
+        isPlaying = playing
+        revealChrome(autoHide: playing)
     }
 
     private func playerChip(_ title: String, _ action: @escaping () -> Void) -> some View {
@@ -240,6 +313,12 @@ struct VodPlayerView: UIViewControllerRepresentable {
     var gravity: AVLayerVideoGravity = .resizeAspect
     /// 投屏中（p15）：手机端暂停，避免电视与手机两头响。
     var paused: Bool = false
+    /// 画面点按（修复 3）：参数 true = 点在系统控制按钮 / 滑杆上。
+    /// 这类点击交给系统处理（不切换显隐），只把自动收起计时续上；
+    /// 其它位置的点击与系统控制层一致地切换显隐。
+    var onTap: ((Bool) -> Void)? = nil
+    /// 播放状态变化（修复 3）：true = 在播，false = 暂停 / 播完。
+    var onPlayingChanged: ((Bool) -> Void)? = nil
     let onMilestone: (VodMilestone) -> Void
     var onProgress: ((Double, Double) -> Void)? = nil
 
@@ -260,6 +339,15 @@ struct VodPlayerView: UIViewControllerRepresentable {
         let vc = AVPlayerViewController()
         let player = AVPlayer(url: url)
         context.coordinator.attach(player)
+        context.coordinator.onTap = onTap
+        context.coordinator.onPlayingChanged = onPlayingChanged
+        /* 修复 3：系统控制层的显隐没有公开回调，这里挂一个**不吞事件**的点按识别器，
+         * 与系统自身的点按手势并行识别 —— 点画面时系统控制层与自绘按钮一起显隐。 */
+        let tap = UITapGestureRecognizer(target: context.coordinator,
+                                         action: #selector(Coordinator.handleTap(_:)))
+        tap.cancelsTouchesInView = false
+        tap.delegate = context.coordinator
+        vc.view.addGestureRecognizer(tap)
         vc.player = player
         vc.videoGravity = gravity
         player.play()
@@ -267,6 +355,8 @@ struct VodPlayerView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
+        context.coordinator.onTap = onTap
+        context.coordinator.onPlayingChanged = onPlayingChanged
         uiViewController.videoGravity = gravity
         // 投屏开始 → 手机暂停；停止投屏 → 恢复手机播放（只恢复被投屏暂停过的那次）。
         context.coordinator.applyPause(paused, to: uiViewController.player)
@@ -279,14 +369,17 @@ struct VodPlayerView: UIViewControllerRepresentable {
         uiViewController.player = nil
     }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         private let url: URL
         private let startAt: Double
         private let onMilestone: (VodMilestone) -> Void
         private let onProgress: ((Double, Double) -> Void)?
+        var onTap: ((Bool) -> Void)?
+        var onPlayingChanged: ((Bool) -> Void)?
         private var player: AVPlayer?
         private var timeObserver: Any?
         private var endObserver: NSObjectProtocol?
+        private var statusObservation: NSKeyValueObservation?
         private var firedNinety = false
         private var firedEnded = false
         private var seeked = false
@@ -302,6 +395,7 @@ struct VodPlayerView: UIViewControllerRepresentable {
             self.startAt = startAt
             self.onMilestone = onMilestone
             self.onProgress = onProgress
+            super.init()
         }
 
         func attach(_ player: AVPlayer) {
@@ -321,6 +415,38 @@ struct VodPlayerView: UIViewControllerRepresentable {
                         self.onMilestone(.ended)
                     }
             }
+            /* 修复 3：把「在播 / 暂停 / 播完」报给 SwiftUI，右上按钮据此决定是否常驻。
+             * 用 timeControlStatus（.waitingToPlayAtSpecifiedRate 仍算在播，避免缓冲时闪出来）。 */
+            statusObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] p, _ in
+                let playing = p.timeControlStatus != .paused
+                DispatchQueue.main.async { self?.onPlayingChanged?(playing) }
+            }
+        }
+
+        /// 画面点按（修复 3）。点在系统控制按钮 / 滑杆上时交给系统，不切换自绘按钮 ——
+        /// 否则点一下系统控件会把右上按钮误收起 / 误唤出，比常驻更乱；但仍续计时。
+        @objc func handleTap(_ g: UITapGestureRecognizer) {
+            var onControl = false
+            if let host = g.view,
+               let hit = host.hitTest(g.location(in: host), with: nil) {
+                onControl = Self.isInsideControl(hit)
+            }
+            onTap?(onControl)
+        }
+
+        private static func isInsideControl(_ view: UIView) -> Bool {
+            var cur: UIView? = view
+            while let v = cur {
+                if v is UIControl { return true }
+                cur = v.superview
+            }
+            return false
+        }
+
+        /// 与系统自身的点按手势并行识别（不互相抢夺，不改系统控制层行为）。
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
         }
 
         private func tick(_ time: CMTime) {
@@ -378,6 +504,8 @@ struct VodPlayerView: UIViewControllerRepresentable {
             timeObserver = nil
             if let e = endObserver { NotificationCenter.default.removeObserver(e) }
             endObserver = nil
+            statusObservation?.invalidate()
+            statusObservation = nil
             player = nil
         }
     }

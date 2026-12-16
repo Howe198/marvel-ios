@@ -263,7 +263,10 @@ final class ProgressStore: ObservableObject {
                     // 逐集进度：原生端不编辑，但从小程序导入的要能算进「在看」
                     let e = eps[list.storageKey]?[item.id] ?? [:]
                     let total = item.seasonList.reduce(0) { $0 + ($1["eps"] ?? 0) }
-                    if e.count > cur.epsDone { cur.epsDone = e.count }
+                    /* 修复 1：整部已看时有效已看集数按总集数算 —— 统计口径与界面同一条派生规则，
+                     * 不出现「已看完但集数为 0」。 */
+                    let epDone = (total > 0 && map[item.id] != nil) ? total : e.count
+                    if epDone > cur.epsDone { cur.epsDone = epDone }
                     if total > cur.epsTotal { cur.epsTotal = total }
                 }
                 if map[item.id] != nil { cur.done = true }
@@ -300,6 +303,21 @@ final class ProgressStore: ObservableObject {
                       seasons: [[String: Int]]) -> (done: Int, total: Int, bySeason: [Int: Int]) {
         let st = SeasonMath.stats(seasons, eps[listKey]?[itemId] ?? [:])
         return (st.total, SeasonMath.total(seasons), st.bySeason)
+    }
+
+    /// **有效已看集数**（2026-12-16 反馈修复 1）：整部已看（行尾打勾）时，已看集数按总集数算。
+    /// 这是派生口径，**不写回 eps**：逐集记录原样保留，取消打勾后立刻回到打勾前的逐集进度
+    /// （打勾前 2/6 → 打勾显示 6/6 → 取消仍 2/6）。
+    /// 总集数未知 / 为 0 时不编数字，退回逐集统计（调用方已有「总集数未取到」兜底）。
+    func effectiveEpisodeStats(_ listKey: String, _ itemId: String,
+                               seasons: [[String: Int]]) -> (done: Int, total: Int, bySeason: [Int: Int]) {
+        let total = SeasonMath.total(seasons)
+        guard total > 0, isDone(listKey, itemId) else {
+            return episodeStats(listKey, itemId, seasons: seasons)
+        }
+        var bySeason: [Int: Int] = [:]
+        for s in SeasonMath.norm(seasons) { bySeason[s.n] = s.eps }
+        return (total, total, bySeason)
     }
 
     /// 某一集是否已看。
