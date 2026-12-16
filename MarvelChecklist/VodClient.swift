@@ -32,6 +32,15 @@ enum VodSourceOrigin: String, Codable {
     var text: String { self == .subscription ? "订阅" : "手动" }
 }
 
+/// 源类型：MacCMS JSON 接口 / TVBox type=3 的 .js 规则源。
+/// JS 源在下一波 PR-B 接入引擎；PR-A 先导入为停用，不会被查询。
+enum VodSourceKind: String, Codable {
+    case maccms
+    case js
+
+    var text: String { self == .js ? "JS 源" : "MacCMS" }
+}
+
 struct VodSource: Identifiable, Codable, Equatable {
     let id: String
     var name: String
@@ -46,11 +55,18 @@ struct VodSource: Identifiable, Codable, Equatable {
     var isEnabled: Bool
     /// 停用原因（例如「清单已移除」）；启用时为 nil。
     var disabledReason: String?
+    /// 源类型。缺省 .maccms（旧 JSON 没有这个字段也能解出来）。
+    var kind: VodSourceKind
+    /// JS 规则地址（.js）；MacCMS 源为 nil。
+    var jsRule: String?
+    /// JS 引擎地址（TVBox 的 api 指向 drpy 引擎时才有）；本地 .js 规则形态为 nil。
+    var jsEngine: String?
 
     init(id: String = UUID().uuidString, name: String, base: String,
          status: VodStatus = .unknown, checkedAt: Int? = nil,
          origin: VodSourceOrigin = .manual, isEnabled: Bool = true,
-         disabledReason: String? = nil) {
+         disabledReason: String? = nil, kind: VodSourceKind = .maccms,
+         jsRule: String? = nil, jsEngine: String? = nil) {
         self.id = id
         self.name = name
         self.base = base
@@ -59,6 +75,9 @@ struct VodSource: Identifiable, Codable, Equatable {
         self.origin = origin
         self.isEnabled = isEnabled
         self.disabledReason = disabledReason
+        self.kind = kind
+        self.jsRule = jsRule
+        self.jsEngine = jsEngine
     }
 
     /// 向后兼容：旧 JSON 只有 id / name / base / status / checkedAt，
@@ -73,10 +92,14 @@ struct VodSource: Identifiable, Codable, Equatable {
         origin = try c.decodeIfPresent(VodSourceOrigin.self, forKey: .origin) ?? .manual
         isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         disabledReason = try c.decodeIfPresent(String.self, forKey: .disabledReason)
+        kind = try c.decodeIfPresent(VodSourceKind.self, forKey: .kind) ?? .maccms
+        jsRule = try c.decodeIfPresent(String.self, forKey: .jsRule)
+        jsEngine = try c.decodeIfPresent(String.self, forKey: .jsEngine)
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, base, status, checkedAt, origin, isEnabled, disabledReason
+        case kind, jsRule, jsEngine
     }
 }
 
@@ -99,6 +122,19 @@ final class VodSourceStore: ObservableObject {
     @discardableResult
     func add(name: String, base: String) -> VodSource {
         let s = VodSource(name: name, base: base)
+        sources.append(s)
+        save()
+        return s
+    }
+
+    /// 导入 TVBox 的 .js 规则源：先停用并写明原因，等 PR-B 引擎接入后再启用。
+    /// 只增不减；去重由调用方（VodTVBox）按 jsRule 完成。
+    @discardableResult
+    func addJS(name: String, engine: String?, rule: String) -> VodSource {
+        let s = VodSource(name: name, base: rule, status: .unknown,
+                          origin: .manual, isEnabled: false,
+                          disabledReason: "JS 引擎待接入", kind: .js,
+                          jsRule: rule, jsEngine: engine)
         sources.append(s)
         save()
         return s
@@ -321,6 +357,8 @@ final class VodSubscriptionStore: ObservableObject {
             return msg
         }
 
+        let perf = VodPerf.begin("subscription.sync", meta: "host=\(url.host ?? "-")")
+        defer { VodPerf.end(perf) }
         syncing = true
         let etag = settings.etag
         let modified = settings.lastModified
@@ -496,13 +534,14 @@ final class VodClient {
     static let shared = VodClient()
 
     enum VodError: LocalizedError {
-        case badURL, http(Int), decoding
+        case badURL, http(Int), decoding, unsupported(String)
 
         var errorDescription: String? {
             switch self {
             case .badURL: return "地址不合法"
             case .http(let code): return "源站返回 HTTP \(code)"
             case .decoding: return "返回格式不对"
+            case .unsupported(let msg): return msg
             }
         }
     }
@@ -574,9 +613,19 @@ final class VodClient {
         return data
     }
 
+    /// JS 源在 PR-A 只导入不查询；引擎接入前明确拒绝，避免把规则地址当 MacCMS 请求。
+    private func requireMacCMS(_ source: VodSource) throws {
+        guard source.kind == .maccms else {
+            throw VodError.unsupported("JS 源引擎未接入")
+        }
+    }
+
     /// 添加/编辑时的检测：发一次标准检索（wd=测试），能解析出 list（空数组也算）→ 可用。
     /// 网络/HTTP 失败 → 连不上；JSON 或结构不对 → 格式不对。15 秒超时。
     func check(base: String) async -> VodStatus {
+        let perf = VodPerf.begin("client.check",
+                                 meta: "host=\(URL(string: base)?.host ?? "-")")
+        defer { VodPerf.end(perf) }
         guard let url = Self.makeURL(base: base,
                                      params: ["ac": "detail", "wd": "测试", "pg": "1", "at": "json"]) else {
             return .invalid
@@ -595,6 +644,7 @@ final class VodClient {
     }
 
     func search(source: VodSource, title: String, fanout: TimeInterval? = nil) async throws -> [VodItem] {
+        try requireMacCMS(source)
         guard let url = Self.makeURL(base: source.base,
                                      params: ["ac": "detail", "wd": title, "pg": "1", "at": "json"]) else {
             throw VodError.badURL
@@ -605,6 +655,7 @@ final class VodClient {
 
     /// 最近更新：不带 wd 取详情接口的一页（MacCMS 的 ac=detail 无筛选时按入库顺序返回）。
     func latest(source: VodSource, page: Int = 1) async throws -> [VodItem] {
+        try requireMacCMS(source)
         guard let url = Self.makeURL(base: source.base,
                                      params: ["ac": "detail",
                                               "pg": String(max(1, page)), "at": "json"]) else {
@@ -616,6 +667,7 @@ final class VodClient {
 
     /// 分类浏览：用该源自己的 type_id 取第 page 页（同名分类在不同源 id 不同，不能混用）。
     func list(source: VodSource, typeId: String, page: Int = 1) async throws -> [VodItem] {
+        try requireMacCMS(source)
         guard !typeId.isEmpty,
               let url = Self.makeURL(base: source.base,
                                      params: ["ac": "detail", "t": typeId,
@@ -628,6 +680,7 @@ final class VodClient {
 
     /// 分类清单：`ac=list` 的 class 数组。
     func classes(source: VodSource) async throws -> [VodClass] {
+        try requireMacCMS(source)
         guard let url = Self.makeURL(base: source.base,
                                      params: ["ac": "list", "at": "json"]) else {
             throw VodError.badURL
@@ -637,6 +690,7 @@ final class VodClient {
     }
 
     func detail(source: VodSource, vodId: String) async throws -> VodItem? {
+        try requireMacCMS(source)
         guard !vodId.isEmpty,
               let url = Self.makeURL(base: source.base,
                                      params: ["ac": "detail", "ids": vodId, "at": "json"]) else {
@@ -651,19 +705,24 @@ final class VodClient {
     /// 2026-12-11 提速：原串行 + 全局 0.4s 间隔 + 单源 15s 超时，23 源光间隔与死源等待就数十秒；
     /// 并发把墙钟压到≈最慢活源量级，缓存让重复进详情秒回。不承诺固定倍数，见验证说明。
     func searchAll(sources: [VodSource], title: String, force: Bool = false) async -> [VodSourceResult] {
+        let perf = VodPerf.begin("client.searchAll",
+                                 meta: "sources=\(sources.count) force=\(force)")
         let key = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             + "|" + sources.map { $0.id }.sorted().joined(separator: ",")
         lock.lock()
         if !force, let hit = fanoutCache[key], Date().timeIntervalSince(hit.at) < 300 {
             lock.unlock()
+            VodPerf.end(perf, extra: "cache=hit results=\(hit.results.count)")
             return hit.results
         }
         let now = Date()
         var slots = [VodSourceResult?](repeating: nil, count: sources.count)
         var pending: [(Int, VodSource)] = []
+        var cooled = 0
         for (i, s) in sources.enumerated() {
             if !force, let c = coolUntil[s.id], c.until > now {
                 slots[i] = c.last
+                cooled += 1
             } else {
                 pending.append((i, s))
             }
@@ -690,22 +749,26 @@ final class VodClient {
         if fanoutCache.count >= 32 { fanoutCache.removeAll() }
         fanoutCache[key] = (Date(), filled)
         lock.unlock()
+        VodPerf.end(perf, extra: "cache=miss cooled=\(cooled) results=\(filled.count)")
         return filled
     }
 
     private func fanoutOne(source: VodSource, title: String) async -> VodSourceResult {
+        let perf = VodPerf.begin("client.searchAll.source", meta: "source=\(source.name)")
         do {
             let items = try await search(source: source, title: title, fanout: fanoutTimeout)
             let ok = VodSourceResult(source: source, items: items, error: nil)
             lock.lock()
             coolUntil.removeValue(forKey: source.id)
             lock.unlock()
+            VodPerf.end(perf, extra: "items=\(items.count) ok=true")
             return ok
         } catch {
             let bad = VodSourceResult(source: source, items: [], error: error.localizedDescription)
             lock.lock()
             coolUntil[source.id] = (Date().addingTimeInterval(600), bad)
             lock.unlock()
+            VodPerf.end(perf, extra: "items=0 ok=false error=\"\(error.localizedDescription)\"")
             return bad
         }
     }

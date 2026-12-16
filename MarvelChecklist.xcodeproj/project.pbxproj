@@ -55,6 +55,8 @@
 		A1B2C3D4E5F6000000D0006E /* CLXMLParser.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D00016 /* CLXMLParser.m */; };
 		A1B2C3D4E5F6000000D0006F /* StopAction.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D00018 /* StopAction.m */; };
 		A1B2C3D4E5F6000000D000BE /* DLNACast.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D0005A /* DLNACast.swift */; };
+		A1B2C3D4E5F60000E00002 /* VodTVBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000E00001 /* VodTVBox.swift */; };
+		A1B2C3D4E5F60000E00004 /* VodPerf.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000E00003 /* VodPerf.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -140,6 +142,8 @@
 		A1B2C3D4E5F6000000D00017 /* StopAction.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StopAction.h; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000D00018 /* StopAction.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StopAction.m; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000D0005A /* DLNACast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DLNACast.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000E00001 /* VodTVBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodTVBox.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000E00003 /* VodPerf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodPerf.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000D0005B /* MarvelChecklist-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "MarvelChecklist-Bridging-Header.h"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -217,6 +221,8 @@
 				A1B2C3D4E5F6000000000057 /* PlayProgress.swift */,
 				A1B2C3D4E5F6000000000059 /* UpdateAlert.swift */,
 				A1B2C3D4E5F6000000D0005A /* DLNACast.swift */,
+				A1B2C3D4E5F60000E00001 /* VodTVBox.swift */,
+				A1B2C3D4E5F60000E00003 /* VodPerf.swift */,
 				A1B2C3D4E5F6000000D0005B /* MarvelChecklist-Bridging-Header.h */,
 				A1B2C3D4E5F6000000D0005C /* DLNA */,
 				A1B2C3D4E5F6000000000044 /* Info.plist */,
@@ -416,6 +422,8 @@
 		A1B2C3D4E5F6000000D00066 /* GCDAsyncUdpSocket.m in Sources */,
 		A1B2C3D4E5F6000000D00067 /* DLNABridge.m in Sources */,
 		A1B2C3D4E5F6000000D000BE /* DLNACast.swift in Sources */,
+		A1B2C3D4E5F60000E00002 /* VodTVBox.swift in Sources */,
+		A1B2C3D4E5F60000E00004 /* VodPerf.swift in Sources */,
 		A1B2C3D4E5F6000000AA0002 /* ScaledFont.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

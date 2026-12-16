@@ -200,15 +200,30 @@ struct VodSourcesView: View {
                     .foregroundColor(Theme.text)
                     .lineLimit(1)
                 originBadge(s.origin)
+                if s.kind == .js { jsBadge }
                 statusBadge(s.status)
                 Spacer(minLength: 4)
             }
 
-            Text(s.base)
+            Text(s.kind == .js ? "规则：\(s.base)" : s.base)
                 .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .lineLimit(2)
                 .textSelection(.enabled)
+
+            if s.kind == .js {
+                if let e = s.jsEngine, !e.isEmpty {
+                    Text("引擎：\(e)")
+                        .scaledFont(11)
+                        .foregroundColor(Theme.dimText)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                }
+                Text("JS 引擎待接入（PR-B）；接入前不参与查询。")
+                    .scaledFont(11)
+                    .foregroundColor(Theme.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if !s.isEnabled {
                 Text(s.disabledReason ?? "已停用")
@@ -228,18 +243,20 @@ struct VodSourcesView: View {
             }
 
             HStack(spacing: 16) {
-                if !s.isEnabled {
-                    Button("恢复启用") { store.setEnabled(id: s.id, enabled: true) }
-                        .foregroundColor(Theme.orange)
-                }
-                if s.origin == .subscription {
-                    Button("转为手动源") { store.convertToManual(id: s.id) }
+                if s.kind == .maccms {
+                    if !s.isEnabled {
+                        Button("恢复启用") { store.setEnabled(id: s.id, enabled: true) }
+                            .foregroundColor(Theme.orange)
+                    }
+                    if s.origin == .subscription {
+                        Button("转为手动源") { store.convertToManual(id: s.id) }
+                            .foregroundColor(Theme.sub)
+                    }
+                    Button("编辑") { route = .editor(s) }
+                        .foregroundColor(Theme.sub)
+                    Button("检测") { check(s.id) }
                         .foregroundColor(Theme.sub)
                 }
-                Button("编辑") { route = .editor(s) }
-                    .foregroundColor(Theme.sub)
-                Button("检测") { check(s.id) }
-                    .foregroundColor(Theme.sub)
                 Spacer()
                 Button("删除") {
                     pendingDelete = s
@@ -265,6 +282,16 @@ struct VodSourcesView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background((o == .subscription ? Theme.orange : Theme.dim).opacity(0.14))
+            .clipShape(Capsule())
+    }
+
+    private var jsBadge: some View {
+        Text("JS")
+            .scaledFont(11, weight: .medium)
+            .foregroundColor(Theme.sub)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Theme.dim.opacity(0.14))
             .clipShape(Capsule())
     }
 
@@ -530,8 +557,11 @@ private struct VodImportSheet: View {
     @ObservedObject var store: VodSourceStore
     @Environment(\.dismiss) private var dismiss
 
+    @State private var mode: Mode = .list
     @State private var link = ""
     @State private var text = ""
+    @State private var tvboxLink = ""
+    @State private var tvboxText = ""
     @State private var busy = false
     @State private var done = 0
     @State private var total = 0
@@ -540,57 +570,116 @@ private struct VodImportSheet: View {
     /* 第八批第 6 步：链接框与粘贴框各自能失焦，提交（下载/导入）时先收键盘。 */
     @FocusState private var focused: Field?
 
-    private enum Field { case link, text }
+    private enum Mode: String, CaseIterable {
+        case list = "源清单"
+        case tvbox = "TVBox 配置"
+    }
+
+    private enum Field { case link, text, tvboxLink, tvboxText }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("从链接导入") {
-                    TextField("https://example.test/sources.txt", text: $link)
-                        .keyboardType(.URL)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .focused($focused, equals: .link)
-                        .submitLabel(.go)
-                        .onSubmit {
+                Section {
+                    Picker("导入方式", selection: $mode) {
+                        ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                if mode == .list {
+                    Section("从链接导入") {
+                        TextField("https://example.test/sources.txt", text: $link)
+                            .keyboardType(.URL)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .focused($focused, equals: .link)
+                            .submitLabel(.go)
+                            .onSubmit {
+                                focused = nil
+                                guard !busy, !trimmed(link).isEmpty else { return }
+                                Task { await importLink() }
+                            }
+                        Button("下载并导入") {
                             focused = nil
-                            guard !busy, !trimmed(link).isEmpty else { return }
                             Task { await importLink() }
                         }
-                    Button("下载并导入") {
-                        focused = nil
-                        Task { await importLink() }
+                        .disabled(busy || trimmed(link).isEmpty)
+                        Text("链接要直接返回清单文本或 JSON 数组（不是网页）。App 不内置任何源地址。")
+                            .scaledFont(11)
+                            .foregroundColor(.secondary)
                     }
-                    .disabled(busy || trimmed(link).isEmpty)
-                    Text("链接要直接返回清单文本或 JSON 数组（不是网页）。App 不内置任何源地址。")
-                        .scaledFont(11)
-                        .foregroundColor(.secondary)
-                }
 
-                Section("或粘贴清单") {
-                    TextEditor(text: $text)
-                        .frame(minHeight: 110)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .focused($focused, equals: .text)
-                    Button("导入粘贴内容") {
-                        focused = nil
-                        Task { await run(text) }
+                    Section("或粘贴清单") {
+                        TextEditor(text: $text)
+                            .frame(minHeight: 110)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .focused($focused, equals: .text)
+                        Button("导入粘贴内容") {
+                            focused = nil
+                            Task { await run(text) }
+                        }
+                        .disabled(busy || trimmed(text).isEmpty)
                     }
-                    .disabled(busy || trimmed(text).isEmpty)
-                }
 
-                Section("格式") {
-                    Text("每行一个：「名称 | 接口地址」「名称,接口地址」或只有地址；名称缺省用域名。`#` 开头是注释。也支持 JSON 数组 [{\"name\":\"…\",\"url\":\"…\"}]。只接受 http/https；与现有源重复的会跳过。")
-                        .scaledFont(11)
-                        .foregroundColor(.secondary)
+                    Section("格式") {
+                        Text("每行一个：「名称 | 接口地址」「名称,接口地址」或只有地址；名称缺省用域名。`#` 开头是注释。也支持 JSON 数组 [{\"name\":\"…\",\"url\":\"…\"}]。只接受 http/https；与现有源重复的会跳过。")
+                            .scaledFont(11)
+                            .foregroundColor(.secondary)
+                    }
+                } else {
+                    Section("从链接导入 TVBox 配置") {
+                        TextField("https://example.test/jsm.json", text: $tvboxLink)
+                            .keyboardType(.URL)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .focused($focused, equals: .tvboxLink)
+                            .submitLabel(.go)
+                            .onSubmit {
+                                focused = nil
+                                guard !busy, !trimmed(tvboxLink).isEmpty else { return }
+                                Task { await importTVBoxLink() }
+                            }
+                        Button("下载并导入") {
+                            focused = nil
+                            Task { await importTVBoxLink() }
+                        }
+                        .disabled(busy || trimmed(tvboxLink).isEmpty)
+                        Text("解析 sites：type=1 MacCMS 直接导入并检测；type=3 的 .js 规则先导入为停用（引擎 PR-B 接入）；csp_/JAR、直播、解析和其他类型跳过并计数。")
+                            .scaledFont(11)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Section("或粘贴 TVBox 配置 JSON") {
+                        TextEditor(text: $tvboxText)
+                            .frame(minHeight: 130)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .focused($focused, equals: .tvboxText)
+                        Button("导入粘贴内容") {
+                            focused = nil
+                            Task { await runTVBox(tvboxText, base: nil) }
+                        }
+                        .disabled(busy || trimmed(tvboxText).isEmpty)
+                        Text("粘贴的配置没有链接可作基准，相对路径（如 ./js/规则.js）会跳过并计数；要导入它们请用上面的链接方式。")
+                            .scaledFont(11)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Section("口径") {
+                        Text("App 不内置任何源地址或配置链接；配置只由你自己提供，解析结果只存本机。导入只增不减，同名/同 URL 去重与现有清单导入一致。配置更新后重新导入即可跟上。")
+                            .scaledFont(11)
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 if busy {
                     Section {
                         HStack(spacing: 8) {
                             ProgressView()
-                            Text("正在检测 \(done) / \(total) 个源…")
+                            Text(total > 0 ? "正在检测 \(done) / \(total) 个源…" : "正在导入…")
                                 .scaledFont(12)
                         }
                     }
@@ -611,7 +700,7 @@ private struct VodImportSheet: View {
                     }
                 }
             }
-            .navigationTitle("批量导入点播源")
+            .navigationTitle(mode == .list ? "批量导入点播源" : "导入 TVBox 配置")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.immediately)
             .toolbar {
@@ -684,12 +773,17 @@ private struct VodImportSheet: View {
         }
         message = "导入 \(added.count) 个源，跳过 \(outcome.skipped) 个（重复或格式不对）。现有源未改动。"
         guard !added.isEmpty else { return }
+        await checkAll(added)
+        message = "导入 \(added.count) 个源，跳过 \(outcome.skipped) 个（重复或格式不对）；检测已完成。"
+    }
 
+    /// 导入后的逐个检测：限并发 3，状态仍由 VodStatus 如实显示。
+    @MainActor
+    private func checkAll(_ added: [VodSource]) async {
         total = added.count
         done = 0
         for s in added { store.setStatus(id: s.id, status: .checking) }
 
-        /* 限并发 3：20+ 个源逐个等 15 秒超时会堆成好几分钟，全并发又会把源站打爆。 */
         await withTaskGroup(of: (String, VodStatus).self) { group in
             var next = 0
             while next < 3 && next < added.count {
@@ -713,6 +807,89 @@ private struct VodImportSheet: View {
                 }
             }
         }
-        message = "导入 \(added.count) 个源，跳过 \(outcome.skipped) 个（重复或格式不对）；检测已完成。"
+    }
+
+    // MARK: - TVBox 配置
+
+    private func importTVBoxLink() async {
+        error = nil
+        message = nil
+        let raw = trimmed(tvboxLink)
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              url.host?.isEmpty == false else {
+            error = "链接要以 http:// 或 https:// 开头，并且能解析出域名"
+            return
+        }
+        busy = true
+        done = 0
+        total = 0
+        defer { busy = false }
+        do {
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 20
+            req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                error = "TVBox 配置链接返回 HTTP \(http.statusCode)"
+                return
+            }
+            guard let body = String(data: data, encoding: .utf8)
+                    ?? String(data: data, encoding: .isoLatin1) else {
+                error = "下载到的内容不是文本"
+                return
+            }
+            await applyTVBox(body, base: url)
+        } catch {
+            self.error = "链接打不开：\(error.localizedDescription)"
+        }
+    }
+
+    private func runTVBox(_ raw: String, base: URL?) async {
+        error = nil
+        message = nil
+        busy = true
+        defer { busy = false }
+        await applyTVBox(raw, base: base)
+    }
+
+    @MainActor
+    private func applyTVBox(_ raw: String, base: URL?) async {
+        let outcome = VodTVBox.parse(raw, configBase: base, existing: store.sources)
+        if let e = outcome.error {
+            error = e
+            return
+        }
+
+        var addedMac: [VodSource] = []
+        for entry in outcome.maccms {
+            addedMac.append(store.add(name: entry.name, base: entry.base))
+        }
+        for j in outcome.js {
+            store.addJS(name: j.name, engine: j.engine, rule: j.rule)
+        }
+
+        var parts: [String] = []
+        parts.append("导入 MacCMS \(addedMac.count) 个")
+        parts.append("JS 源 \(outcome.js.count) 个（已停用，引擎 PR-B 接入）")
+        if outcome.skippedJar > 0 { parts.append("跳过 JAR \(outcome.skippedJar) 个") }
+        if outcome.skippedLive > 0 { parts.append("跳过直播 \(outcome.skippedLive) 个") }
+        if outcome.skippedParse > 0 { parts.append("跳过解析 \(outcome.skippedParse) 个") }
+        if outcome.skippedOther > 0 { parts.append("跳过其他 \(outcome.skippedOther) 个") }
+        if outcome.skippedDuplicate > 0 { parts.append("跳过重复 \(outcome.skippedDuplicate) 个") }
+        if outcome.skippedRelative > 0 { parts.append("跳过相对路径 \(outcome.skippedRelative) 个") }
+        var msg = "TVBox 配置：" + parts.joined(separator: "；") + "。"
+        if !outcome.gaps.isEmpty {
+            msg += "\n配置缺口：" + outcome.gaps.joined(separator: "；") + "。"
+        }
+        message = msg
+
+        guard !addedMac.isEmpty else {
+            message = msg + "\n没有新 MacCMS 源需要检测。"
+            return
+        }
+        await checkAll(addedMac)
+        message = msg + "\nMacCMS 源检测已完成。"
     }
 }
