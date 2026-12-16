@@ -684,6 +684,10 @@ struct HotView: View {
                     }
                 }
                 grid(s)
+                    /* 截图测试定位用：热评卡也会出现同一片名，按板块网格收窄查询范围。
+                     * 只加可定位标记，不改布局与点击行为。 */
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("hot-grid-\(s.key)")
             }
         }
         .padding(12)

@@ -6,8 +6,8 @@ import XCTest
  *   · 不为了截图改业务数据，也不 mock 网络；网络区加载不出来就截当前状态。
  *   · 等待一律用 expectation / XCTWaiter 等条件，不用固定 sleep 凑时长。
  *   · 附件名即页面名，lifetime = .keepAlways，xcresulttool 导出后就是 PNG 文件名。
- *   · 唯一新增的可定位标记是首页搜索框的 accessibilityIdentifier（home-search-field），
- *     不改任何行为；其余都按现有可见文案定位。
+ *   · 新增的可定位标记只有首页搜索框（home-search-field）与热门板块网格
+ *     （hot-grid-movie / hot-grid-tv），不改任何行为；其余都按现有可见文案定位。
  */
 final class ScreenshotTests: XCTestCase {
     override func setUpWithError() throws {
@@ -52,8 +52,11 @@ final class ScreenshotTests: XCTestCase {
         // 不能保证这几个片一定在当天热门里；命中就截，命不中就截当前状态并如实说明。
         var gotLocalDetail = false
         let localTitles = ["南京照相馆", "哪吒之魔童闹海", "浪浪山小妖怪", "捕风追影"]
+        /* 「热评」卡也按片名渲染 movie.pool 前 6 条，同一片名会在页面出现两次。
+         * 这里只查热门电影板块的网格，点的仍是原来那张热片卡。 */
+        let movieGrid = app.descendants(matching: .any)["hot-grid-movie"]
         for title in localTitles {
-            let card = app.staticTexts[title]
+            let card = movieGrid.staticTexts[title]
             guard card.exists else { continue }
             card.tap()
             _ = wait(app.navigationBars.firstMatch, 6)
