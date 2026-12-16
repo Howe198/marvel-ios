@@ -505,7 +505,8 @@ final class VodSubscriptionStore: ObservableObject {
             let resp = try await VodHTTP.fetch(req,
                                                timeout: 20,
                                                maxBytes: VodJSLimits.maxFeedBytes,
-                                               requireHTTPS: false)
+                                               requireHTTPS: false,
+                                               blockPrivateHosts: false)
             let http = resp.http
             if http.statusCode == 304 { return .notModified }
             guard (200...299).contains(http.statusCode) else {
@@ -695,7 +696,8 @@ final class VodClient {
             resp = try await VodHTTP.fetch(req,
                                            timeout: override ?? timeout,
                                            maxBytes: VodJSLimits.maxFeedBytes,
-                                           requireHTTPS: false)
+                                           requireHTTPS: false,
+                                           blockPrivateHosts: false)
         } catch let e as VodHTTPError {
             if case .cancelled = e { throw CancellationError() }
             throw VodError.unsupported(e.localizedDescription)
@@ -837,8 +839,13 @@ final class VodClient {
         if source.kind == .js {
             let json = try await VodDrpyEngine.shared.play(source: source, flag: flag,
                                                            id: id, flags: flags)
-            guard !json.isEmpty,
-                  let data = json.data(using: .utf8),
+            guard !json.isEmpty else { return nil }
+            // 少数规则直接返回 URL 字符串，大多数返回 {parse,url,jx} JSON。
+            if let direct = URL(string: json.trimmingCharacters(in: .whitespacesAndNewlines)),
+               VodPlaybackSupport.isDirectMedia(direct) {
+                return direct
+            }
+            guard let data = json.data(using: .utf8),
                   let rawObject = try? JSONSerialization.jsonObject(with: data),
                   let obj = rawObject as? [String: Any],
                   let raw = obj["url"] as? String,

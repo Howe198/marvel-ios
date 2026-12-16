@@ -832,7 +832,8 @@ private struct VodImportSheet: View {
             let resp = try await VodHTTP.fetch(req,
                                                timeout: 20,
                                                maxBytes: VodJSLimits.maxFeedBytes,
-                                               requireHTTPS: false)
+                                               requireHTTPS: false,
+                                               blockPrivateHosts: false)
             guard (200...299).contains(resp.http.statusCode) else {
                 error = "清单链接返回 HTTP \(resp.http.statusCode)"
                 return
@@ -931,7 +932,8 @@ private struct VodImportSheet: View {
             let resp = try await VodHTTP.fetch(req,
                                                timeout: 20,
                                                maxBytes: VodJSLimits.maxFeedBytes,
-                                               requireHTTPS: false)
+                                               requireHTTPS: false,
+                                               blockPrivateHosts: false)
             guard (200...299).contains(resp.http.statusCode) else {
                 error = "TVBox 配置链接返回 HTTP \(resp.http.statusCode)"
                 return

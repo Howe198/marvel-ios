@@ -81,7 +81,9 @@ enum VodJSLimits {
 /// 重定向逐跳校验。**不解析 DNS**：域名解析到私网地址的情况这里拦不住（限制写在 README）。
 enum VodNetGuard {
     /// 返回 nil = 放行；否则是拒绝原因（可直接展示/记录）。
-    static func rejection(for url: URL?, requireHTTPS: Bool) -> String? {
+    /// - parameter blockPrivateHosts: JS 规则 / 宿主 req 传 true；用户自己填的 MacCMS/清单源传 false
+    ///   （否则用户自建的局域网源会被误杀）。
+    static func rejection(for url: URL?, requireHTTPS: Bool, blockPrivateHosts: Bool = true) -> String? {
         guard let url else { return "地址为空" }
         guard let scheme = url.scheme?.lowercased() else { return "地址没有 scheme" }
         guard scheme == "http" || scheme == "https" else { return "只允许 http(s)" }
@@ -92,7 +94,7 @@ enum VodNetGuard {
         if url.user != nil || url.password != nil {
             return "地址里不允许带用户名/密码"
         }
-        if isPrivateHost(host) {
+        if blockPrivateHosts && isPrivateHost(host) {
             return "拒绝访问本机 / 私网 / 链路本地地址：\(host)"
         }
         return nil
@@ -184,8 +186,11 @@ enum VodHTTP {
     static func fetch(_ request: URLRequest,
                       timeout: TimeInterval,
                       maxBytes: Int,
-                      requireHTTPS: Bool) async throws -> VodHTTPResponse {
-        if let reason = VodNetGuard.rejection(for: request.url, requireHTTPS: requireHTTPS) {
+                      requireHTTPS: Bool,
+                      blockPrivateHosts: Bool = true) async throws -> VodHTTPResponse {
+        if let reason = VodNetGuard.rejection(for: request.url,
+                                              requireHTTPS: requireHTTPS,
+                                              blockPrivateHosts: blockPrivateHosts) {
             if reason.contains("HTTPS") { throw VodHTTPError.insecure(reason) }
             throw VodHTTPError.blockedHost(reason)
         }
@@ -197,7 +202,9 @@ enum VodHTTP {
         cfg.timeoutIntervalForRequest = timeout
         cfg.timeoutIntervalForResource = timeout
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        let collector = Collector(maxBytes: maxBytes, requireHTTPS: requireHTTPS)
+        let collector = Collector(maxBytes: maxBytes,
+                                  requireHTTPS: requireHTTPS,
+                                  blockPrivateHosts: blockPrivateHosts)
         let session = URLSession(configuration: cfg, delegate: collector, delegateQueue: nil)
         collector.session = session
         let task = session.dataTask(with: req)
@@ -214,6 +221,7 @@ enum VodHTTP {
     private final class Collector: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate {
         private let maxBytes: Int
         private let requireHTTPS: Bool
+        private let blockPrivateHosts: Bool
         private let lock = NSLock()
         private var buffer = Data()
         private var response: HTTPURLResponse?
@@ -222,9 +230,10 @@ enum VodHTTP {
         private var finished = false
         weak var session: URLSession?
 
-        init(maxBytes: Int, requireHTTPS: Bool) {
+        init(maxBytes: Int, requireHTTPS: Bool, blockPrivateHosts: Bool) {
             self.maxBytes = maxBytes
             self.requireHTTPS = requireHTTPS
+            self.blockPrivateHosts = blockPrivateHosts
         }
 
         func begin(_ cont: CheckedContinuation<VodHTTPResponse, Error>, task: URLSessionDataTask) {
@@ -239,7 +248,9 @@ enum VodHTTP {
                         willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest,
                         completionHandler: @escaping (URLRequest?) -> Void) {
-            if let reason = VodNetGuard.rejection(for: request.url, requireHTTPS: requireHTTPS) {
+            if let reason = VodNetGuard.rejection(for: request.url,
+                                                  requireHTTPS: requireHTTPS,
+                                                  blockPrivateHosts: blockPrivateHosts) {
                 record(failure: VodHTTPError.blockedHost(reason))
                 completionHandler(nil)
                 task.cancel()

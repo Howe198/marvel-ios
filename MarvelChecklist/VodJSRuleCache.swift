@@ -112,7 +112,7 @@ final class VodJSRuleCache {
 
     func invalidateAll() {
         io.sync {
-            for key in generations.keys { generations[key, default: 0] += 1 }
+            for key in Array(generations.keys) { generations[key, default: 0] += 1 }
             try? FileManager.default.removeItem(at: Self.directory())
         }
     }
