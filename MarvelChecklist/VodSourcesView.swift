@@ -661,6 +661,9 @@ private struct VodImportSheet: View {
     @State private var total = 0
     @State private var message: String?
     @State private var error: String?
+    /// H2：TVBox 配置里出现 http 源时先确认，避免用户不知道 ATS 会拦截。
+    @State private var tvboxWarning: String?
+    @State private var pendingTVBox: (String, URL?)?
     /* 第八批第 6 步：链接框与粘贴框各自能失焦，提交（下载/导入）时先收键盘。 */
     @FocusState private var focused: Field?
 
@@ -797,6 +800,19 @@ private struct VodImportSheet: View {
             .navigationTitle(mode == .list ? "批量导入点播源" : "导入 TVBox 配置")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.immediately)
+            .alert("配置里有明文 http 源", isPresented: Binding(
+                get: { tvboxWarning != nil },
+                set: { if !$0 { tvboxWarning = nil; pendingTVBox = nil } })) {
+                Button("仍然导入") {
+                    guard let p = pendingTVBox else { return }
+                    tvboxWarning = nil
+                    pendingTVBox = nil
+                    Task { await applyTVBox(p.0, base: p.1, allowInsecure: true) }
+                }
+                Button("取消", role: .cancel) { tvboxWarning = nil; pendingTVBox = nil }
+            } message: {
+                Text(tvboxWarning ?? "")
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
@@ -958,10 +974,19 @@ private struct VodImportSheet: View {
     }
 
     @MainActor
-    private func applyTVBox(_ raw: String, base: URL?) async {
+    private func applyTVBox(_ raw: String, base: URL?, allowInsecure: Bool = false) async {
         let outcome = VodTVBox.parse(raw, configBase: base, existing: store.sources)
         if let e = outcome.error {
             error = e
+            return
+        }
+
+        let insecure = outcome.maccms.filter { $0.base.lowercased().hasPrefix("http://") }.count
+            + outcome.js.filter { $0.rule.lowercased().hasPrefix("http://") }.count
+        if insecure > 0 && !allowInsecure {
+            pendingTVBox = (raw, base)
+            tvboxWarning = "配置里有 \(insecure) 个明文 http 源。系统 ATS 已收紧，"
+                + "API / 规则请求大概率会被拦截（JS 规则下载强制 HTTPS），这些源可能不可用。"
             return
         }
 
@@ -995,10 +1020,6 @@ private struct VodImportSheet: View {
         if !outcome.gaps.isEmpty {
             msg += "\n配置缺口：" + outcome.gaps.joined(separator: "；") + "。"
         }
-        let insecure = added.filter {
-            $0.base.lowercased().hasPrefix("http://")
-                || ($0.jsRule ?? "").lowercased().hasPrefix("http://")
-        }.count
         if insecure > 0 {
             msg += "\n警告：有 \(insecure) 个源是明文 http。系统 ATS 会拦截 API/规则请求"
                 + "（JS 规则下载强制 HTTPS），这些源大概率不可用；建议换 https 地址。"
