@@ -461,8 +461,11 @@ private struct VodSourceEditor: View {
                         .submitLabel(.next)
                         .onSubmit { focused = .base }
                 }
-                Section("接口地址") {
-                    TextField("https://example.test/api.php/provide/vod/", text: $base)
+                Section(source?.kind == .js ? "规则地址（.js，必须 HTTPS）" : "接口地址") {
+                    TextField(source?.kind == .js
+                              ? "https://example.test/rules/site.js"
+                              : "https://example.test/api.php/provide/vod/",
+                              text: $base)
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
