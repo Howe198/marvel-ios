@@ -1,0 +1,40 @@
+drpy 运行时第三方代码许可证
+================================
+
+来源仓库：https://github.com/hjdhnx/drpy-webpack
+固定 commit：b2e91c64b49f9db4e4210075ceec0c5a9d392c94
+版本：3.9.52beta3（20250801）
+许可证：MIT
+
+引入的文件（原样保存在 tools/drpy-vendor/，由 tools/build-drpy-runtime.mjs 生成到本目录）：
+  · dist/drpy-core-lite.min.js  → MarvelChecklist/Drpy/drpy-core-lite.global.js
+  · src/drpy2.min.js            → MarvelChecklist/Drpy/drpy2.global.js
+
+改写范围：只做 ESM → 全局脚本的机械替换（导出改 globalThis 赋值、删除 import 行），
+未改动业务逻辑、未压缩、未混淆、未新增网络行为。
+
+本目录其余两个文件（drpy-host.global.js / 本文件）由本仓库生成，不是上游代码。
+
+----------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2025 hjdhnx
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

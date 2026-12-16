@@ -57,6 +57,10 @@
 		A1B2C3D4E5F6000000D000BE /* DLNACast.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000000D0005A /* DLNACast.swift */; };
 		A1B2C3D4E5F60000E00002 /* VodTVBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000E00001 /* VodTVBox.swift */; };
 		A1B2C3D4E5F60000E00004 /* VodPerf.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000E00003 /* VodPerf.swift */; };
+		A1B2C3D4E5F60000F00002 /* VodJSRuleCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000F00001 /* VodJSRuleCache.swift */; };
+		A1B2C3D4E5F60000F00004 /* VodDrpyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000F00003 /* VodDrpyEngine.swift */; };
+		A1B2C3D4E5F60000F00006 /* VodJSSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000F00005 /* VodJSSource.swift */; };
+		A1B2C3D4E5F60000F00008 /* Drpy in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60000F00007 /* Drpy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -144,6 +148,10 @@
 		A1B2C3D4E5F6000000D0005A /* DLNACast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DLNACast.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000E00001 /* VodTVBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodTVBox.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60000E00003 /* VodPerf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodPerf.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000F00001 /* VodJSRuleCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodJSRuleCache.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000F00003 /* VodDrpyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodDrpyEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000F00005 /* VodJSSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VodJSSource.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60000F00007 /* Drpy */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Drpy; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000D0005B /* MarvelChecklist-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "MarvelChecklist-Bridging-Header.h"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -223,6 +231,10 @@
 				A1B2C3D4E5F6000000D0005A /* DLNACast.swift */,
 				A1B2C3D4E5F60000E00001 /* VodTVBox.swift */,
 				A1B2C3D4E5F60000E00003 /* VodPerf.swift */,
+				A1B2C3D4E5F60000F00005 /* VodJSSource.swift */,
+				A1B2C3D4E5F60000F00001 /* VodJSRuleCache.swift */,
+				A1B2C3D4E5F60000F00003 /* VodDrpyEngine.swift */,
+				A1B2C3D4E5F60000F00007 /* Drpy */,
 				A1B2C3D4E5F6000000D0005B /* MarvelChecklist-Bridging-Header.h */,
 				A1B2C3D4E5F6000000D0005C /* DLNA */,
 				A1B2C3D4E5F6000000000044 /* Info.plist */,
@@ -362,6 +374,7 @@
 			files = (
 				A1B2C3D4E5F6000000000010 /* AppData in Resources */,
 				A1B2C3D4E5F60000000002AA /* Assets.xcassets in Resources */,
+				A1B2C3D4E5F60000F00008 /* Drpy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -424,6 +437,9 @@
 		A1B2C3D4E5F6000000D000BE /* DLNACast.swift in Sources */,
 		A1B2C3D4E5F60000E00002 /* VodTVBox.swift in Sources */,
 		A1B2C3D4E5F60000E00004 /* VodPerf.swift in Sources */,
+				A1B2C3D4E5F60000F00006 /* VodJSSource.swift in Sources */,
+				A1B2C3D4E5F60000F00002 /* VodJSRuleCache.swift in Sources */,
+				A1B2C3D4E5F60000F00004 /* VodDrpyEngine.swift in Sources */,
 		A1B2C3D4E5F6000000AA0002 /* ScaledFont.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

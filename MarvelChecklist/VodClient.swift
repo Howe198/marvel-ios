@@ -33,7 +33,7 @@ enum VodSourceOrigin: String, Codable {
 }
 
 /// 源类型：MacCMS JSON 接口 / TVBox type=3 的 .js 规则源。
-/// JS 源在下一波 PR-B 接入引擎；PR-A 先导入为停用，不会被查询。
+/// JS 源由 VodDrpyEngine（PR-B）在本机 JavaScriptCore 里执行规则，口径见该文件头注释。
 enum VodSourceKind: String, Codable {
     case maccms
     case js
@@ -127,13 +127,13 @@ final class VodSourceStore: ObservableObject {
         return s
     }
 
-    /// 导入 TVBox 的 .js 规则源：先停用并写明原因，等 PR-B 引擎接入后再启用。
+    /// 导入 TVBox 的 .js 规则源：PR-B 起直接启用（引擎已接入）。
     /// 只增不减；去重由调用方（VodTVBox）按 jsRule 完成。
     @discardableResult
     func addJS(name: String, engine: String?, rule: String) -> VodSource {
         let s = VodSource(name: name, base: rule, status: .unknown,
-                          origin: .manual, isEnabled: false,
-                          disabledReason: "JS 引擎待接入", kind: .js,
+                          origin: .manual, isEnabled: true,
+                          disabledReason: nil, kind: .js,
                           jsRule: rule, jsEngine: engine)
         sources.append(s)
         save()
@@ -247,10 +247,22 @@ final class VodSourceStore: ObservableObject {
         guard let raw = UserDefaults.standard.data(forKey: Self.storageKey),
               let list = try? JSONDecoder().decode([VodSource].self, from: raw) else { return }
         // 上次退出时卡在「检测中」的，重启后复位为未检测，避免永远转圈。
+        var migrated = false
         sources = list.map { s in
             var c = s
             if c.status == .checking { c.status = .unknown }
+            // PR-B 一次性迁移：PR-A 把 JS 源导入成「JS 引擎待接入」停用态，
+            // 引擎接入后自动启用并清空原因，用户不用重新导入配置。
+            if c.kind == .js && c.disabledReason == "JS 引擎待接入" {
+                c.isEnabled = true
+                c.disabledReason = nil
+                migrated = true
+            }
             return c
+        }
+        if migrated {
+            saveVerified()
+            print("[VodSourceStore] 已启用 PR-A 导入的 JS 规则源（引擎已接入）")
         }
     }
 
@@ -613,11 +625,19 @@ final class VodClient {
         return data
     }
 
-    /// JS 源在 PR-A 只导入不查询；引擎接入前明确拒绝，避免把规则地址当 MacCMS 请求。
+    /// JS 源在 PR-B 起走 VodDrpyEngine；这里只给 MacCMS 链路用，防止把规则地址当接口请求。
     private func requireMacCMS(_ source: VodSource) throws {
         guard source.kind == .maccms else {
-            throw VodError.unsupported("JS 源引擎未接入")
+            throw VodError.unsupported("JS 源不走 MacCMS 接口")
         }
+    }
+
+    /// 添加/编辑时的检测：按源类型分流 —— MacCMS 发一次标准检索，JS 源跑一次规则 home()。
+    func check(source: VodSource) async -> VodStatus {
+        if source.kind == .js {
+            return await VodDrpyEngine.shared.check(source: source)
+        }
+        return await check(base: source.base)
     }
 
     /// 添加/编辑时的检测：发一次标准检索（wd=测试），能解析出 list（空数组也算）→ 可用。
@@ -644,6 +664,9 @@ final class VodClient {
     }
 
     func search(source: VodSource, title: String, fanout: TimeInterval? = nil) async throws -> [VodItem] {
+        if source.kind == .js {
+            return try await VodDrpyEngine.shared.search(source: source, title: title, timeout: fanout)
+        }
         try requireMacCMS(source)
         guard let url = Self.makeURL(base: source.base,
                                      params: ["ac": "detail", "wd": title, "pg": "1", "at": "json"]) else {
@@ -654,7 +677,15 @@ final class VodClient {
     }
 
     /// 最近更新：不带 wd 取详情接口的一页（MacCMS 的 ac=detail 无筛选时按入库顺序返回）。
+    /// JS 源：drpy2 没有「最近更新」环节，退化成首页分类的第一页（category(第一类, 1)）。
     func latest(source: VodSource, page: Int = 1) async throws -> [VodItem] {
+        if source.kind == .js {
+            let classes = try await VodDrpyEngine.shared.classes(source: source)
+            guard let first = classes.first else { return [] }
+            return try await VodDrpyEngine.shared.list(source: source,
+                                                       typeId: first.typeId,
+                                                       page: max(1, page))
+        }
         try requireMacCMS(source)
         guard let url = Self.makeURL(base: source.base,
                                      params: ["ac": "detail",
@@ -667,6 +698,11 @@ final class VodClient {
 
     /// 分类浏览：用该源自己的 type_id 取第 page 页（同名分类在不同源 id 不同，不能混用）。
     func list(source: VodSource, typeId: String, page: Int = 1) async throws -> [VodItem] {
+        if source.kind == .js {
+            return try await VodDrpyEngine.shared.list(source: source,
+                                                       typeId: typeId,
+                                                       page: max(1, page))
+        }
         try requireMacCMS(source)
         guard !typeId.isEmpty,
               let url = Self.makeURL(base: source.base,
@@ -680,6 +716,9 @@ final class VodClient {
 
     /// 分类清单：`ac=list` 的 class 数组。
     func classes(source: VodSource) async throws -> [VodClass] {
+        if source.kind == .js {
+            return try await VodDrpyEngine.shared.classes(source: source)
+        }
         try requireMacCMS(source)
         guard let url = Self.makeURL(base: source.base,
                                      params: ["ac": "list", "at": "json"]) else {
@@ -690,6 +729,9 @@ final class VodClient {
     }
 
     func detail(source: VodSource, vodId: String) async throws -> VodItem? {
+        if source.kind == .js {
+            return try await VodDrpyEngine.shared.detail(source: source, vodId: vodId)
+        }
         try requireMacCMS(source)
         guard !vodId.isEmpty,
               let url = Self.makeURL(base: source.base,

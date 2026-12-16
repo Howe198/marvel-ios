@@ -7,7 +7,7 @@ import Foundation
  *
  * 口径（2026-12-16 wan 定）：
  *   · type=1 且 api 是 MacCMS 形态 → 普通点播源，走既有导入管线；
- *   · type=3 且 api/ext 指向 .js 规则 → JS 源（引擎在 PR-B 接入），先导入为停用；
+ *   · type=3 且 api/ext 指向 .js 规则 → JS 源（PR-B 起直接在 App 内执行，规则按需下载缓存）；
  *   · api 以 csp_ 开头或带 jar → JAR 站点，跳过并计数；
  *   · lives / parses → 跳过并计数；
  *   · 其余 type / Python 规则 → 跳过并计数。

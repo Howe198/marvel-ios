@@ -219,9 +219,9 @@ struct VodSourcesView: View {
                         .lineLimit(2)
                         .textSelection(.enabled)
                 }
-                Text("JS 引擎待接入（PR-B）；接入前不参与查询。")
+                Text("JS 规则源：规则按需下载并缓存 6 小时，引擎随 App 内置（MIT drpy2），不联网加载引擎。")
                     .scaledFont(11)
-                    .foregroundColor(Theme.orange)
+                    .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -254,6 +254,13 @@ struct VodSourcesView: View {
                     }
                     Button("编辑") { route = .editor(s) }
                         .foregroundColor(Theme.sub)
+                    Button("检测") { check(s.id) }
+                        .foregroundColor(Theme.sub)
+                } else {
+                    if !s.isEnabled {
+                        Button("恢复启用") { store.setEnabled(id: s.id, enabled: true) }
+                            .foregroundColor(Theme.orange)
+                    }
                     Button("检测") { check(s.id) }
                         .foregroundColor(Theme.sub)
                 }
@@ -352,15 +359,17 @@ struct VodSourcesView: View {
         }
     }
 
-    /// 单源检测：先把状态置为「检测中」，回来后只在地址没被改过时写结果。
+    /// 单源检测：先把状态置为「检测中」，回来后只在源没被改过时写结果。
+    /// MacCMS 走接口探测，JS 源走规则引擎（VodClient.check(source:) 里分流）。
     private func check(_ id: String) {
         guard let s = store.source(id: id) else { return }
-        let base = s.base
+        let probe = s
         store.setStatus(id: id, status: .checking)
         Task {
-            let st = await VodClient.shared.check(base: base)
+            let st = await VodClient.shared.check(source: probe)
             await MainActor.run {
-                if store.source(id: id)?.base == base {
+                guard let now = store.source(id: id) else { return }
+                if now.base == probe.base && now.jsRule == probe.jsRule {
                     store.setStatus(id: id, status: st)
                 }
             }
@@ -646,7 +655,7 @@ private struct VodImportSheet: View {
                             Task { await importTVBoxLink() }
                         }
                         .disabled(busy || trimmed(tvboxLink).isEmpty)
-                        Text("解析 sites：type=1 MacCMS 直接导入并检测；type=3 的 .js 规则先导入为停用（引擎 PR-B 接入）；csp_/JAR、直播、解析和其他类型跳过并计数。")
+                        Text("解析 sites：type=1 MacCMS 直接导入并检测；type=3 的 .js 规则作为 JS 规则源导入并检测（规则按需下载缓存 6 小时）；csp_/JAR、直播、解析和其他类型跳过并计数。")
                             .scaledFont(11)
                             .foregroundColor(.secondary)
                     }
@@ -778,6 +787,7 @@ private struct VodImportSheet: View {
     }
 
     /// 导入后的逐个检测：限并发 3，状态仍由 VodStatus 如实显示。
+    /// MacCMS 与 JS 源都走 VodClient.check(source:)，由它按 kind 分流。
     @MainActor
     private func checkAll(_ added: [VodSource]) async {
         total = added.count
@@ -789,7 +799,7 @@ private struct VodImportSheet: View {
             while next < 3 && next < added.count {
                 let s = added[next]
                 group.addTask {
-                    let st = await VodClient.shared.check(base: s.base)
+                    let st = await VodClient.shared.check(source: s)
                     return (s.id, st)
                 }
                 next += 1
@@ -800,7 +810,7 @@ private struct VodImportSheet: View {
                 if next < added.count {
                     let s = added[next]
                     group.addTask {
-                        let st = await VodClient.shared.check(base: s.base)
+                        let st = await VodClient.shared.check(source: s)
                         return (s.id, st)
                     }
                     next += 1
@@ -866,13 +876,18 @@ private struct VodImportSheet: View {
         for entry in outcome.maccms {
             addedMac.append(store.add(name: entry.name, base: entry.base))
         }
+        var addedJS: [VodSource] = []
         for j in outcome.js {
-            store.addJS(name: j.name, engine: j.engine, rule: j.rule)
+            addedJS.append(store.addJS(name: j.name, engine: j.engine, rule: j.rule))
+        }
+        // 配置重新导入 = 规则文件可能已经更新：强制丢掉这批规则的缓存（TTL 之外再兜一层）
+        if !addedJS.isEmpty {
+            VodJSRuleCache.shared.invalidate(ruleURLs: addedJS.compactMap { $0.jsRule })
         }
 
         var parts: [String] = []
         parts.append("导入 MacCMS \(addedMac.count) 个")
-        parts.append("JS 源 \(outcome.js.count) 个（已停用，引擎 PR-B 接入）")
+        parts.append("JS 规则源 \(addedJS.count) 个")
         if outcome.skippedJar > 0 { parts.append("跳过 JAR \(outcome.skippedJar) 个") }
         if outcome.skippedLive > 0 { parts.append("跳过直播 \(outcome.skippedLive) 个") }
         if outcome.skippedParse > 0 { parts.append("跳过解析 \(outcome.skippedParse) 个") }
@@ -885,11 +900,12 @@ private struct VodImportSheet: View {
         }
         message = msg
 
-        guard !addedMac.isEmpty else {
-            message = msg + "\n没有新 MacCMS 源需要检测。"
+        let added = addedMac + addedJS
+        guard !added.isEmpty else {
+            message = msg + "\n没有新源需要检测。"
             return
         }
-        await checkAll(addedMac)
-        message = msg + "\nMacCMS 源检测已完成。"
+        await checkAll(added)
+        message = msg + "\nMacCMS 与 JS 源检测已完成。"
     }
 }
