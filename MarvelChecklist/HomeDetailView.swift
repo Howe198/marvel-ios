@@ -669,7 +669,7 @@ struct HomeDetailView: View {
     private var activeCandidateKey: String { activeCandidate?.item.id ?? "" }
 
     /// 详情返回的选集优先；没有详情 / 详情为空时退回列表线路（界面会标注）。
-    private func playableLines(for item: VodItem) -> (lines: [VodLine], dropped: Int) {
+    private func playableLines(for item: VodItem) -> (lines: [VodLine], dropped: Int, unresolved: Int) {
         let raw: [VodLine]
         if let d = detailItem, d.sourceId == item.sourceId, d.vodId == item.vodId,
            !d.lines.isEmpty {
@@ -824,6 +824,12 @@ struct HomeDetailView: View {
             let lines = clean.lines
             if clean.dropped > 0 {
                 Text("已忽略 \(clean.dropped) 个明确不可播的地址（非 m3u8/mp4 等媒体直链）。")
+                    .scaledFont(11)
+                    .foregroundColor(Theme.dimText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if clean.unresolved > 0 {
+                Text("\(clean.unresolved) 个地址不是明确直链，播放时会尝试 play() 解析；失败会明确提示。")
                     .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)

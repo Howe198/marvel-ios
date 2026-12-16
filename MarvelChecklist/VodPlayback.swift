@@ -54,10 +54,11 @@ enum VodPlaybackSupport {
         return !blockedExtensions.contains(url.pathExtension.lowercased())
     }
 
-    /// 过滤掉明确不可播的集，并返回丢弃数量（界面如实显示，不静默）。
-    static func sanitize(_ lines: [VodLine]) -> (lines: [VodLine], dropped: Int) {
+    /// 过滤掉明确不可播的集，并返回丢弃数量与「需要 play() 解析」的数量（界面如实显示，不静默）。
+    static func sanitize(_ lines: [VodLine]) -> (lines: [VodLine], dropped: Int, unresolved: Int) {
         var out: [VodLine] = []
         var dropped = 0
+        var unresolved = 0
         for line in lines {
             var eps: [VodEpisode] = []
             for ep in line.episodes {
@@ -65,13 +66,14 @@ enum VodPlaybackSupport {
                     dropped += 1
                     continue
                 }
+                if !isDirectMedia(u) { unresolved += 1 }
                 eps.append(ep)
             }
             if !eps.isEmpty {
                 out.append(VodLine(name: line.name, episodes: eps))
             }
         }
-        return (out, dropped)
+        return (out, dropped, unresolved)
     }
 }
 

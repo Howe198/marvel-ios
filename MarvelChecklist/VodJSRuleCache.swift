@@ -129,7 +129,8 @@ final class VodJSRuleCache {
             flightLock.unlock()
             return try await existing.value
         }
-        let task = Task { try await Self.download(url: url) }
+        // detached：一个调用方取消不应该把共享下载也取消（单飞的生命周期跟下载本身走）。
+        let task = Task.detached { try await Self.download(url: url) }
         inflight[key] = task
         flightLock.unlock()
 

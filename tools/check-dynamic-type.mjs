@@ -89,7 +89,7 @@ ok(missing.length === 0, `引用的 UUID 都有定义${missing.length ? '：' + 
 console.log('\n④ 试水 / 批次 1–6：固定字号递减，scaledFont 递增');
 ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的批次 0 试水标记仍在（批次 6 已把本文件其余 28 处一起换）');
 const scaledUse = countIn(/\.scaledFont\(/g);
-ok(scaledUse === 314, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45 + 批次 4 HomeDetailView 57 + 批次 5 VodTabView 51 + 批次 6 收尾 109 + TVBox / 源页提示 UI 8）`);
+ok(scaledUse === 316, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45 + 批次 4 HomeDetailView 58 + 批次 5 VodTabView 52 + 批次 6 收尾 109 + TVBox / 源页提示 UI 8）`);
 /* 代码里的 `.system(size:`（不含注释）：HEAD 301。批次 0 的 MineView −1、
  * ScaledFont 自身实现 +2（scaledFont(_:) 与 scaledFont(unscaled:) 各一行）、
  * 批次 1 的 ItemRowView −12、批次 2 的 WatchlistView −22 / ListDetailView −9、
@@ -277,7 +277,7 @@ console.log('\n⑪ 批次 4：HomeDetailView 全部跟随字号（53 处）');
 const homeCode = codeOf(read('HomeDetailView.swift'));
 ok(!/\.system\(size:/.test(homeCode), 'HomeDetailView 里 .system(size:) 字面量归零（53 处全换）');
 const homeScaled = (homeCode.match(/\.scaledFont\(/g) || []).length;
-ok(homeScaled === 57, `HomeDetailView 里 scaledFont ${homeScaled} 处（应为 57）`);
+ok(homeScaled === 58, `HomeDetailView 里 scaledFont ${homeScaled} 处（应为 58）`);
 ok((homeCode.match(/\.scaledFont\(11/g) || []).length >= 26, 'S7 的 26 处 10pt 已全变 scaledFont(11)');
 /* 同批次 2/3：全是字面量，一个 @ScaledMetric 都不该新引入 */
 ok(!/@ScaledMetric/.test(homeCode), '没有新引入 @ScaledMetric（全是字面量）');
@@ -301,7 +301,7 @@ console.log('\n⑫ 批次 5：VodTabView（含 VodItemDetailView）全部跟随�
 const vodCode5 = codeOf(read('VodTabView.swift'));
 ok(!/\.system\(size:/.test(vodCode5), 'VodTabView 里 .system(size:) 字面量归零（47 处全换）');
 const vodScaled = (vodCode5.match(/\.scaledFont\(/g) || []).length;
-ok(vodScaled === 51, `VodTabView 里 scaledFont ${vodScaled} 处（应为 51）`);
+ok(vodScaled === 52, `VodTabView 里 scaledFont ${vodScaled} 处（应为 52）`);
 ok((vodCode5.match(/\.scaledFont\(11/g) || []).length >= 22, 'S7 的 22 处 10pt 已全变 scaledFont(11)');
 /* 本批全是字面量，一个 @ScaledMetric 都不该新引入 */
 ok(!/@ScaledMetric/.test(vodCode5), '没有新引入 @ScaledMetric（全是字面量）');

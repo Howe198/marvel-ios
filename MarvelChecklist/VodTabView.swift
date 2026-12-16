@@ -453,7 +453,7 @@ struct VodItemDetailView: View {
     }
 
     /// 详情返回的选集优先；详情失败时退回列表线路，但界面会明确标注（不假装详情成功）。
-    private var displayLines: (lines: [VodLine], dropped: Int) {
+    private var displayLines: (lines: [VodLine], dropped: Int, unresolved: Int) {
         let base = (detailItem?.sourceId == current.sourceId && detailItem?.vodId == current.vodId
                     && !(detailItem?.lines.isEmpty ?? true)) ? detailItem!.lines : current.lines
         return VodPlaybackSupport.sanitize(base)
@@ -615,6 +615,12 @@ struct VodItemDetailView: View {
             let lines = clean.lines
             if clean.dropped > 0 {
                 Text("已忽略 \(clean.dropped) 个明确不可播的地址（非 m3u8/mp4 等媒体直链）。")
+                    .scaledFont(11)
+                    .foregroundColor(Theme.dimText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if clean.unresolved > 0 {
+                Text("\(clean.unresolved) 个地址不是明确直链，播放时会尝试 play() 解析；失败会明确提示。")
                     .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                     .fixedSize(horizontal: false, vertical: true)
