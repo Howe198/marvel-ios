@@ -40,6 +40,8 @@ final class VodJSRuleCache {
     private let flightLock = NSLock()
     /// 同一 URL 的下载单飞：并发调用共享同一个 Task。
     private var inflight: [String: Task<String, Error>] = [:]
+    /// 哪些源正在用 stale 规则（M1：界面要能如实提示，而不只是打日志）。
+    private var staleNames: [String: Date] = [:]
     /// 下载代次：invalidate 后旧代次的写盘结果直接丢弃（M1 失效竞态）。
     private var generations: [String: Int] = [:]
 
@@ -77,6 +79,22 @@ final class VodJSRuleCache {
             }
             throw Self.structured(error)
         }
+    }
+
+    /// 引擎回退到旧缓存时登记一次（按源名去重）。
+    func noteStale(sourceName: String) {
+        flightLock.lock()
+        staleNames[sourceName] = Date()
+        flightLock.unlock()
+    }
+
+    /// 取走并清空 stale 提示；点播源页打开时展示一次。
+    func takeStaleNotices() -> [String] {
+        flightLock.lock()
+        defer { flightLock.unlock() }
+        let names = staleNames.keys.sorted()
+        staleNames.removeAll()
+        return names
     }
 
     /// 配置重新导入时把这批规则强制作废，避免拿着旧规则跑新配置。

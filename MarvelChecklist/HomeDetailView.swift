@@ -38,6 +38,8 @@ struct HomeDetailView: View {
     @State private var playback: [SourcePlayback] = []
     @State private var playbackLoading = false
     @State private var playbackQueried = false
+    /// M7：加载中又点了强制刷新，不能丢；当前这轮结束后补跑一次。
+    @State private var pendingForceReload = false
     @State private var selectedSourceId: String?
     @State private var selectedVodId: String?
     @State private var selectedLine = 0
@@ -1072,7 +1074,10 @@ struct HomeDetailView: View {
     /// 逐源查询 + 片名归一化匹配。年份只用来在**同名多条**里收敛：
     /// 唯一最接近才自动选，并列/没有年份就把候选列出来让用户选。
     private func queryPlayback(force: Bool) async {
-        guard !playbackLoading else { return }
+        if playbackLoading {
+            if force { pendingForceReload = true }
+            return
+        }
         if !force && playbackQueried { return }
         playbackQueried = true
 
@@ -1117,6 +1122,10 @@ struct HomeDetailView: View {
             }
             selectedVodId = nil
             selectedLine = 0
+            if pendingForceReload {
+                pendingForceReload = false
+                Task { await queryPlayback(force: true) }
+            }
         }
     }
 

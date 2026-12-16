@@ -243,6 +243,7 @@ final class VodDrpyEngine {
         let rule = try await VodJSRuleCache.shared.load(ruleURL: ruleURL)
         if rule.stale {
             print("[VodDrpyEngine] 用的是旧缓存规则：\(source.name)")
+            VodJSRuleCache.shared.noteStale(sourceName: source.name)
         }
 
         // 规则对象缓存的 key 用**内容**哈希而不是 URL：TTL 到期重新下载后若规则文件变了，

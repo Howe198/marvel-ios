@@ -89,7 +89,7 @@ ok(missing.length === 0, `引用的 UUID 都有定义${missing.length ? '：' + 
 console.log('\n④ 试水 / 批次 1–6：固定字号递减，scaledFont 递增');
 ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的批次 0 试水标记仍在（批次 6 已把本文件其余 28 处一起换）');
 const scaledUse = countIn(/\.scaledFont\(/g);
-ok(scaledUse === 312, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45 + 批次 4 HomeDetailView 57 + 批次 5 VodTabView 51 + 批次 6 收尾 109 + TVBox 导入 UI 6）`);
+ok(scaledUse === 314, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45 + 批次 4 HomeDetailView 57 + 批次 5 VodTabView 51 + 批次 6 收尾 109 + TVBox / 源页提示 UI 8）`);
 /* 代码里的 `.system(size:`（不含注释）：HEAD 301。批次 0 的 MineView −1、
  * ScaledFont 自身实现 +2（scaledFont(_:) 与 scaledFont(unscaled:) 各一行）、
  * 批次 1 的 ItemRowView −12、批次 2 的 WatchlistView −22 / ListDetailView −9、

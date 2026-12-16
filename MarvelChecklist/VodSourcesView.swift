@@ -11,6 +11,10 @@ struct VodSourcesView: View {
     @State private var route: Route?
     @State private var pendingDelete: VodSource?
     @State private var showDeleteConfirm = false
+    /// M5：全部重检的有界并发任务；退出页面时取消，别让检测继续打源站。
+    @State private var recheckTask: Task<Void, Never>?
+    /// M1：哪些源这次用的是过期缓存（下载失败回退），如实提示。
+    @State private var staleNotice = ""
 
     private enum Route: Identifiable {
         case editor(VodSource?)
@@ -85,6 +89,14 @@ struct VodSourcesView: View {
         }
         /* 不在页面出现时自动同步：清单链接由用户自己配置，只有点「立即同步」才发请求。
          * 这既符合「App 不内置任何源地址」的口径，也避免每次进页面都打一次源站。 */
+        .task {
+            let names = VodJSRuleCache.shared.takeStaleNotices()
+            if !names.isEmpty {
+                staleNotice = "以下 JS 源本次用了过期规则缓存（下载失败回退）："
+                    + names.joined(separator: "、")
+            }
+        }
+        .onDisappear { recheckTask?.cancel() }
         .alert("删除这个点播源？", isPresented: $showDeleteConfirm) {
             Button("删除", role: .destructive) {
                 if let s = pendingDelete { store.remove(id: s.id) }
@@ -157,6 +169,18 @@ struct VodSourcesView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if !staleNotice.isEmpty {
+                Text(staleNotice)
+                    .scaledFont(11)
+                    .foregroundColor(Theme.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let err = store.lastWriteError, !err.isEmpty {
+                Text("本机保存失败：\(err)")
+                    .scaledFont(11)
+                    .foregroundColor(Theme.redText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text("已保存 \(store.sources.count) 个源" + (store.activeSources.count != store.sources.count ? "（启用 \(store.activeSources.count)）" : ""))
                 .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.text)
@@ -258,6 +282,8 @@ struct VodSourcesView: View {
                         Button("恢复启用") { store.setEnabled(id: s.id, enabled: true) }
                             .foregroundColor(Theme.orange)
                     }
+                    Button("编辑") { route = .editor(s) }
+                        .foregroundColor(Theme.sub)
                     Button("检测") { check(s.id) }
                         .foregroundColor(Theme.sub)
                 }
@@ -374,7 +400,30 @@ struct VodSourcesView: View {
     }
 
     private func recheckAll() {
-        for s in store.activeSources { check(s.id) }
+        recheckTask?.cancel()
+        let targets = store.activeSources
+        guard !targets.isEmpty else { return }
+        for s in targets { store.setStatus(id: s.id, status: .checking) }
+        recheckTask = Task { @MainActor in
+            await withTaskGroup(of: (String, VodStatus).self) { group in
+                var next = 0
+                while next < min(3, targets.count) {
+                    let s = targets[next]; next += 1
+                    group.addTask { (s.id, await VodClient.shared.check(source: s)) }
+                }
+                while let (id, status) = await group.next() {
+                    if Task.isCancelled {
+                        group.cancelAll()
+                        break
+                    }
+                    store.setStatus(id: id, status: status)
+                    if next < targets.count {
+                        let s = targets[next]; next += 1
+                        group.addTask { (s.id, await VodClient.shared.check(source: s)) }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -919,24 +968,27 @@ private struct VodImportSheet: View {
             addedMac.append(store.add(name: entry.name, base: entry.base))
         }
         var addedJS: [VodSource] = []
+        var updatedJS: [VodSource] = []
         for j in outcome.js {
-            addedJS.append(store.addJS(name: j.name, engine: j.engine, rule: j.rule))
+            let r = store.upsertJS(name: j.name, engine: j.engine, rule: j.rule)
+            if r.added { addedJS.append(r.source) } else { updatedJS.append(r.source) }
         }
-        // 配置重新导入 = 规则文件可能已经更新：强制丢掉这批规则的缓存（TTL 之外再兜一层）
-        if !addedJS.isEmpty {
-            VodJSRuleCache.shared.invalidate(ruleURLs: addedJS.compactMap { $0.jsRule })
+        // 配置重新导入 = 规则文件可能已经更新：强制丢掉这批规则的缓存（TTL 之外再兜一层）。
+        // M2：已存在的 JS 源也要作废，否则重新导入后仍跑旧规则。
+        if !outcome.js.isEmpty {
+            VodJSRuleCache.shared.invalidate(ruleURLs: outcome.js.map { $0.rule })
         }
 
         var parts: [String] = []
         parts.append("导入 MacCMS \(addedMac.count) 个")
-        parts.append("JS 规则源 \(addedJS.count) 个")
+        parts.append("JS 规则源新增 \(addedJS.count) 个 / 更新 \(updatedJS.count) 个")
         if outcome.skippedJar > 0 { parts.append("跳过 JAR \(outcome.skippedJar) 个") }
         if outcome.skippedLive > 0 { parts.append("跳过直播 \(outcome.skippedLive) 个") }
         if outcome.skippedParse > 0 { parts.append("跳过解析 \(outcome.skippedParse) 个") }
         if outcome.skippedOther > 0 { parts.append("跳过其他 \(outcome.skippedOther) 个") }
         if outcome.skippedDuplicate > 0 { parts.append("跳过重复 \(outcome.skippedDuplicate) 个") }
         if outcome.skippedRelative > 0 { parts.append("跳过相对路径 \(outcome.skippedRelative) 个") }
-        let added = addedMac + addedJS
+        let added = addedMac + addedJS + updatedJS
         var msg = "TVBox 配置：" + parts.joined(separator: "；") + "。"
         if !outcome.gaps.isEmpty {
             msg += "\n配置缺口：" + outcome.gaps.joined(separator: "；") + "。"

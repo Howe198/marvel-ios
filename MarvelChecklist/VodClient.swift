@@ -104,11 +104,15 @@ struct VodSource: Identifiable, Codable, Equatable {
 }
 
 /// 源配置的本地存储。**不要**把这个键加进 Archive：源不进存档互通。
+/// M4：UI 只在主线程读写；写盘失败回滚内存并给 lastWriteError，界面如实提示。
+@MainActor
 final class VodSourceStore: ObservableObject {
     static let shared = VodSourceStore()
     static let storageKey = "native_vod_sources_v1"
 
     @Published private(set) var sources: [VodSource] = []
+    /// 最近一次写盘失败的提示；成功后清空。
+    @Published private(set) var lastWriteError: String?
 
     /// 查询与计数只认启用的源；管理列表仍用全量 sources（要能看到被停用的源）。
     var activeSources: [VodSource] { sources.filter { $0.isEnabled } }
@@ -122,8 +126,14 @@ final class VodSourceStore: ObservableObject {
     @discardableResult
     func add(name: String, base: String) -> VodSource {
         let s = VodSource(name: name, base: base)
+        let snapshot = sources
         sources.append(s)
-        save()
+        guard saveVerified() else {
+            sources = snapshot
+            lastWriteError = "新增源保存失败，已回滚"
+            return s
+        }
+        lastWriteError = nil
         didMutate(id: nil)
         return s
     }
@@ -136,26 +146,85 @@ final class VodSourceStore: ObservableObject {
                           origin: .manual, isEnabled: true,
                           disabledReason: nil, kind: .js,
                           jsRule: rule, jsEngine: engine)
+        let snapshot = sources
         sources.append(s)
-        save()
+        guard saveVerified() else {
+            sources = snapshot
+            lastWriteError = "新增 JS 源保存失败，已回滚"
+            return s
+        }
+        lastWriteError = nil
         didMutate(id: nil)
         return s
     }
 
+    /// M2：重新导入同一份 TVBox 配置时，已存在的 JS 源要刷新名称 / 引擎 / 状态，
+    /// 而不是当成重复跳过（规则缓存由调用方 invalidate）。
+    @discardableResult
+    func upsertJS(name: String, engine: String?, rule: String) -> (source: VodSource, added: Bool) {
+        let key = VodImport.normalize(rule)
+        if let i = sources.firstIndex(where: {
+            $0.kind == .js && VodImport.normalize($0.jsRule ?? $0.base) == key
+        }) {
+            let snapshot = sources
+            if !name.isEmpty { sources[i].name = name }
+            sources[i].base = rule
+            sources[i].jsRule = rule
+            sources[i].jsEngine = engine
+            sources[i].status = .unknown
+            sources[i].checkedAt = nil
+            guard saveVerified() else {
+                sources = snapshot
+                lastWriteError = "更新 JS 源保存失败，已回滚"
+                return (sources[i], false)
+            }
+            lastWriteError = nil
+            let id = sources[i].id
+            didMutate(id: id)
+            return (sources[i], false)
+        }
+        return (addJS(name: name, engine: engine, rule: rule), true)
+    }
+
     func update(id: String, name: String, base: String) {
         guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        let snapshot = sources
+        let oldRule = sources[i].jsRule
         sources[i].name = name
         sources[i].base = base
+        // M5：JS 源也允许编辑；编辑的就是规则地址，base 与 jsRule 必须同步。
+        if sources[i].kind == .js { sources[i].jsRule = base }
         // 地址变了，旧状态不再可信；由调用方重新检测
         sources[i].status = .unknown
         sources[i].checkedAt = nil
-        save()
+        guard saveVerified() else {
+            sources = snapshot
+            lastWriteError = "编辑源保存失败，已回滚"
+            return
+        }
+        lastWriteError = nil
+        if sources[i].kind == .js {
+            var rules: [String] = [base]
+            if let oldRule, oldRule != base { rules.append(oldRule) }
+            VodJSRuleCache.shared.invalidate(ruleURLs: rules)
+        }
         didMutate(id: id)
     }
 
     func remove(id: String) {
+        let snapshot = sources
+        let rule = sources.first(where: { $0.id == id })?.jsRule
         sources.removeAll { $0.id == id }
-        save()
+        guard saveVerified() else {
+            sources = snapshot
+            lastWriteError = "删除源失败，已回滚"
+            return
+        }
+        lastWriteError = nil
+        // L3：删源时把对应规则缓存一起清掉，避免 Caches 里留下孤儿文件。
+        if let rule, !rule.isEmpty {
+            VodJSRuleCache.shared.invalidate(ruleURLs: [rule])
+        }
         didMutate(id: id)
     }
 
@@ -167,19 +236,31 @@ final class VodSourceStore: ObservableObject {
 
     func setStatus(id: String, status: VodStatus) {
         guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        let snapshot = sources
         sources[i].status = status
         if status != .checking {
             sources[i].checkedAt = Int(Date().timeIntervalSince1970 * 1000)
         }
-        saveVerified()
+        if !saveVerified() {
+            sources = snapshot
+            lastWriteError = "保存检测状态失败，已回滚"
+        } else {
+            lastWriteError = nil
+        }
     }
 
     /// 启停一个源。停用不删除；恢复启用时清空停用原因。
     func setEnabled(id: String, enabled: Bool, reason: String? = nil) {
         guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        let snapshot = sources
         sources[i].isEnabled = enabled
         sources[i].disabledReason = enabled ? nil : reason
-        saveVerified()
+        guard saveVerified() else {
+            sources = snapshot
+            lastWriteError = "启停源保存失败，已回滚"
+            return
+        }
+        lastWriteError = nil
         didMutate(id: id)
     }
 
@@ -189,12 +270,18 @@ final class VodSourceStore: ObservableObject {
     func convertToManual(id: String) {
         guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
         guard sources[i].origin == .subscription else { return }
+        let snapshot = sources
         sources[i].origin = .manual
         if sources[i].disabledReason == "清单已移除" {
             sources[i].isEnabled = true
             sources[i].disabledReason = nil
         }
-        saveVerified()
+        guard saveVerified() else {
+            sources = snapshot
+            lastWriteError = "转为手动源保存失败，已回滚"
+            return
+        }
+        lastWriteError = nil
         didMutate(id: id)
     }
 
@@ -250,8 +337,10 @@ final class VodSourceStore: ObservableObject {
         sources = merged
         guard saveVerified() else {
             sources = snapshot
+            lastWriteError = "订阅合并保存失败，已回滚"
             return nil
         }
+        lastWriteError = nil
         didMutate(id: nil)
         return (added, updated, disabled)
     }

@@ -211,6 +211,14 @@ check('detail() 返回 m3u8 直链（vod_play_from / vod_play_url）',
   !!detailObj && Array.isArray(detailObj.list) && detailObj.list.length === 1 &&
   String(detailObj.list[0].vod_play_url).includes('https://cdn.example.test/1.m3u8') &&
   detailObj.list[0].vod_play_from === '线路一');
+let playObj = null;
+try {
+  playObj = JSON.parse(ctx.__DRPY__.play('线路一', 'https://cdn.example.test/1.m3u8', []));
+} catch {}
+check('play(flag, id, flags) 返回可解析 JSON 且带 url',
+  !!playObj && typeof playObj.url === 'string' &&
+  playObj.url.includes('https://cdn.example.test/1.m3u8'),
+  playObj ? JSON.stringify(playObj) : '');
 
 say('');
 say('C2. 宿主 req 形态（drpy2 的 request() 读 res.content / res.headers）');
@@ -349,6 +357,16 @@ check('req 走统一网络护栏（http(s) + 私网/loopback 拦截）',
   /VodNetGuard\.rejection\(for: url, requireHTTPS: false\)/.test(engine) &&
   /scheme == "http" \|\| scheme == "https"/.test(source) &&
   /isPrivateIPv4|isPrivateIPv6/.test(source));
+check('SSRF：覆盖 loopback / RFC1918 / 链路本地 / IPv6 本地地址',
+  /a == 127/.test(source) && /a == 10/.test(source) && /a == 192 && b == 168/.test(source) &&
+  /169 && b == 254/.test(source) && /fe80/.test(source) && /fc00::\/7/.test(source));
+check('规则下载强制 HTTPS（含重定向逐跳）',
+  /requireHTTPS: true/.test(cache) && /willPerformHTTPRedirection/.test(source));
+check('超时/取消不是假装：有 timeout 错误与 CancellationError 路径',
+  /VodJSError\.timeout/.test(engine) && /CancellationError/.test(engine) &&
+  /discard\(rt, sourceId:/.test(engine));
+check('缓存失效：内容哈希 + 下载代次 + stale 上限',
+  /sha256/.test(cache) && /generation/.test(cache) && /ruleStaleTTL/.test(source));
 check('req 响应上限 8MB', /maxResponseBytes = 8 \* 1024 \* 1024/.test(source) &&
   /VodJSLimits\.maxResponseBytes/.test(engine));
 check('网络层用 ephemeral 会话', /URLSessionConfiguration\.ephemeral/.test(source));
