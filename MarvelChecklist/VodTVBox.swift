@@ -132,6 +132,11 @@ enum VodTVBox {
                 continue
             }
 
+            guard let type else {
+                out.skippedOther += 1
+                continue
+            }
+
             switch type {
             case 1:
                 guard isMacCMS(api) else { out.skippedOther += 1; continue }
