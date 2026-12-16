@@ -29,7 +29,7 @@ ok(!/alignment: \.bottom/.test(large), '大行没有底部对齐');
 
 /* 2. 一列连续文字：信息 → footer，间距 5pt */
 ok(/HStack\(alignment: \.top, spacing: 15\)/.test(large), '海报与文字列顶对齐');
-ok(/VStack\(alignment: \.leading, spacing: 5\) \{\s*\n\s*openArea \{ infoColumn \}/.test(row), '信息列间距 5pt');
+ok(/VStack\(alignment: \.leading, spacing: 5\) \{\s*\n\s*HStack\(alignment: \.top, spacing: 8\)/.test(row), '信息列间距 5pt');
 ok(/if hasFooter \{ footer \}/.test(large), 'footer 紧跟信息列（同一 VStack）');
 ok(!/\.padding\(\.leading, posterW \+ 15\)/.test(row), 'footer 不再用 leading padding 模拟第二列');
 ok(!/\.padding\(\.top, 8\)/.test(row), 'footer 不再额外加 8pt 顶间距');
@@ -46,7 +46,7 @@ ok(/if !introText\.isEmpty \{/.test(row), '无简介不渲染整段（不留空�
 ok(/if !reasonText\.isEmpty \{/.test(row), '无理由不渲染理由段');
 
 /* 5. 展开独立命中：footer 不在任何详情热区里，详情 push 交给列表页 */
-ok(row.indexOf('openArea { infoColumn }') < row.indexOf('if hasFooter { footer }'), '展开按钮不在 detail 热区里');
+ok(row.search(/openArea \{\s*\n\s*infoLines/) < row.indexOf('if hasFooter { footer }'), '展开按钮不在 detail 热区里');
 ok(/navigationDestination\(isPresented: detailPresented\)/.test(list), '详情 destination 在清单页（行被回收也不丢）');
 
 /* 6. 小行结构不动 */

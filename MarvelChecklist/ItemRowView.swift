@@ -111,7 +111,9 @@ struct ItemRowView: View {
 
     private var epDone: Int {
         guard epTotal > 0 else { return 0 }
-        return progress.episodeStats(storageKey, item.id, seasons: seasons).done
+        /* 修复 1（2026-12-16）：整部已看（行尾打勾）时显示总集数，如 6/6。
+         * 派生口径，不写逐集记录 —— 取消打勾后回到打勾前的逐集进度。 */
+        return progress.effectiveEpisodeStats(storageKey, item.id, seasons: seasons).done
     }
 
     /// 有真实季集数据才显示集数行；「我的片单」里没有季集的老条目就只显示「剧集」形态。
@@ -185,18 +187,22 @@ struct ItemRowView: View {
 
     // MARK: - 文字列
 
-    /// 标题 → 年份·类型·片长 → 季集 → 已看进度 → 评分+必看/选看。
-    /// 大行与小行共用这一份，只有间距不同（大行 5pt）。推荐理由/简介接在它后面，同属一列。
-    private var infoColumn: some View {
+    /// 片名（长片名 2 行）。
+    /// 修复 2（2026-12-16）：标题是**唯一需要避让右上「>」/ 打勾圈**的一行，
+    /// 其余文字（元信息 / 季集 / 已看集数 / 评分 / 简介）不再为右上控件让出整列宽度。
+    private var titleText: some View {
+        Text(item.title)
+            .scaledFont(unscaled: titleSize, weight: .medium)
+            .foregroundColor(done ? Theme.dimText : Theme.text)
+            .lineLimit(2)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// 标题以下的信息行：年份·类型·片长 → 季集 → 已看进度 → 评分+必看/选看。
+    /// 大行与小行共用，只有间距不同（大行 5pt）。
+    private var infoLines: some View {
         VStack(alignment: .leading, spacing: large ? 5 : 3) {
-            /* 长片名（「复仇者联盟4：终局之战（加码臻享版）」）2 行显示：
-             * 不截成一行、也不缩字号硬塞；大行再补 fixedSize 让两行都排得下。 */
-            Text(item.title)
-                .scaledFont(unscaled: titleSize, weight: .medium)
-                .foregroundColor(done ? Theme.dimText : Theme.text)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
             if !item.metaBase.isEmpty {
                 Text(item.metaBase)
                     .scaledFont(unscaled: metaSize)
@@ -223,6 +229,15 @@ struct ItemRowView: View {
                     tierBadge
                 }
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 小行的整列文字（标题 + 信息行）；大行拆成 titleLine / infoLines 两段，见 largeRow。
+    private var infoColumn: some View {
+        VStack(alignment: .leading, spacing: large ? 5 : 3) {
+            titleText
+            infoLines
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -291,7 +306,6 @@ struct ItemRowView: View {
                 HStack(alignment: .center, spacing: 11) {
                     poster
                     infoColumn
-                    Spacer(minLength: 4)
                     chevron
                 }
                 .contentShape(Rectangle())
@@ -305,20 +319,33 @@ struct ItemRowView: View {
 
     /// 大行：海报 + **一列连续文字**（信息 → 推荐理由 → 简介），全部顶对齐、间距 5pt。
     /// 卡片高 = max(海报 168, 文字列高)：不写 minHeight，列里也没有任何往下推的 Spacer。
+    ///
+    /// 修复 2（2026-12-16）：原来「>」和打勾圈与整列文字并排，HStack 里的 Spacer 与
+    /// 撑满宽度的文字列平分剩余空间，导致简介提前换行、右上控件下方留出整列空白。
+    /// 现在只有**标题行**与两个右上控件并排，其余文字 / 简介横向用满卡片可用宽度；
+    /// 打勾圈仍是独立按钮（点圆圈只打卡、点其它区域进详情，口径不变）。
     private var largeRow: some View {
-        HStack(alignment: .top, spacing: 8) {
-            HStack(alignment: .top, spacing: 15) {
-                openArea { poster }
+        HStack(alignment: .top, spacing: 15) {
+            openArea { poster }
 
-                VStack(alignment: .leading, spacing: 5) {
-                    openArea { infoColumn }
-                        .accessibilityIdentifier("item-detail-link")
-                    if hasFooter { footer }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .top, spacing: 8) {
+                    openArea {
+                        titleText
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("item-detail-link")
+                    openArea { chevron }
+                    checkCircle
                 }
+                openArea {
+                    infoLines
+                        .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("item-detail-link")
+                if hasFooter { footer }
             }
-            Spacer(minLength: 4)
-            openArea { chevron }
-            checkCircle
         }
     }
 

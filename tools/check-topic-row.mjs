@@ -31,7 +31,7 @@ check(!/UserDefaults/.test(row), 'ItemRowView 不碰 UserDefaults');
 
 /* 2. 展开按钮不在任何详情热区里：小行唯一一个 NavigationLink 只包小行内容，
  *    大行的 footer 跟在「文字列」按钮后面（按钮不含 footer，展开才拿得到点击） */
-const iDetail = row.indexOf('openArea { infoColumn }');
+const iDetail = row.search(/openArea \{\s*\n\s*infoLines/);
 const iFooterInCol = row.indexOf('if hasFooter { footer }');
 check(iDetail > 0 && iFooterInCol > iDetail, 'footer 排在「文字列」热区之后（独立命中）');
 check(/\n\s*if hasFooter \{ footer \}\n/.test(row), 'footer 只在大行列里渲染一次');
@@ -52,7 +52,7 @@ check(/parts\.append\("豆瓣 " \+ RateText\.one\(item\.d\)\)/.test(row), '模�
 /* 6. 顶格紧排：大行是一列连续文字（信息 → 理由 → 简介），不再用 minHeight 把列撑到海报高 */
 check(/HStack\(alignment: \.top, spacing: 15\)/.test(row), '大行右列顶对齐');
 check(!/\.frame\(\s*minHeight/.test(row), '大行不再用 frame(minHeight:) 撑高（第八批返工：那正是空白的根因）');
-check(/VStack\(alignment: \.leading, spacing: 5\) \{\s*\n\s*openArea \{ infoColumn \}[\s\S]{0,200}if hasFooter \{ footer \}/.test(row), 'footer 在同一个 VStack 里紧跟文字列（顺序最后 ≠ 贴底）');
+check(/VStack\(alignment: \.leading, spacing: 5\) \{\s*\n\s*HStack\(alignment: \.top, spacing: 8\)[\s\S]{0,1200}if hasFooter \{ footer \}/.test(row), 'footer 在同一个 VStack 里紧跟文字热区（顺序最后 ≠ 贴底）');
 check(/VStack\(alignment: \.leading, spacing: 5\) \{\s*\n\s*if !reasonText\.isEmpty/.test(row), '推荐理由/简介统一 5pt 间距');
 check(!/footer\s*\n\s*\.padding\(\.leading, posterW \+ 15\)/.test(row), 'footer 不再靠 leading padding 模拟第二列');
 

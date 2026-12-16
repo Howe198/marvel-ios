@@ -17,8 +17,8 @@ console.log("ItemRowView 的点击分区");
 ok(count(src, "toggle()") === 3 && count(src, "introOpen.toggle()") === 1,
    "toggle() 只有打卡 1 处调用 + 1 处定义（另 1 处是简介展开）");
 ok(count(src, "NavigationLink {") === 1, "只有小行还走 NavigationLink（大行改按钮回调）");
-ok(count(src, 'accessibilityIdentifier("item-detail-link")') === 2, "小行 / 大行各一个 item-detail-link（每行仍只有一个）");
-ok(count(src, "openArea {") === 3, "大行三处热区都走 openArea（海报 / 文字 / chevron）");
+ok(count(src, 'accessibilityIdentifier("item-detail-link")') === 3, "小行 1 + 大行标题行 / 信息行各 1（同一行多个热区，都进详情）");
+ok(count(src, "openArea {") === 4, "大行热区都走 openArea（海报 / 标题 / 信息行 / chevron）");
 ok(/var onOpen: \(\(\) -> Void\)\? = nil/.test(src), "大行进详情走 onOpen 回调（destination 挂在列表页）");
 
 const btnIdx = src.indexOf('accessibilityIdentifier("item-check-circle")');

@@ -204,8 +204,9 @@ ok(/\.scaledFont\(12\)/.test(rowCode) && /\.scaledFont\(11, weight: \.medium\)/.
 /* 热区：min 形式，不跟着字号缩小 */
 ok(/\.frame\(minWidth: 44, minHeight: 44\)/.test(rowCode), '打卡热区 min 44×44');
 ok(!/\.frame\(width: 44, height: 44\)/.test(rowCode), '打卡热区不再写死 44×44');
-/* 三热区划分与 onOpen 回调未动（这是全 App 的交互范本） */
-ok((rowCode.match(/openArea \{/g) || []).length === 3, '三热区划分未动（海报 / 文字列 / chevron）');
+/* 热区划分与 onOpen 回调未动（这是全 App 的交互范本）；
+ * 修复 2 把大行「文字列」拆成标题行 / 信息行两个热区（简介横向用满宽度），故为 4 处。 */
+ok((rowCode.match(/openArea \{/g) || []).length === 4, '热区划分未动（海报 / 标题 / 信息行 / chevron）');
 ok(/var onOpen: \(\(\) -> Void\)\? = nil/.test(rowCode), '大行的 onOpen 回调未动');
 ok((rowCode.match(/NavigationLink \{/g) || []).length === 1, '仍只有小行走 NavigationLink');
 /* S7 已收尾：93 处 10pt 全部并入对应批次 —— 批次 2 WatchlistView 7 / 批次 3 HotView 19 /

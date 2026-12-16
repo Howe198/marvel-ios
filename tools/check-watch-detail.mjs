@@ -23,7 +23,7 @@ const check = (name, ok, extra) => {
 say('清单详情（p11 已修，回归核对）');
 check('小行是 NavigationLink 进 HomeDetailView', /private var smallRow[\s\S]*?NavigationLink \{\s*HomeDetailView\(item: item, listKey: storageKey\)/.test(itemRow));
 check('打卡圆点与 NavigationLink 是兄弟节点', /NavigationLink \{[\s\S]*?\.accessibilityIdentifier\("item-detail-link"\)[\s\S]*?\n\s*checkCircle/.test(itemRow));
-check('大行 openArea 仍只包海报/文字/chevron', /openArea \{ poster \}/.test(itemRow) && /openArea \{ infoColumn \}/.test(itemRow));
+check('大行 openArea 仍只包海报/标题/信息行/chevron', /openArea \{ poster \}/.test(itemRow) && /openArea \{\s*\n\s*titleText/.test(itemRow) && /openArea \{\s*\n\s*infoLines/.test(itemRow));
 
 say('\n我的片单 WatchRow');
 check('内容块是 NavigationLink', /NavigationLink \{\s*detail\s*\} label: \{/.test(watchView));
