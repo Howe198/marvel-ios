@@ -965,6 +965,8 @@ struct HomeDetailView: View {
             playbackLoading = true
             playError = ""
         }
+        let perf = VodPerf.begin("detail.queryPlayback",
+                                 meta: "sources=\(sources.count) force=\(force)")
         let results = await VodClient.shared.searchAll(sources: sources, title: title, force: force)
         let key = MatchKey.norm(title)
         let targetYear = Self.firstYear(year)
@@ -975,6 +977,8 @@ struct HomeDetailView: View {
             if ranked.isEmpty && r.error == nil { return nil }
             return SourcePlayback(source: r.source, candidates: ranked, error: r.error)
         }
+        VodPerf.end(perf, extra: "sourcesWithCandidates=\(mapped.filter { !$0.candidates.isEmpty }.count) "
+            + "errors=\(mapped.filter { $0.error != nil }.count)")
 
         await MainActor.run {
             playback = mapped

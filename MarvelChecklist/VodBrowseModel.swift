@@ -157,20 +157,26 @@ final class VodBrowseModel: ObservableObject {
         latestLoaded = true
         guard !sources.isEmpty else { return }
 
+        let perf = VodPerf.begin("browse.latest", meta: "sources=\(sources.count)")
         latestTask = Task { [weak self] in
             var raw: [VodItem] = []
             for s in sources {
                 if Task.isCancelled { break }
+                let one = VodPerf.begin("browse.latest.source", meta: "source=\(s.name)")
+                var got = 0
                 do {
                     let items = try await VodClient.shared.latest(source: s, page: 1)
+                    got = items.count
                     raw.append(contentsOf: items)
                     self?.latest = VodMerge.merge(raw)
                 } catch {
                     self?.latestErrors.append("\(s.name)：\(error.localizedDescription)")
                 }
                 self?.latestDone += 1
+                VodPerf.end(one, extra: "items=\(got) done=\(self?.latestDone ?? 0)")
             }
             self?.latestLoading = false
+            VodPerf.end(perf, extra: "errors=\(self?.latestErrors.count ?? 0)")
         }
     }
 
@@ -186,13 +192,17 @@ final class VodBrowseModel: ObservableObject {
         categoriesLoaded = true
         guard !sources.isEmpty else { return }
 
+        let perf = VodPerf.begin("browse.categories", meta: "sources=\(sources.count)")
         Task { [weak self] in
             var order: [String] = []
             var byName: [String: [VodClass]] = [:]
             for s in sources {
                 if Task.isCancelled { break }
+                let one = VodPerf.begin("browse.categories.source", meta: "source=\(s.name)")
+                var got = 0
                 do {
                     let list = try await VodClient.shared.classes(source: s)
+                    got = list.count
                     for c in list {
                         let k = MatchKey.norm(c.name)
                         guard !k.isEmpty else { continue }
@@ -202,15 +212,18 @@ final class VodBrowseModel: ObservableObject {
                         }
                         byName[k]?.append(c)
                     }
+                    // 先到先显示：每个源回来后立刻重算 chip，不等全部源。
+                    self?.categories = order.compactMap { k in
+                        guard let refs = byName[k], let first = refs.first else { return nil }
+                        return VodCategoryChip(name: first.name, refs: refs)
+                    }
                 } catch {
                     self?.categoryErrors.append("\(s.name)：\(error.localizedDescription)")
                 }
-            }
-            self?.categories = order.compactMap { k in
-                guard let refs = byName[k], let first = refs.first else { return nil }
-                return VodCategoryChip(name: first.name, refs: refs)
+                VodPerf.end(one, extra: "classes=\(got)")
             }
             self?.categoriesLoading = false
+            VodPerf.end(perf, extra: "categories=\(self?.categories.count ?? 0) errors=\(self?.categoryErrors.count ?? 0)")
         }
     }
 
@@ -250,14 +263,22 @@ final class VodBrowseModel: ObservableObject {
         categoryLoading = true
         categoryDone = 0
         categoryTotal = refs.count
+        let perf = VodPerf.begin("browse.categoryPage",
+                                 meta: "refs=\(refs.count) page=\(page)")
         categoryTask = Task { [weak self] in
             var fresh = 0
             for ref in refs {
                 if Task.isCancelled { break }
+                let one = VodPerf.begin("browse.categoryPage.source",
+                                        meta: "source=\(byId[ref.sourceId]?.name ?? ref.sourceId) type=\(ref.typeId)")
                 let cacheKey = "\(ref.sourceId)|\(ref.typeId)|\(page)"
-                if let cached = self?.pageCache[cacheKey] {
-                    self?.categoryRaw.append(contentsOf: cached)
-                    fresh += cached.count
+                var got = 0
+                var cached = false
+                if let hit = self?.pageCache[cacheKey] {
+                    self?.categoryRaw.append(contentsOf: hit)
+                    fresh += hit.count
+                    got = hit.count
+                    cached = true
                 } else if let src = byId[ref.sourceId] {
                     do {
                         let items = try await VodClient.shared.list(source: src,
@@ -266,18 +287,21 @@ final class VodBrowseModel: ObservableObject {
                         self?.pageCache[cacheKey] = items
                         self?.categoryRaw.append(contentsOf: items)
                         fresh += items.count
+                        got = items.count
                     } catch {
                         self?.categoryErrors.append("\(src.name)：\(error.localizedDescription)")
                     }
                 }
                 self?.categoryItems = VodMerge.merge(self?.categoryRaw ?? [])
                 self?.categoryDone += 1
+                VodPerf.end(one, extra: "items=\(got) cached=\(cached)")
             }
             self?.categoryPage = page
             self?.categoryLoadedPages = page
             // 这一页没有任何新条目 = 到底了；有就继续允许「加载更多」，不猜总数。
             self?.categoryCanLoadMore = fresh > 0
             self?.categoryLoading = false
+            VodPerf.end(perf, extra: "items=\(self?.categoryItems.count ?? 0) errors=\(self?.categoryErrors.count ?? 0)")
         }
     }
 
@@ -299,11 +323,15 @@ final class VodBrowseModel: ObservableObject {
             return
         }
 
+        let perf = VodPerf.begin("browse.search", meta: "sources=\(sources.count)")
         searchTask = Task { [weak self] in
             for s in sources {
                 if Task.isCancelled { return }
+                let one = VodPerf.begin("browse.search.source", meta: "source=\(s.name)")
+                var got = 0
                 do {
                     let items = try await VodClient.shared.search(source: s, title: q)
+                    got = items.count
                     if !items.isEmpty {
                         self?.searchGroups.append(VodSearchGroup(sourceId: s.id,
                                                                  sourceName: s.name,
@@ -313,9 +341,11 @@ final class VodBrowseModel: ObservableObject {
                     self?.searchErrors.append("\(s.name)：\(error.localizedDescription)")
                 }
                 self?.searchDone += 1
+                VodPerf.end(one, extra: "items=\(got) done=\(self?.searchDone ?? 0)")
             }
             self?.searching = false
             self?.searchFinished = true
+            VodPerf.end(perf, extra: "groups=\(self?.searchGroups.count ?? 0) errors=\(self?.searchErrors.count ?? 0)")
         }
     }
 
