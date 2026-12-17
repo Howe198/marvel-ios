@@ -44,6 +44,7 @@ check('订阅设置损坏也隔离', /StorageRepair\.quarantine\(key: Self\.stor
   /storageBlocked = true/.test(vod));
 check('UI 报错 + 重试/放弃', /progress\.loadError/.test(mine) && /watchlist\.retryLoad/.test(mine) &&
   /store\.loadError/.test(sources) && /sub\.retryLoad/.test(sources));
+check('UI 只用 Theme 里存在的颜色成员', !/Theme\.accent/.test(mine + sources));
 
 say('');
 say('H-k / H-l 坏数据不崩');

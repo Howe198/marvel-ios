@@ -121,7 +121,7 @@ struct MineView: View {
             HStack(spacing: 12) {
                 Button("重试读取", action: retry)
                     .scaledFont(11, weight: .semibold)
-                    .foregroundColor(Theme.accent)
+                    .foregroundColor(Theme.orange)
                 if blocked {
                     Button("放弃损坏数据", role: .destructive, action: discard)
                         .scaledFont(11)

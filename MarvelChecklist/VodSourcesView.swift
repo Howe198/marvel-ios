@@ -190,7 +190,7 @@ struct VodSourcesView: View {
                     HStack(spacing: 10) {
                         Button("重试读取") { store.retryLoad() }
                             .scaledFont(11, weight: .semibold)
-                            .foregroundColor(Theme.accent)
+                            .foregroundColor(Theme.orange)
                         if store.storageBlocked {
                             Button("放弃损坏数据", role: .destructive) { store.discardCorruptData() }
                                 .scaledFont(11)
@@ -211,7 +211,7 @@ struct VodSourcesView: View {
                     HStack(spacing: 10) {
                         Button("重试读取订阅设置") { sub.retryLoad() }
                             .scaledFont(11, weight: .semibold)
-                            .foregroundColor(Theme.accent)
+                            .foregroundColor(Theme.orange)
                         Button("放弃损坏数据", role: .destructive) { sub.discardCorruptData() }
                             .scaledFont(11)
                     }
