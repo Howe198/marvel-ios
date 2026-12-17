@@ -947,7 +947,8 @@ struct HotView: View {
         }
         reviewSeq += 1
         let seq = reviewSeq
-        let prev = Dictionary(uniqueKeysWithValues: reviews.map { ($0.id, $0) })
+        // H-l：重复 id 不能让 Dictionary 初始化直接 trap；保留第一条。
+        let prev = Dictionary(reviews.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var rows: [ReviewRow] = movie.pool.prefix(6).map { it in
             let keep = prev[it.id]
             return ReviewRow(id: it.id, title: it.title, rate: it.rate, kind: it.kind,

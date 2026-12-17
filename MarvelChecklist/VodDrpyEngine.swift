@@ -290,7 +290,9 @@ final class VodDrpyEngine {
             defer {
                 self.stateLock.lock()
                 rt.busy = max(0, rt.busy - 1)
-                rt.deadline = nil
+                // H-a：已被作废的 runtime 保留「已过期」的 deadline，
+                // 不能让僵尸 JS 在 defer 后重新拿到放行资格。
+                if !rt.retired { rt.deadline = nil }
                 self.stateLock.unlock()
                 inv.done.signal()
             }
@@ -329,8 +331,11 @@ final class VodDrpyEngine {
                 }
                 if Date() >= queueDeadline {
                     print("[VodDrpyEngine] 排队超过 \(Int(limit))s：\(source.name) op=\(name)")
+                    // 排队超时也要作废并取消：否则排到队之后还会真的执行一次。
+                    self?.discard(rt, sourceId: source.id)
                     inv.resume(.failure(VodJSError.timeout(
                         "JS 引擎排队超过 \(Int(limit)) 秒（\(source.name)）")))
+                    inv.cancel()
                     return
                 }
             }
@@ -403,7 +408,9 @@ final class VodDrpyEngine {
             runtimeOrder.removeAll { $0 == sourceId }
         }
         rt.retired = true
-        rt.deadline = nil
+        // H-a：设成过去时间而不是 nil。performRequest 对过期 deadline 一律拒绝，
+        // 这样超时/取消后旧 JS 再调 req() 不会继续发请求。
+        rt.deadline = .distantPast
         stateLock.unlock()
     }
 
@@ -580,7 +587,20 @@ final class VodDrpyEngine {
         if let reason = VodNetGuard.rejection(for: url, requireHTTPS: false) {
             return Self.requestFailure(reason)
         }
-        if let rt, let deadline = rt.deadline, Date() >= deadline {
+        // H-a：没有活动 runtime、已作废、或 deadline 已过，一律拒绝。
+        // 旧实现 rt/deadline 为 nil 时直接放行，僵尸 JS 会无限发请求。
+        guard let rt else {
+            return Self.requestFailure("规则上下文已失效")
+        }
+        stateLock.lock()
+        let retired = rt.retired
+        let deadline = rt.deadline
+        stateLock.unlock()
+        guard !retired, let deadline, Date() < deadline else {
+            return Self.requestFailure("规则上下文已失效或执行已超时")
+        }
+        let remaining = deadline.timeIntervalSinceNow
+        guard remaining > 0.05 else {
             return Self.requestFailure("规则执行已到截止时间")
         }
 
@@ -598,8 +618,10 @@ final class VodDrpyEngine {
         var req = URLRequest(url: url)
         // drpy 的 timeout 单位是毫秒（rule.timeout 默认 5000）
         let rawTimeout = (opts["timeout"] as? NSNumber)?.doubleValue ?? 0
-        let timeout = min(max(rawTimeout > 0 ? rawTimeout / 1000 : VodJSLimits.requestTimeout, 1),
-                          VodJSLimits.maxCallTimeout)
+        let configured = min(max(rawTimeout > 0 ? rawTimeout / 1000 : VodJSLimits.requestTimeout, 1),
+                             VodJSLimits.maxCallTimeout)
+        // H-a：请求超时不能超过本次 JS 调用剩余预算，否则外层已判超时、底层还在拉。
+        let timeout = min(configured, max(0.2, remaining))
         req.httpMethod = method
 
         // H2：限制头数量与长度，并剔掉由 URLSession 自己管理的头。
@@ -642,7 +664,7 @@ final class VodDrpyEngine {
 
         let box = ResponseBox()
         let done = DispatchSemaphore(value: 0)
-        Task.detached {
+        let fetchTask = Task.detached {
             do {
                 let resp = try await VodHTTP.fetch(req,
                                                    timeout: timeout,
@@ -671,8 +693,10 @@ final class VodDrpyEngine {
             done.signal()
         }
 
-        // 上限再多给 2 秒：别让 req 自己拖到外层超时才收尾（外层超时会作废整个 JSContext）
+        // 上限再多给 2 秒：别让 req 自己拖到外层超时才收尾（外层超时会作废整个 JSContext）。
+        // 等待超时要把底层 fetch 一起取消，否则僵尸 JS 的请求还会继续跑。
         if done.wait(timeout: .now() + timeout + 2) == .timedOut {
+            fetchTask.cancel()
             return Self.requestFailure("请求超时（\(Int(timeout)) 秒）")
         }
         return box.payload

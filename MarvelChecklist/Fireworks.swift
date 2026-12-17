@@ -21,13 +21,16 @@ struct FireworksOverlay: View {
     let origin: CGPoint
 
     @State private var start = Date()
+    /// H-j：烟花只在真正触发后跑一轮；跑完把 TimelineView 停掉，不能 60fps 常驻。
+    @State private var finished = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 一轮的总时长（径向 980 + 下落 240 + 余烬 1200 + 余量）
     private static let duration: Double = 1.9
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: false)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0,
+                                paused: reduceMotion || finished || generation == 0)) { timeline in
             Canvas { ctx, size in
                 let t = timeline.date.timeIntervalSince(start)
                 guard t >= 0, t <= Self.duration else { return }
@@ -36,9 +39,18 @@ struct FireworksOverlay: View {
             .allowsHitTesting(false)
             .ignoresSafeArea()
         }
-        .onChange(of: generation) { _, _ in start = Date() }
-        .onAppear { start = Date() }
-        .opacity(reduceMotion ? 0 : 1)
+        .task(id: generation) {
+            guard generation > 0, !reduceMotion else {
+                finished = true
+                return
+            }
+            start = Date()
+            finished = false
+            try? await Task.sleep(nanoseconds: UInt64((Self.duration + 0.1) * 1_000_000_000))
+            if !Task.isCancelled { finished = true }
+        }
+        // 减少动态效果 / 从未触发：整层透明，也不启动动画时钟。
+        .opacity(reduceMotion || generation == 0 ? 0 : 1)
     }
 
     private func draw(ctx: inout GraphicsContext, size: CGSize, t: Double) {

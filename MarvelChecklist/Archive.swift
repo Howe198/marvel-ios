@@ -187,6 +187,9 @@ enum Archive {
         return out.string(from: d)
     }
 
+    /// 2100-01-01 的毫秒时间戳；超过就视为坏值，不参与统计/日期计算。
+    static let maxTimestampMs = 4_102_444_800_000
+
     /* ---------- 清洗（对应 archive.js 的 clean* 系列） ---------- */
     private static func safeKey(_ k: String) -> Bool {
         !k.isEmpty && k.count <= 80 && k != "__proto__" && k != "constructor" && k != "prototype"
@@ -200,10 +203,11 @@ enum Archive {
             if let b = v as? Bool, b { out[k] = 1; continue }
             let n: Int?
             if let i = v as? Int { n = i }
-            else if let d = v as? Double { n = Int(d) }
+            // H-k：Double 1e100 直接 Int(d) 会 trap；只有能精确转成 Int 且在合理时间戳内才收。
+            else if let d = v as? Double { n = Int(exactly: d) }
             else if let s = v as? String { n = Int(s) }
             else { n = nil }
-            if let n, n > 0 { out[k] = n }
+            if let n, n > 0, n <= Self.maxTimestampMs { out[k] = n }
         }
         return out
     }
@@ -240,10 +244,29 @@ enum Archive {
                   let title = it["title"] as? String, !title.isEmpty, title.count <= 200 else { continue }
             var copy: [String: Any] = [:]
             for (k, v) in it where safeKey(k) {
+                if k == "seasons" {
+                    // H-k：条目自带的 seasons 也要过上限，不能原样吃进内存。
+                    let ss = cleanItemSeasons(v)
+                    if !ss.isEmpty { copy[k] = ss }
+                    continue
+                }
                 if let str = v as? String, str.count > 4000 { continue }
                 copy[k] = v
             }
             out.append(copy)
+        }
+        return out
+    }
+
+    /// 单条目的季集清洗：最多 200 季，季号 1...999，集数 0...9999。
+    private static func cleanItemSeasons(_ raw: Any?) -> [[String: Int]] {
+        guard let arr = raw as? [[String: Any]], !arr.isEmpty else { return [] }
+        var out: [[String: Int]] = []
+        for x in arr.prefix(200) {
+            let n = (x["n"] as? NSNumber)?.intValue ?? 0
+            let eps = (x["eps"] as? NSNumber)?.intValue ?? 0
+            guard n >= 1, n <= 999 else { continue }
+            out.append(["n": n, "eps": (eps >= 0 && eps <= 9999) ? eps : 0])
         }
         return out
     }

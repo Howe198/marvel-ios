@@ -73,7 +73,8 @@ function swiftCleanTsMap(raw) {
     const v = raw[k];
     if (v === true) { out[k] = 1; return; }
     const n = typeof v === 'number' ? Math.trunc(v) : (typeof v === 'string' ? Number(v) : NaN);
-    if (Number.isFinite(n) && n > 0) out[k] = n;
+    // 与 Swift 的 Int(exactly:) + maxTimestampMs 对齐：1e100 / 超 2100 年都不收。
+    if (Number.isFinite(n) && Number.isSafeInteger(n) && n > 0 && n <= 4102444800000) out[k] = n;
   });
   return out;
 }
@@ -263,6 +264,11 @@ check('字符串数字保留', sD.str === 999);
 const sSeason = (swiftClean.seasons['annual25_tv_v1'] || {})[tv.items[0].id] || [];
 const mSeason = ((miniClean['annual25_tv_v1'] || {}).seasons || {})[tv.items[0].id] || [];
 check('季集清洗一致', JSON.stringify(sSeason) === JSON.stringify(mSeason), JSON.stringify(sSeason));
+
+// H-k：1e100 直接 Int(d) 会 trap；Swift 侧改用 Int(exactly:) + 2100 年上限。
+const overflowDone = swiftCleanTsMap({ huge: 1e100, future: 4102444800001, ok: TS });
+check('Double 溢出 / 超上限时间戳被丢弃', !('huge' in overflowDone) && !('future' in overflowDone));
+check('正常时间戳仍保留', overflowDone.ok === TS);
 
 /* ---------- 方向 4：合并语义 ---------- */
 say('');

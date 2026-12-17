@@ -42,6 +42,7 @@ struct MineView: View {
 
                 ScrollView {
                     LazyVStack(spacing: 12) {
+                        storageHealthCard
                         statsCard
                         monthCard
                         recentCard
@@ -81,6 +82,57 @@ struct MineView: View {
                 Alert(title: Text(a.title), message: Text(a.message), dismissButton: .default(Text("好")))
             }
         }
+    }
+
+    // MARK: - F1 存储健康
+
+    /// 损坏数据时如实报错，并提供「重试读取 / 放弃损坏数据」；未处理前 save 已被暂停。
+    @ViewBuilder private var storageHealthCard: some View {
+        if progress.loadError != nil || watchlist.loadError != nil {
+            Card(title: "本机数据需要处理", sub: "损坏的存储已暂停写入，原始数据已隔离备份") {
+                if let e = progress.loadError {
+                    healthRow("打卡进度", e, blocked: progress.storageBlocked,
+                              retry: { progress.retryLoad() },
+                              discard: { progress.discardCorruptData() },
+                              dismiss: { progress.retryLoad() })
+                }
+                if let e = watchlist.loadError {
+                    healthRow("我的片单", e, blocked: watchlist.storageBlocked,
+                              retry: { watchlist.retryLoad() },
+                              discard: { watchlist.discardCorruptData() },
+                              dismiss: { watchlist.clearLoadWarning() })
+                }
+            }
+        }
+    }
+
+    private func healthRow(_ title: String, _ message: String, blocked: Bool,
+                           retry: @escaping () -> Void,
+                           discard: @escaping () -> Void,
+                           dismiss: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .scaledFont(12, weight: .semibold)
+                .foregroundColor(Theme.text)
+            Text(message)
+                .scaledFont(11)
+                .foregroundColor(Theme.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Button("重试读取", action: retry)
+                    .scaledFont(11, weight: .semibold)
+                    .foregroundColor(Theme.orange)
+                if blocked {
+                    Button("放弃损坏数据", role: .destructive, action: discard)
+                        .scaledFont(11)
+                } else {
+                    Button("知道了", action: dismiss)
+                        .scaledFont(11)
+                        .foregroundColor(Theme.dimText)
+                }
+            }
+        }
+        .padding(.top, 4)
     }
 
     // MARK: - 统计
@@ -456,6 +508,23 @@ struct MineView: View {
     }
 
     private func export() {
+        // H-m：本机数据没读全 / 清单为空时禁止导出，避免把残缺存档当完整备份。
+        if let e = progress.loadError {
+            alert = AlertText(title: "无法导出", message: "打卡进度未正常读取：\(e)")
+            return
+        }
+        if let e = watchlist.loadError {
+            alert = AlertText(title: "无法导出", message: "我的片单未正常读取：\(e)")
+            return
+        }
+        if let e = store.loadError {
+            alert = AlertText(title: "无法导出", message: "清单数据未正常加载：\(e)")
+            return
+        }
+        guard !store.lists.isEmpty else {
+            alert = AlertText(title: "无法导出", message: "清单数据没有加载出来，导出的存档会是空的。请重启后再试。")
+            return
+        }
         guard let data = Archive.export(progress, lists: store.lists) else {
             alert = AlertText(title: "导出失败", message: "存档序列化失败")
             return
@@ -516,6 +585,12 @@ struct MineView: View {
 
     private func apply(_ mode: String) {
         guard let p = pending else { return }
+        // F1：本机存储损坏且写盘已暂停时，导入写不进去；先让用户处理，别假装成功。
+        if progress.storageBlocked || watchlist.storageBlocked {
+            alert = AlertText(title: "无法导入",
+                              message: "本机存储损坏，写入已暂停。请先在上一张卡片里重试读取或放弃损坏数据。")
+            return
+        }
         importMode = mode
         // 先拍快照，写完没落盘就整份恢复 —— 半份存档比导入失败更糟（archive.js 同一处理）
         let snapDone = progress.done, snapSting = progress.sting
@@ -545,10 +620,24 @@ struct MineView: View {
         /* 落盘校验：写完从 UserDefaults 重新解码，和内存逐项比。
          * 旧实现拿 payload 和刚 replaceAll 过的同一份内存字典比，恒等，永远不会回滚；
          * merge 分支更是完全没校验。两条路径都必须真的读回磁盘。 */
-        guard progress.persistedMatchesMemory() else {
+        let progressOK = progress.persistedMatchesMemory()
+        let watchOK = !p.itemsPresent || watchlist.persistedMatchesMemory()
+        guard progressOK && watchOK else {
+            // H-n：回滚后必须再读盘复查；两边都校验，不只校验 Progress。
             progress.replaceAll(done: snapDone, sting: snapSting, eps: snapEps, seasons: snapSeasons)
             if p.itemsPresent { watchlist.restore(snapWatch) }
-            alert = AlertText(title: "导入失败", message: "本机记录已恢复，未受影响。")
+            let recovered = progress.persistedMatchesMemory()
+                && (!p.itemsPresent || watchlist.persistedMatchesMemory())
+            if recovered {
+                alert = AlertText(title: "导入失败", message: "本机记录已恢复，未受影响。")
+            } else {
+                let keys = writeRollbackSnapshot(progress: (snapDone, snapSting, snapEps, snapSeasons),
+                                                 watch: snapWatch)
+                alert = AlertText(title: "导入失败，回滚也未确认",
+                                  message: "本机存储可能异常。已把导入前的快照写入本机"
+                                    + (keys.isEmpty ? "（快照写入失败）" : "（\(keys.joined(separator: "、"))）")
+                                    + "，请不要继续覆盖，先导出备份或重启 App。")
+            }
             return
         }
 
@@ -556,6 +645,27 @@ struct MineView: View {
         pending = nil
         alert = AlertText(title: mode == "replace" ? "已覆盖" : "已合并",
                           message: name + "\n" + Archive.preview(p).joined(separator: " · "))
+    }
+
+    /// H-n：回滚后仍然对不上时，把导入前快照另存一份，至少不让数据凭空消失。
+    private func writeRollbackSnapshot(progress snap: ([String: [String: Int]],
+                                                       [String: [String: Int]],
+                                                       [String: [String: [String: Int]]],
+                                                       [String: [String: [[String: Int]]]]),
+                                       watch: [WatchlistStore.Entry]) -> [String] {
+        var keys: [String] = []
+        let obj: [String: Any] = ["done": snap.0, "sting": snap.1, "eps": snap.2, "seasons": snap.3]
+        if let data = try? JSONSerialization.data(withJSONObject: obj, options: []) {
+            let key = "native_import_rollback_progress"
+            UserDefaults.standard.set(data, forKey: key)
+            if UserDefaults.standard.data(forKey: key) != nil { keys.append(key) }
+        }
+        if let data = try? JSONEncoder().encode(watch) {
+            let key = "native_import_rollback_watchlist"
+            UserDefaults.standard.set(data, forKey: key)
+            if UserDefaults.standard.data(forKey: key) != nil { keys.append(key) }
+        }
+        return keys
     }
 
     // MARK: - 徽章
