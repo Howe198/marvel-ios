@@ -27,6 +27,7 @@ const OFFLINE = [
   'check-continue-watching',
   'check-update-alert',
   'check-what-to-watch',
+  'check-storage',
   'check-a11y',
   'check-uitest-seed',
   'check-dynamic-type',

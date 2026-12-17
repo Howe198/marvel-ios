@@ -92,6 +92,8 @@ check('约四成长拖尾', /seed < 0\.38/.test(fw));
 check('有爆点闪光', /flash/.test(fw));
 check('有「减少动态效果」开关', /accessibilityReduceMotion/.test(fw));
 check('不接手势（不阻塞勾选）', /allowsHitTesting\(false\)/.test(fw));
+check('H-j：跑完一轮后 TimelineView 自动 paused', /paused: reduceMotion \|\| finished/.test(fw) &&
+  /@State private var finished = true/.test(fw) && /finished = true/.test(fw));
 
 say('');
 say(bad ? '✗ 有 ' + bad + ' 项不通过' : '✓ 必看/选看与烟花口径通过');

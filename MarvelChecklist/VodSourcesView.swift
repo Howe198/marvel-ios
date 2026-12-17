@@ -181,6 +181,42 @@ struct VodSourcesView: View {
                     .foregroundColor(Theme.redText)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let err = store.loadError {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(err)
+                        .scaledFont(11)
+                        .foregroundColor(Theme.redText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        Button("重试读取") { store.retryLoad() }
+                            .scaledFont(11, weight: .semibold)
+                            .foregroundColor(Theme.accent)
+                        if store.storageBlocked {
+                            Button("放弃损坏数据", role: .destructive) { store.discardCorruptData() }
+                                .scaledFont(11)
+                        } else {
+                            Button("知道了") { store.clearLoadWarning() }
+                                .scaledFont(11)
+                                .foregroundColor(Theme.dimText)
+                        }
+                    }
+                }
+            }
+            if let err = sub.loadError {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(err)
+                        .scaledFont(11)
+                        .foregroundColor(Theme.redText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        Button("重试读取订阅设置") { sub.retryLoad() }
+                            .scaledFont(11, weight: .semibold)
+                            .foregroundColor(Theme.accent)
+                        Button("放弃损坏数据", role: .destructive) { sub.discardCorruptData() }
+                            .scaledFont(11)
+                    }
+                }
+            }
             Text("已保存 \(store.sources.count) 个源" + (store.activeSources.count != store.sources.count ? "（启用 \(store.activeSources.count)）" : ""))
                 .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.text)

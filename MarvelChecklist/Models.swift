@@ -195,8 +195,15 @@ enum SeasonMath {
         return out.sorted { $0.n < $1.n }
     }
 
+    /// H-k：饱和加法。坏数据里的 eps 再大也不会把 Int 加溢出崩掉。
     static func total(_ raw: [[String: Int]]) -> Int {
-        norm(raw).reduce(0) { $0 + $1.eps }
+        var sum = 0
+        for s in norm(raw) {
+            let (next, overflow) = sum.addingReportingOverflow(max(0, s.eps))
+            if overflow { return Int.max / 2 }
+            sum = next
+        }
+        return sum
     }
 
     static func seasonEps(_ raw: [[String: Int]], _ season: Int) -> Int {
@@ -209,20 +216,27 @@ enum SeasonMath {
     static func label(_ raw: [[String: Int]]) -> String {
         let ss = norm(raw)
         guard !ss.isEmpty else { return "" }
-        let total = ss.reduce(0) { $0 + $1.eps }
-        return ss.count == 1 ? "1 季 · \(total) 集" : "\(ss.count) 季 · \(total) 集"
+        let count = total(raw)
+        return ss.count == 1 ? "1 季 · \(count) 集" : "\(ss.count) 季 · \(count) 集"
     }
 
+    /// H-k：按 map 的键计数，不逐集循环。坏 seasons 写 9999 集也不会卡住主线程。
     static func stats(_ raw: [[String: Int]], _ map: [String: Int]) -> (total: Int, bySeason: [Int: Int]) {
+        let seasons = norm(raw)
         var bySeason: [Int: Int] = [:]
+        var epsBySeason: [Int: Int] = [:]
+        for s in seasons {
+            bySeason[s.n] = 0
+            epsBySeason[s.n] = s.eps
+        }
         var total = 0
-        for s in norm(raw) {
-            var c = 0
-            if s.eps > 0 {
-                for e in 1...s.eps where map[epKey(s.n, e)] != nil { c += 1 }
-            }
-            bySeason[s.n] = c
-            total += c
+        for (key, _) in map {
+            let parts = key.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2,
+                  let s = Int(parts[0]), let e = Int(parts[1]),
+                  let limit = epsBySeason[s], e >= 1, e <= limit else { continue }
+            bySeason[s, default: 0] += 1
+            total += 1
         }
         return (total, bySeason)
     }

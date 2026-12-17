@@ -14,6 +14,17 @@ import Combine
 enum VodStatus: String, Codable {
     case unknown, checking, ok, unreachable, invalid
 
+    /// F1：未知 rawValue 不 throw，降级为 .unknown，避免一个新状态把整份配置判死。
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = VodStatus(rawValue: raw) ?? .unknown
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
+
     var text: String {
         switch self {
         case .unknown: return "未检测"
@@ -29,6 +40,16 @@ enum VodSourceOrigin: String, Codable {
     case manual
     case subscription
 
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = VodSourceOrigin(rawValue: raw) ?? .manual
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
+
     var text: String { self == .subscription ? "订阅" : "手动" }
 }
 
@@ -37,6 +58,16 @@ enum VodSourceOrigin: String, Codable {
 enum VodSourceKind: String, Codable {
     case maccms
     case js
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = VodSourceKind(rawValue: raw) ?? .maccms
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
 
     var text: String { self == .js ? "JS 源" : "MacCMS" }
 }
@@ -113,6 +144,9 @@ final class VodSourceStore: ObservableObject {
     @Published private(set) var sources: [VodSource] = []
     /// 最近一次写盘失败的提示；成功后清空。
     @Published private(set) var lastWriteError: String?
+    /// F1：配置损坏时暂停写盘并报错。
+    @Published private(set) var loadError: String?
+    @Published private(set) var storageBlocked = false
 
     /// 查询与计数只认启用的源；管理列表仍用全量 sources（要能看到被停用的源）。
     var activeSources: [VodSource] { sources.filter { $0.isEnabled } }
@@ -346,8 +380,23 @@ final class VodSourceStore: ObservableObject {
     }
 
     private func load() {
-        guard let raw = UserDefaults.standard.data(forKey: Self.storageKey),
-              let list = try? JSONDecoder().decode([VodSource].self, from: raw) else { return }
+        guard let raw = UserDefaults.standard.data(forKey: Self.storageKey) else { return }
+        let decoded = StorageRepair.lossyArray(VodSource.self, from: raw)
+        if decoded.fatal {
+            let backup = StorageRepair.quarantine(key: Self.storageKey, raw: raw)
+            storageBlocked = true
+            loadError = "本机点播源配置损坏，已暂停写入以免覆盖。"
+                + (backup.map { "原始数据备份在 \($0)。" } ?? "备份失败，请先不要操作。")
+            return
+        }
+        let list = decoded.items
+        storageBlocked = false
+        if decoded.dropped > 0 {
+            _ = StorageRepair.quarantine(key: Self.storageKey, raw: raw)
+            loadError = "有 \(decoded.dropped) 个点播源损坏，已跳过；原始数据已隔离备份。"
+        } else {
+            loadError = nil
+        }
         // 上次退出时卡在「检测中」的，重启后复位为未检测，避免永远转圈。
         var migrated = false
         sources = list.map { s in
@@ -369,12 +418,34 @@ final class VodSourceStore: ObservableObject {
     }
 
     private func save() {
+        guard !storageBlocked else { return }
         saveVerified()
+    }
+
+    func retryLoad() {
+        storageBlocked = false
+        loadError = nil
+        load()
+    }
+
+    func discardCorruptData() {
+        StorageRepair.discardCorrupt(key: Self.storageKey)
+        sources = []
+        storageBlocked = false
+        loadError = nil
+        lastWriteError = nil
+    }
+
+    /// 局部损坏只是警告（可写）；用户确认后收起提示，不删数据。
+    func clearLoadWarning() {
+        if !storageBlocked { loadError = nil }
     }
 
     /// 写盘后读回校验：重读 UserDefaults 与内存逐项比对，不一致就回滚到写前快照。
     @discardableResult
     private func saveVerified() -> Bool {
+        // F1：损坏数据未处理前，任何路径都不许写盘。
+        guard !storageBlocked else { return false }
         guard let raw = try? JSONEncoder().encode(sources) else { return false }
         let old = UserDefaults.standard.data(forKey: Self.storageKey)
         UserDefaults.standard.set(raw, forKey: Self.storageKey)
@@ -401,6 +472,38 @@ struct VodSubscriptionSettings: Codable, Equatable {
     var lastModified: String?
     var lastSyncedAt: Int?
     var lastError: String?
+
+    init(url: String, etag: String?, lastModified: String?,
+         lastSyncedAt: Int?, lastError: String?) {
+        self.url = url
+        self.etag = etag
+        self.lastModified = lastModified
+        self.lastSyncedAt = lastSyncedAt
+        self.lastError = lastError
+    }
+
+    /// F1：字段缺省不 throw，避免以后加字段把旧设置整份判损坏。
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        etag = try c.decodeIfPresent(String.self, forKey: .etag)
+        lastModified = try c.decodeIfPresent(String.self, forKey: .lastModified)
+        lastSyncedAt = try c.decodeIfPresent(Int.self, forKey: .lastSyncedAt)
+        lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(url, forKey: .url)
+        try c.encodeIfPresent(etag, forKey: .etag)
+        try c.encodeIfPresent(lastModified, forKey: .lastModified)
+        try c.encodeIfPresent(lastSyncedAt, forKey: .lastSyncedAt)
+        try c.encodeIfPresent(lastError, forKey: .lastError)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case url, etag, lastModified, lastSyncedAt, lastError
+    }
 }
 
 /* 订阅链接指向的清单由用户自己维护；App 只按链接同步，不内置任何源地址。
@@ -412,6 +515,9 @@ final class VodSubscriptionStore: ObservableObject {
 
     @Published private(set) var settings: VodSubscriptionSettings
     @Published private(set) var syncing = false
+    /// F1：订阅设置损坏时暂停写盘并报错。
+    @Published private(set) var loadError: String?
+    @Published private(set) var storageBlocked = false
 
     private enum SyncOutcome {
         case ok(added: Int, updated: Int, disabled: Int, etag: String?, lastModified: String?)
@@ -420,7 +526,9 @@ final class VodSubscriptionStore: ObservableObject {
     }
 
     private init() {
-        settings = Self.load()
+        settings = VodSubscriptionSettings(url: "", etag: nil, lastModified: nil,
+                                           lastSyncedAt: nil, lastError: nil)
+        load()
     }
 
     // MARK: 设置
@@ -535,17 +643,39 @@ final class VodSubscriptionStore: ObservableObject {
 
     // MARK: 落盘
 
-    private static func load() -> VodSubscriptionSettings {
-        guard let raw = UserDefaults.standard.data(forKey: storageKey),
-              let decoded = try? JSONDecoder().decode(VodSubscriptionSettings.self, from: raw) else {
+    private func load() {
+        guard let raw = UserDefaults.standard.data(forKey: Self.storageKey) else {
             // 首次使用必须由用户自己填清单链接：App 不内置任何默认订阅地址。
-            return VodSubscriptionSettings(url: "", etag: nil, lastModified: nil,
-                                           lastSyncedAt: nil, lastError: nil)
+            return
         }
-        return decoded
+        guard let decoded = try? JSONDecoder().decode(VodSubscriptionSettings.self, from: raw) else {
+            let backup = StorageRepair.quarantine(key: Self.storageKey, raw: raw)
+            storageBlocked = true
+            loadError = "本机订阅设置损坏，已暂停写入以免覆盖。"
+                + (backup.map { "原始数据备份在 \($0)。" } ?? "备份失败，请先不要操作。")
+            return
+        }
+        settings = decoded
+        storageBlocked = false
+        loadError = nil
+    }
+
+    func retryLoad() {
+        storageBlocked = false
+        loadError = nil
+        load()
+    }
+
+    func discardCorruptData() {
+        StorageRepair.discardCorrupt(key: Self.storageKey)
+        settings = VodSubscriptionSettings(url: "", etag: nil, lastModified: nil,
+                                           lastSyncedAt: nil, lastError: nil)
+        storageBlocked = false
+        loadError = nil
     }
 
     private func save() {
+        guard !storageBlocked else { return }
         guard let data = try? JSONEncoder().encode(settings) else { return }
         UserDefaults.standard.set(data, forKey: Self.storageKey)
     }

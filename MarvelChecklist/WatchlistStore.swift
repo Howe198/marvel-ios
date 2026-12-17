@@ -41,9 +41,55 @@ final class WatchlistStore: ObservableObject {
         var seasons: [[String: Int]]?
 
         var isSeries: Bool { type.contains("剧集") }
+
+        init(id: String, title: String, type: String, year: String, en: String,
+             min: Int?, d: String, intro: String, note: String, cover: String,
+             coverRemote: String, added: Int, doubanId: String, seasons: [[String: Int]]?) {
+            self.id = id
+            self.title = title
+            self.type = type
+            self.year = year
+            self.en = en
+            self.min = min
+            self.d = d
+            self.intro = intro
+            self.note = note
+            self.cover = cover
+            self.coverRemote = coverRemote
+            self.added = added
+            self.doubanId = doubanId
+            self.seasons = seasons
+        }
+
+        /// F1：老/坏存档少字段时不再整条 throw。除 id/title 外全部 decodeIfPresent + 默认值。
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            title = try c.decode(String.self, forKey: .title)
+            type = try c.decodeIfPresent(String.self, forKey: .type) ?? ""
+            year = try c.decodeIfPresent(String.self, forKey: .year) ?? ""
+            en = try c.decodeIfPresent(String.self, forKey: .en) ?? ""
+            min = try c.decodeIfPresent(Int.self, forKey: .min)
+            d = try c.decodeIfPresent(String.self, forKey: .d) ?? ""
+            intro = try c.decodeIfPresent(String.self, forKey: .intro) ?? ""
+            note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+            cover = try c.decodeIfPresent(String.self, forKey: .cover) ?? ""
+            coverRemote = try c.decodeIfPresent(String.self, forKey: .coverRemote) ?? ""
+            added = try c.decodeIfPresent(Int.self, forKey: .added) ?? 0
+            doubanId = try c.decodeIfPresent(String.self, forKey: .doubanId) ?? ""
+            seasons = try c.decodeIfPresent([[String: Int]].self, forKey: .seasons)
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id, title, type, year, en, min, d, intro, note, cover, coverRemote, added, doubanId, seasons
+        }
     }
 
     @Published private(set) var entries: [Entry] = []
+
+    /// F1：坏数据隔离 / 暂停写盘。
+    @Published private(set) var loadError: String?
+    @Published private(set) var storageBlocked = false
 
     private let defaultsKey = "native_watchlist_v1"
 
@@ -103,14 +149,55 @@ final class WatchlistStore: ObservableObject {
     // MARK: - 持久化
 
     private func load() {
-        guard let raw = UserDefaults.standard.data(forKey: defaultsKey),
-              let list = try? JSONDecoder().decode([Entry].self, from: raw) else { return }
-        entries = list
+        guard let raw = UserDefaults.standard.data(forKey: defaultsKey) else { return }
+        let decoded = StorageRepair.lossyArray(Entry.self, from: raw)
+        if decoded.fatal {
+            let backup = StorageRepair.quarantine(key: defaultsKey, raw: raw)
+            storageBlocked = true
+            loadError = "本机片单数据损坏，已暂停写入以免覆盖。"
+                + (backup.map { "原始数据备份在 \($0)。" } ?? "备份失败，请先不要操作。")
+            return
+        }
+        entries = decoded.items
+        storageBlocked = false
+        if decoded.dropped > 0 {
+            // 坏一条丢一条，但原始 raw 留备份；允许继续写，不因一条坏数据锁死整张表。
+            _ = StorageRepair.quarantine(key: defaultsKey, raw: raw)
+            loadError = "有 \(decoded.dropped) 条片单数据损坏，已跳过；原始数据已隔离备份。"
+        } else {
+            loadError = nil
+        }
     }
 
     private func save() {
+        guard !storageBlocked else { return }
         guard let raw = try? JSONEncoder().encode(entries) else { return }
         UserDefaults.standard.set(raw, forKey: defaultsKey)
+    }
+
+    func retryLoad() {
+        storageBlocked = false
+        loadError = nil
+        load()
+    }
+
+    func discardCorruptData() {
+        StorageRepair.discardCorrupt(key: defaultsKey)
+        entries = []
+        storageBlocked = false
+        loadError = nil
+    }
+
+    /// 局部损坏只是警告（可写）；用户确认后收起提示，不删数据。
+    func clearLoadWarning() {
+        if !storageBlocked { loadError = nil }
+    }
+
+    /// H-n：导入后从磁盘读回比对，不能只比刚写过的内存。
+    func persistedMatchesMemory() -> Bool {
+        guard let raw = UserDefaults.standard.data(forKey: defaultsKey),
+              let back = try? JSONDecoder().decode([Entry].self, from: raw) else { return false }
+        return back == entries
     }
 
     // MARK: - 存档互通用的状态形状
@@ -154,14 +241,15 @@ final class WatchlistStore: ObservableObject {
             let dd = (ratings?["d"]).map { String(describing: $0) } ?? ""
             var seasonsOut: [[String: Int]] = []
             if let seasons = it["seasons"] as? [[String: Any]] {
-                seasonsOut = seasons.compactMap { s in
+                // H-k：季数/集数都设上限，避免导入 1e9 集把统计与勾选循环拖死。
+                for s in seasons.prefix(200) {
                     let n = (s["n"] as? NSNumber)?.intValue ?? 1
                     let eps = (s["eps"] as? NSNumber)?.intValue ?? 0
-                    guard n >= 1, eps >= 0 else { return nil }
-                    return ["n": n, "eps": eps]
+                    guard n >= 1, n <= 999, eps >= 0, eps <= 9999 else { continue }
+                    seasonsOut.append(["n": n, "eps": eps])
                 }
             }
-            let ep = seasonsOut.reduce(0) { $0 + ($1["eps"] ?? 0) }
+            let ep = SeasonMath.total(seasonsOut)
             let type = (it["type"] as? String) ?? (ep > 0 ? "剧集" : "电影")
             let e = Entry(id: id, title: title, type: type,
                           year: (it["year"] as? String) ?? "",

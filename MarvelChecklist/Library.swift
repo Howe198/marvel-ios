@@ -2,6 +2,52 @@ import Foundation
 import Combine
 import UIKit
 
+/* F1（2026-12-17）：本机存储损坏时的统一处理。
+ *
+ * 原则：
+ *   · 解码失败绝不静默当成空表继续 save —— 那会把用户的原始数据覆盖掉；
+ *   · 原始 raw 先隔离到 `<key>_corrupt_backup`，界面报错，写盘暂停；
+ *   · 数组只坏一条时逐条 lossy 解码，坏一条丢一条，不灭整表（原始 raw 仍留备份）；
+ *   · 用户点「放弃损坏数据」后才删除主键与备份，恢复可写。
+ */
+enum StorageRepair {
+    static func backupKey(for key: String) -> String { key + "_corrupt_backup" }
+
+    /// 把损坏的 raw 写进隔离键并读回校验；返回备份键，失败返回 nil。
+    @discardableResult
+    static func quarantine(key: String, raw: Data) -> String? {
+        let b = backupKey(for: key)
+        UserDefaults.standard.set(raw, forKey: b)
+        return UserDefaults.standard.data(forKey: b) == raw ? b : nil
+    }
+
+    /// 逐条解码数组：坏的条目跳过并计数；顶层不是数组时才视为整份损坏。
+    static func lossyArray<T: Decodable>(_ type: T.Type, from raw: Data) -> (items: [T], dropped: Int, fatal: Bool) {
+        guard let any = try? JSONSerialization.jsonObject(with: raw),
+              let arr = any as? [Any] else {
+            return ([], 0, true)
+        }
+        let dec = JSONDecoder()
+        var out: [T] = []
+        var dropped = 0
+        for obj in arr {
+            guard let data = try? JSONSerialization.data(withJSONObject: obj),
+                  let one = try? dec.decode(T.self, from: data) else {
+                dropped += 1
+                continue
+            }
+            out.append(one)
+        }
+        return (out, dropped, false)
+    }
+
+    /// 放弃损坏数据：删主键和备份，之后允许重新写。
+    static func discardCorrupt(key: String) {
+        UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: backupKey(for: key))
+    }
+}
+
 /* 数据与打卡状态。
  *
  * 打卡状态存在 UserDefaults，key 沿用小程序那套（mcu_endgame_v1 等），
@@ -136,6 +182,10 @@ final class ProgressStore: ObservableObject {
     @Published private(set) var seasons: [String: [String: [[String: Int]]]] = [:]
 
     private let defaultsKey = "native_progress_v1"
+
+    /// F1：本机数据损坏时给界面看；非 nil 时 save 暂停，避免覆盖原始数据。
+    @Published private(set) var loadError: String?
+    @Published private(set) var storageBlocked = false
 
     private init() { load() }
 
@@ -340,10 +390,14 @@ final class ProgressStore: ObservableObject {
             // 同一次操作共用同一个时间戳：补前面的集不会被拆到不同「打卡日」
             let ts = Self.nowMs()
             map[key] = ts
+            // 坏数据里的 eps 可能极大；补集最多补 5 万个，避免一次点击卡死主线程。
+            var budget = 50_000
             for s in SeasonMath.norm(seasons) where s.n <= season {
                 let upTo = (s.n == season) ? episode - 1 : s.eps
                 guard upTo >= 1 else { continue }
                 for e in 1...upTo {
+                    guard budget > 0 else { break }
+                    budget -= 1
                     let k = SeasonMath.epKey(s.n, e)
                     if map[k] != nil { continue }
                     map[k] = ts
@@ -440,15 +494,42 @@ final class ProgressStore: ObservableObject {
             sting = snap.sting ?? [:]
             eps = snap.eps ?? [:]
             seasons = snap.seasons ?? [:]
+            loadError = nil
+            storageBlocked = false
             migrateShortKeysIfNeeded()
             return
         }
         // v1：{ storageKey: [id] }
         if let legacy = try? dec.decode([String: [String]].self, from: raw) {
             done = legacy.mapValues { ids in ids.reduce(into: [String: Int]()) { $0[$1] = 0 } }
+            loadError = nil
+            storageBlocked = false
             save()
             migrateShortKeysIfNeeded()
+            return
         }
+        // 整份解不出来：隔离原始 raw，暂停写盘，界面报错。绝不能当成空表继续 save。
+        let backup = StorageRepair.quarantine(key: defaultsKey, raw: raw)
+        storageBlocked = true
+        loadError = "本机进度数据损坏，已暂停写入以免覆盖。"
+            + (backup.map { "原始数据备份在 \($0)。" } ?? "备份失败，请先不要操作。")
+    }
+
+    /// 用户处理完损坏数据：重试读取或放弃损坏数据。
+    func retryLoad() {
+        storageBlocked = false
+        loadError = nil
+        load()
+    }
+
+    func discardCorruptData() {
+        StorageRepair.discardCorrupt(key: defaultsKey)
+        done = [:]
+        sting = [:]
+        eps = [:]
+        seasons = [:]
+        storageBlocked = false
+        loadError = nil
     }
 
     /* 2026-12-04：p11 及更早的版本把「清单短键」当存储键写（endgame），而统计、徽章与存档
@@ -519,6 +600,8 @@ final class ProgressStore: ObservableObject {
     }
 
     private func save() {
+        // F1：损坏数据还没处理完时拒绝写入，避免把原始数据覆盖成空表。
+        guard !storageBlocked else { return }
         let snap = Snapshot(done: done, sting: sting, eps: eps, seasons: seasons)
         guard let raw = try? JSONEncoder().encode(snap) else { return }
         UserDefaults.standard.set(raw, forKey: defaultsKey)
