@@ -118,6 +118,8 @@
     var stack = [doc];
     var i = 0;
     var n = html.length;
+    // H6：整段小写只算一次，不在每个 RAW_TAGS 分支里重复 html.toLowerCase()（O(n²)）。
+    var lower = html.toLowerCase();
     while (i < n) {
       var lt = html.indexOf('<', i);
       if (lt < 0) {
@@ -156,7 +158,7 @@
       i = close + 1;
       if (selfClose || VOID_TAGS[tagName]) continue;
       if (RAW_TAGS[tagName]) {
-        var endRaw = html.toLowerCase().indexOf('</' + tagName, i);
+        var endRaw = lower.indexOf('</' + tagName, i);
         var rawEnd = endRaw < 0 ? n : endRaw;
         if (rawEnd > i) node.children.push(makeText(html.slice(i, rawEnd), node));
         var endRawClose = rawEnd < n ? html.indexOf('>', rawEnd) : -1;
@@ -292,10 +294,14 @@
       if (ch === '(') depth++;
       if (ch === ')') depth--;
       if (depth === 0 && (ch === '>' || /\s/.test(ch))) {
-        if (buf.trim()) { parts.push({ comb: comb, compound: buf.trim() }); }
-        buf = '';
+        if (buf.trim()) {
+          parts.push({ comb: parts.length ? comb : ' ', compound: buf.trim() });
+          buf = '';
+          comb = ' ';
+        }
+        // H6：空白不能把刚读到的 `>` 重置成后代组合符。
+        // 例：`.a > span` 必须先 push `.a`，随后读到空格时保持 comb='>'。
         if (ch === '>') comb = '>';
-        else if (parts.length) comb = ' ';
         continue;
       }
       buf += ch;
@@ -304,12 +310,22 @@
     return parts;
   }
 
+  // H6：改成显式栈，避免恶意/畸形深 HTML 把 JS 调用栈打爆；同时限深、限节点数。
+  var MAX_DEPTH = 512;
+  var MAX_NODES = 100000;
   function descendants(node, out) {
-    for (var i = 0; i < node.children.length; i++) {
-      var c = node.children[i];
-      if (c.tag === '#text') continue;
-      out.push(c);
-      descendants(c, out);
+    var stack = [{ n: node, d: 0 }];
+    while (stack.length) {
+      var item = stack.pop();
+      if (item.d >= MAX_DEPTH) continue;
+      var children = item.n.children || [];
+      for (var i = children.length - 1; i >= 0; i--) {
+        var c = children[i];
+        if (c.tag === '#text') continue;
+        out.push(c);
+        if (out.length >= MAX_NODES) return out;
+        stack.push({ n: c, d: item.d + 1 });
+      }
     }
     return out;
   }
@@ -461,6 +477,23 @@
   if (typeof g.pdfh !== 'function') g.pdfh = pdfh;
   if (typeof g.pdfa !== 'function') g.pdfa = pdfa;
   if (typeof g.pd !== 'function') g.pd = pd;
+
+  /* L4：drpy2 里 `var fetch;` 是浏览器遗留（只有 headers.cookie 取 URL 时用一次）。
+   * JavaScriptCore 没有 fetch，这里把它安全地映射到宿主 req：
+   * 同步返回文本、只允许 http(s)、沿用 req 的主机拦截与响应上限。
+   * 不提供 setTimeout / setInterval：JSCore 没有事件循环，定时器无法可靠执行；
+   * drpy2 当前版本也没有调用它们（tools/check-drpy.mjs 会检查）。 */
+  if (typeof g.fetch !== 'function') {
+    g.fetch = function (url, opts) {
+      if (typeof g.req !== 'function') throw new Error('宿主 req 不可用');
+      var res = g.req(String(url), opts || {});
+      var code = res && typeof res.statusCode === 'number' ? res.statusCode : 0;
+      if (code < 200 || code >= 300) {
+        throw new Error('fetch 失败：' + ((res && (res.error || code)) || 'unknown'));
+      }
+      return res.content;
+    };
+  }
 
   // drpy2 的 getItem / setItem 依赖宿主的 `local`（原版是本地 KV）。
   // 这里只给**内存**实现：不落盘、不读文件、不碰 UserDefaults / 存档；

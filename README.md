@@ -3,7 +3,7 @@
 SwiftUI 原生实现，**不再用 WKWebView 壳**。数据来自小程序源码导出的 `AppData/native-data.json`，
 不上架 App Store，个人自用，免费签名 7 天。
 
-## 现状（2026-12-08 · p16）
+## 现状（2026-12-17 · p17）
 
 | 模块 | 状态 |
 |---|---|
@@ -19,8 +19,11 @@ SwiftUI 原生实现，**不再用 WKWebView 壳**。数据来自小程序源码
 | 逐集打卡（点第 N 集补齐前面 + 本季全看 / 取消） | 已移植（2026-12-02，p4；p6 清单/专题行内显示集数与已看进度，行尾「>」进详情） |
 | 剧照：网格铺满 / 详情整图 | 已移植（2026-12-01，p3；p4 网格改 fill；p6 网格槽 2:3） |
 | 点播源管理（本地键 `native_vod_sources_v1`，不进存档） | 已移植（2026-12-02，p5；p7 支持批量导入：链接 / 粘贴、归一化去重、限并发 3 检测） |
-| 点播源订阅同步（p13） | 已实现（2026-12-05；打开点播源页按清单链接自动同步；只增 / 只停用、手动源不动；ETag + 备用镜像；失败只显示状态行） |
-| 点播源「转为手动源」（p14） | 已实现（2026-12-07；停用源可转为手动源并同时恢复启用，转后清单不再接管；走备用镜像成功后清空 ETag，避免主链接恢复时 304 误跳过） |
+| 点播源订阅同步（p13） | 已实现（2026-12-05；**只在你点「立即同步」时**按清单链接同步，打开页面不再自动请求；只增 / 只停用、手动源不动；ETag；失败只显示状态行） |
+| 点播源「转为手动源」（p14） | 已实现（2026-12-07；停用源可转为手动源并同时恢复启用，转后清单不再接管） |
+| TVBox 配置导入（p17） | 已实现（链接 / 粘贴；type=0/1 MacCMS、type=3 的 .js 规则源、csp_ / .jar / 直播 / 解析跳过并从结果里如实报告；重新导入会刷新已存在 JS 源的名称并作废规则缓存） |
+| drpy JS 规则引擎（p17） | 已接入（系统 JavaScriptCore 跑 MIT drpy2；规则按 HTTPS 下到 Caches，6 小时 TTL；单源独立上下文、单次 15s 限时、响应 8MB 上限、私网/loopback 拦截。**超时不能强杀纯 JS 死循环**，见「已知限制」） |
+| 点播详情 / 选集 / play 解析（p17） | 已实现（选集前按源 + vodId 调 detail；非直链集走 drpy2 play()；只保留 m3u8/mp4 等可播地址，明确不可播的丢弃并计数；MacCMS 的非直链会明确提示无法解析） |
 | 播放页音频类别（p15） | 已实现（2026-12-07；播放会话创建前设 `.playback` + `.moviePlayback`，修「手机静音键开着时没声音」；**不解释 AirPlay 只有音频**——Apple 文档明确 soloAmbient 也支持 AirPlay 镜像/非镜像；`allowsExternalPlayback` 未动） |
 | DLNA 投屏（p15） | 已实现（2026-12-07；播放页「投屏」→ 同一 Wi-Fi 下 DLNA 电视列表（friendlyName + modelName + IP），选中后把当前 URL 原样交给电视；**连接中不暂停、收到 `dlnaStartPlay` 才暂停**，12 秒超时判失败并在播放页给提示（手机端继续播放），可停止投屏，退出播放页断开；**只能真机验**） |
 | 详情页在线播放（逐源查询 / 换源 / 选集 / AVPlayer） | 已移植（2026-12-02，p5；真实源可用性待真机） |
@@ -83,9 +86,13 @@ MarvelChecklist/
   PlayProgress.swift         播放位置本地记录（p8：继续观看 / 最近观看，键 native_play_marks_v1）
   UpdateAlert.swift          片单剧集更新提醒（p8：打开 App 时比对集数，键 native_update_seen_v1 等）
   TopicTheme.swift           专题装修（p8：旗舰片 / 头图取图与缓存、主色）
-  VodBrowseModel.swift       点播 tab 的数据（最近更新 / 分类 / 搜索 + 分页缓存）
+  VodBrowseModel.swift       点播 tab 的数据（最近更新 / 分类 / 搜索 + 分页缓存，代次防竞态）
   VodTabView.swift           点播 tab（搜索 / 分类浏览 / 最近更新 + 条目详情）
-  Info.plist                 ATS 任意加载（个人自用，http 源需要）
+  VodDrpyEngine.swift        drpy2 JS 引擎（按源隔离 JSCore、限时、宿主 req / 上下文池）
+  VodJSRuleCache.swift       规则下载缓存（强制 HTTPS、流式限额、内容哈希、single-flight）
+  VodTVBox.swift             TVBox 配置解析（type 分流 / 相对路径 / 去重 / 缺口）
+  Drpy/                      引擎生成物（MIT drpy-webpack；由 tools/build-drpy-runtime.mjs 生成）
+  Info.plist                 ATS 收紧（只放行媒体明文与局域网；API/规则只走 HTTPS）
   Theme.swift                色板
 MarvelChecklistUITests/
   ScreenshotTests.swift      逐屏截图（UI Screenshots 工作流）
@@ -102,6 +109,10 @@ tools/
   check-hot-api.mjs          豆瓣接口口径（--offline 可只验解析）
   check-search-api.mjs       搜索边界 + suggest/rexxar 详情
   check-tiers-fireworks.mjs  必看/选看划分 + 烟花触发条件
+  check-all.mjs              统一自检入口：默认 offline，--all 带 optional（外网/仓库外数据）
+  check-drpy.mjs             drpy 引擎：假规则沙箱 / 规则格式 / 选择器 / 安全边界 / play
+  check-tvbox.mjs            TVBox 配置：type 分流 / 相对路径 / 去重 / 缺口
+  build-drpy-runtime.mjs     把 MIT drpy-webpack 与本地垫片拼成 Drpy/*.global.js（不要手改生成物）
   check-vod.mjs              点播解析自测（假域名录制数据）
   check-row-tap.mjs          整行进详情 / 圆圈打卡分离（13 项）
   check-player-orientation.mjs 横屏闸门与退出转回竖屏（18 项）
@@ -163,14 +174,17 @@ node tools/check-vod-grid.mjs               # 点播网格结构
 node tools/check-topic-row.mjs              # 专题大行
 node tools/check-topic-dedupe.mjs           # 专题去重（直接读 native-data.json）
 node tools/check-keyboard.mjs               # 键盘收起
+node tools/check-all.mjs                    # 统一入口：只跑 offline（CI 用）
+node tools/check-all.mjs --all              # 连外网 / 仓库外数据依赖的 optional 一起跑
 ```
 
 ## 怎么编译装机
 
-见 `docs/ios-deploy-guide.md`。要点：**仓库现 public**；`ios-build.yml` 只有 `workflow_dispatch`，
-`screenshots.yml` 是 `workflow_dispatch` + `pull_request`（只改了 `MarvelChecklist/**` 等路径的 PR 才跑），
-不靠 push 自动出图 —— 一律 `gh workflow run <wf> --ref master` 手动触发。产物上传到公开的 `Howe198/marvel-ios-dist`
-再发链接。IPA 用 iloader 线装 / SideStore 无线装。
+见 `docs/ios-deploy-guide.md`。要点：`Howe198/marvel-ios` 当前保持 **public** 才能用免费 macOS runner，
+构建完成后由仓库所有者自行改回 private；`Howe198/marvel-ios-dist` 保持 **private**，产物只上传到那里。
+`ios-build.yml` 只有 `workflow_dispatch`，`screenshots.yml` 是 `workflow_dispatch` + `pull_request`
+（只改了 `MarvelChecklist/**`、`MarvelChecklistUITests/**`、`AppData/**` 等路径的 PR 才跑）。
+IPA 用 iloader 线装 / SideStore 无线装。
 
 ## 装机后验收清单（p15 · 2026-12-07）
 
@@ -178,8 +192,9 @@ node tools/check-keyboard.mjs               # 键盘收起
 > 这一版是「第六批：点播与首页」之后的结构：tab = 推荐 / 我的片单 / 专题 / **点播** / 我的。
 > **首页 = 第一个 tab「推荐」**（搜索栏 + 热门海报）；清单入口在「专题」tab。
 > App **不内置任何点播源**；源由你在「我的 → 点播源」里自行添加。
-> 安装包：`p14`（**16,175,495 字节**，SHA256 `EDB09522EAEA9B58806E3EF75D80138DE4C25E45A98B374BB6EC9ACB06ECF531`，见 `Howe198/marvel-ios-dist` 的 Release）。
-> p14 = p13 + 点播源「转为手动源」+ 走备用镜像后清 ETag：停用源可转为手动源（同时恢复启用），转后清单不再接管它；同步走 jsdelivr 备用镜像成功后清空 ETag / Last-Modified，避免主链接恢复时因旧 ETag 收到 304 而误跳过更新。
+> 安装包：见私有仓库 `Howe198/marvel-ios-dist` 的 Release（本仓库不内置、不托管安装包）。
+> p14 = p13 + 点播源「转为手动源」：停用源可转为手动源（同时恢复启用），转后清单不再接管它。
+> **本版删除内置默认订阅链接与 jsdelivr 备用镜像**：首次使用必须自己填清单链接，只有点「立即同步」才发请求。
 > **首次启动会自动执行短键→长键迁移，无需手动操作。**
 
 **第十二批（p16）新增 —— 先验这一组（无障碍 A 档）**
@@ -265,7 +280,7 @@ node tools/check-keyboard.mjs               # 键盘收起
 
 1. 让清单移出某个源 → 同步后它置灰、副标题「清单已移除」→ 点它的「转为手动源」：徽标变「手动」、**恢复启用**、不再置灰。
 2. 转手动后再同步一次：这个源**没有被再次停用**，名称与状态都保持你改过的样子（清单已管不到它）。
-3. 临时把订阅链接改成只有 jsdelivr 镜像能通的地址 → 同步成功；再改回默认链接点「立即同步」→ **不会**因为旧 ETag 收到 304 而跳过，清单变化能正常拉下来。
+3. 清空订阅链接再保存 → 页面顶部显示「订阅：未设置订阅链接」，不会自动请求任何地址；重新填自己的清单链接后点「立即同步」才发请求。
 4. p13 的 7 条验收项全部仍然成立（转为手动源不影响只增 / 只停用、手动源不动这两条规则）。
 
 **第九批（p13）新增**
@@ -273,7 +288,7 @@ node tools/check-keyboard.mjs               # 键盘收起
 1. 打开「我的 → 点播源」：顶部订阅区显示「订阅：已同步 M-d HH:mm · N 个源」；清单里的源全部出现，名称旁徽标是「订阅」，状态是「未检测」。
 2. 点右上角「全部重检」：只重检**启用**的源；状态如实显示（可用 / 连不上 / 格式不对），停用的源不会被重检。
 3. 手动加一个源 → 再同步一次：它的名称、状态、启用状态都没被改，徽标是「手动」。
-4. 把订阅链接改成不存在的地址 → 顶部显示「同步失败：…」，现有源**一个不少**，页面照常可用；改回默认再点「立即同步」能恢复。
+4. 把订阅链接改成不存在的地址 → 顶部显示「同步失败：…」，现有源**一个不少**，页面照常可用；改回你自己的正确链接再点「立即同步」能恢复。
 5. 从清单里删掉一个源再同步 → 该源置灰、副标题显示「清单已移除」，仍可「恢复启用」或「删除」，**没有被删除**。
 6. 「订阅设置」里点「清空（关闭订阅）」→ 状态变为「未设置订阅链接」，已同步的源与手动源都还在。
 7. 升级前已保存的源全部还在，且都能正常搜索（查询改用启用源，搜索结果不变）。
@@ -413,15 +428,27 @@ node tools/check-keyboard.mjs               # 键盘收起
   不在列表里展开季 / 集网格（列表里展示的是总集数与已看进度）。这是取舍，不是遗漏。
 - **点播源由用户自行添加**：App 不内置、不分发任何源地址；真实源的可用性、内容与版权由添加者自行确认。
   代码与测试数据里只出现 `example.test` / `invalid` 假域名。
-- **ATS 任意加载**：`NSAllowsArbitraryLoads = YES` 是为了 http 源与播放地址，个人自用；不是通用上架配置。
+- **ATS 已收紧**：`NSAllowsArbitraryLoads = NO`；只给 AVPlayer 媒体放行明文（`NSAllowsArbitraryLoadsForMedia`）并允许局域网（DLNA）。API / 规则 / 清单默认只走 HTTPS；JS 规则下载强制 HTTPS。用户仍可添加 http 接口，但保存前会警告，且系统大概率拦截。
 - **播放联动只在「集数完全一致」时生效**：p6 起剧集 90% / 电影播完会**弹确认**，但只对本地清单或
   我的片单里的条目；线路集数与本地总集数对不上（合集拆条、缺集、带预告花絮）时不弹、不写。
   没有「按时长静默标记」这条路径，也不会跨集误记。
-- **订阅同步只在打开「点播源」页时触发一次**（外加页面上的「立即同步」按钮）：没有 BGTaskScheduler、没有后台刷新、没有推送、没有定时器、不在 App 启动时同步；用户不是每天都打开 App，这是刻意的设计。
+- **订阅同步只在你点「立即同步」时触发**：打开页面不自动同步，也没有 BGTaskScheduler、后台刷新、推送、定时器、启动时同步。清单链接不内置默认值，首次使用必须自己填。
 - **同步过程不做网络探测**：源状态只在用户点「检测 / 全部重检」时更新；同步只负责把清单条目拉进本地并合并。
 - **订阅链接可随时清空**：清空 = 关闭订阅，只用手动源；已同步的源不会被删除。
 - **p13 只能真机验的两处**：①真实清单链接的同步与 ETag 304（模拟器可联网，但截图测试不配源）；②停用源的置灰、恢复启用与「清单已移除」文案（要有清单增删才看得到）。
-- **p14 只能真机验的三处**：①「转为手动源」后再次同步不会被重新停用（要真的让清单移出某个源）；②走备用镜像成功后 ETag 被清空、主链接恢复时不会 304 误跳过（要构造主链接不通的场景）；③转手动后清单侧再把该源加回来时的表现（本地已是手动源，清单不应覆盖）。
+- **p14 只能真机验的两处**：①「转为手动源」后再次同步不会被重新停用（要真的让清单移出某个源）；②转手动后清单侧再把该源加回来时的表现（本地已是手动源，清单不应覆盖）。
+- **Drpy 超时不能强杀纯 JS 死循环（H1）**：JavaScriptCore 没有公开的强制中断 API。当前做法是
+  wall-clock 超时后立刻给调用方返回错误，并作废该源的 JSContext/队列，下次重建；正在跑的 JS 线程会跑到
+  自己返回（被宿主 req 的截止时间/网络超时兜住）才被回收。评估过 WKWebView 独立进程：drpy2 的 request()
+  是同步的，WKWebView 没有同步宿主桥；用本地回环 HTTP 服务器做同步桥会引入 ATS 例外与更大攻击面，
+  本环境也无法验证，所以**不假装能中断**。验证方法：导入一个 `search` 里写 `while(true){}` 的假规则，
+  界面应在 15s 内报超时且后续调用仍可用；该 JS 线程本身仍会占用 CPU，直到进程重启。
+- **Drpy 私网拦截不做 DNS 解析（H2）**：宿主 req 拒绝 loopback / RFC1918 / 链路本地 / IPv6 本地地址，
+  并逐跳校验重定向；但域名解析到私网 IP 的 DNS rebinding 这一层拦不住。规则下载强制 HTTPS 且拒绝私网主机。
+- **JS 规则缓存限制**：只存 Caches，最多 32 份（按抓取时间 LRU），TTL 6 小时；下载失败可用旧缓存，
+  但最多 7 天（`VodJSLimits.ruleStaleTTL`），再老直接报错。规则不进安装包、不进存档。
+- **Billing / 额度不是 CI 失败原因**：本仓库没有 Billing 或账号额度功能；macOS runner 失败时先看仓库可见性
+  （private 仓库的免费账户跑不了 macOS runner），不要误判成额度问题。
 - **点播解析自测是 JS 镜像**：本机没有 Swift 工具链、CI 也不跑 XCTest；`tools/check-vod.mjs` 与
   `VodParser` 同一套规则，边界用例可复核，Swift 解析器本身由编译与代码审读保证。
 - **p7 只能真机验的三处**：点播 tab 的真实源浏览 / 分类 / 搜索（CI 不配源）；搜索接力（要有可用源才看得到）；焦点片的「下周一换片」（要跨周，模拟器上只能验周内不换）。

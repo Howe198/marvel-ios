@@ -114,8 +114,9 @@ enum VodTVBox {
 
         var seenBase = Set(existing.filter { $0.kind == .maccms }
             .map { VodImport.normalize($0.base) })
-        var seenRule = Set(existing.compactMap { $0.jsRule }
-            .map { VodImport.normalize($0) })
+        // M2：已存在的 JS 源不在这里当重复丢掉 —— 调用方会用 upsertJS 刷新名称/引擎并作废规则缓存；
+        // 这里只对同一份配置内部的规则做去重。
+        var seenRule = Set<String>()
 
         for site in sites {
             let type = intValue(site["type"])
@@ -171,13 +172,11 @@ enum VodTVBox {
                     out.skippedRelative += 1
                     continue
                 }
+                // M3：ext 已经是有效的 .js 规则时，api（引擎地址）不是 URL 不能阻断导入。
+                // 引擎本来就不会被执行（只记录展示），解析不出来就当没有引擎。
                 var engine: String?
                 if let e = engineRaw {
-                    guard let engineURL = resolve(e, base: configBase) else {
-                        out.skippedRelative += 1
-                        continue
-                    }
-                    engine = engineURL.absoluteString
+                    engine = resolve(e, base: configBase)?.absoluteString
                 }
                 let rule = ruleURL.absoluteString
                 let key = VodImport.normalize(rule)

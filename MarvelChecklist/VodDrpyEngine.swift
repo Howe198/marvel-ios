@@ -3,28 +3,32 @@ import JavaScriptCore
 
 /* drpy JS 规则引擎（PR-B 任务 2）：用系统 JavaScriptCore 跑 TVBox 的 drpy2 规则。
  *
- * 引擎组成（全部来自 App Bundle 的 Drpy/ 目录，**不从网络加载**：
+ * 引擎组成（全部来自 App Bundle 的 Drpy/ 目录，**不从网络加载**）：
  *   Drpy/drpy-core-lite.global.js  MIT，hjdhnx/drpy-webpack b2e91c6，见 LICENSE-drpy-webpack.txt
  *   Drpy/drpy-host.global.js       本仓库的宿主垫片（pdfh/pdfa/pd/joinUrl/内存 local）
  *   Drpy/drpy2.global.js           MIT，同上；导出挂在 globalThis.__DRPY__
  *
  * 安全边界（PR 里同步声明）：
- *   · 只执行 **用户自己导入配置里的** 规则；规则按 URL 下载到 Caches，不打进安装包；
+ *   · 只执行 **用户自己导入配置里的** 规则；规则按 HTTPS 下载到 Caches，不打进安装包；
  *   · JSContext 里只有：console / print / log / req / 规则文件本身。
  *     **没有** FileManager、UserDefaults、Archive、Bridge、WKWebView 等任何能力；
- *   · req 只放行 http(s)，默认 15s、上限 20s，响应上限 8MB，ephemeral 会话不落盘；
- *   · 单次调用限时（默认 15s，硬上限 20s）；超时作废并重建整个 JSContext。
+ *   · req 只放行 http(s)，拦截 loopback / 私网 / 链路本地；重定向逐跳校验；
+ *     方法只允许 GET / POST / HEAD；响应边读边计数，超过 8MB 立即取消；
+ *   · 单次调用限时（默认 15s，硬上限 20s）；超时作废该源的 JSContext 并重建。
  *
- * 一个必须说清的边界：JavaScriptCore **没有公开的强制中断 API**
- * （没有 JSContext 级别的 terminate/interrupt）。所以超时的做法是：
+ * 一个必须说清的边界（H1）：JavaScriptCore **没有公开的强制中断 API**。
+ * 所以超时的做法是：
  *   本调用立刻返回错误 + 把这套 JSContext/队列整个丢弃，下次调用重建一套新的；
- *   旧的那条 JS 线程会一直跑到它自己返回（通常被 req 的 20s 上限兜住）再被回收。
+ *   旧的那条 JS 线程会一直跑到它自己返回（被 req 的截止时间 / 网络超时兜住）再被回收。
  * 也就是说"超时"保护的是调用方（界面不卡）与后续调用（不会被毒化的上下文拖住），
- * 而不是"当场杀掉正在跑的 JS"。不假装能杀线程。
+ * 而不是"当场杀掉正在跑的 JS"。纯 JS 死循环（while(true)）仍然无法终止。
+ * 评估过 WKWebView 独立进程方案：drpy2 的 request() 是同步的，WKWebView 没有同步宿主桥；
+ * 用本地回环 HTTP 服务器做同步桥会引入 ATS 例外与更大的攻击面，且本环境无法验证，
+ * 因此不做，只保留可验证的降级（见 README「Drpy 限制」）。
  *
- * 另一条实现口径：drpy2 的 `rule` 是模块级全局单例（init 一次只能服务一个源），
- * 所以所有调用串行化在同一条队列上，换源时重新 init。并发控制在 VodBrowseModel /
- * VodClient 那一层（有界并发 8 / 逐源查询），这一层不再加并发。
+ * 上下文隔离（H7）：drpy2 的 `rule` 是模块级全局单例（init 一次只能服务一个源）。
+ * 这里 **按源分配 Runtime**（独立 JSContext + 串行队列），同一个源串行、不同源互不污染；
+ * 最多保留 3 套（LRU），超时/删源时作废对应实例。规则对象按内容哈希缓存，单源上限 8 个。
  */
 final class VodDrpyEngine {
     static let shared = VodDrpyEngine()
@@ -38,15 +42,31 @@ final class VodDrpyEngine {
         let context: JSContext
         /// 三个引擎脚本是否已装载（懒装载：第一次真正要用时才付这个开销）
         var loaded = false
-        /// 当前 init 过的规则（source.id#规则URL）；drpy2 的 rule 是全局单例，换源必须重 init
+        /// 当前 init 过的规则（source.id#规则内容哈希）
         var boundRuleKey: String?
-        /// 规则对象缓存（per-source，按 key 存）
+        /// 规则对象缓存（per-source，按 key 存，LRU 上限 VodJSLimits.maxRuleObjects）
         var ruleObjects: [String: JSValue] = [:]
+        var ruleOrder: [String] = []
+        /// 当前这次调用的绝对截止时间；req 每次发起前检查，过期直接失败。
+        var deadline: Date?
+        /// 正在该队列上执行的调用数（0 = 空闲，可被 LRU 淘汰）。
+        var busy = 0
+        /// 已被淘汰 / 作废：执行完当前调用后不再复用。
+        var retired = false
 
         init(id: Int, context: JSContext) {
             self.id = id
             self.context = context
             self.queue = DispatchQueue(label: "com.howe.marvelchecklist.drpy.runtime.\(id)")
+        }
+
+        func touchRule(_ key: String) {
+            if let i = ruleOrder.firstIndex(of: key) { ruleOrder.remove(at: i) }
+            ruleOrder.append(key)
+            while ruleOrder.count > VodJSLimits.maxRuleObjects {
+                let old = ruleOrder.removeFirst()
+                ruleObjects.removeValue(forKey: old)
+            }
         }
     }
 
@@ -55,18 +75,59 @@ final class VodDrpyEngine {
         var result: Result<String, Error>?
     }
 
+    /// 一次调用的取消/超时/完成三态，保证 continuation 只 resume 一次。
+    private final class Invocation {
+        let box = Box()
+        let started = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+        private let lock = NSLock()
+        private var cancelled = false
+        private var resumed = false
+        private var continuation: CheckedContinuation<String, Error>?
+
+        func attach(_ cont: CheckedContinuation<String, Error>) {
+            lock.lock()
+            continuation = cont
+            lock.unlock()
+        }
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            lock.unlock()
+            done.signal()
+        }
+
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+
+        func resume(_ result: Result<String, Error>) {
+            lock.lock()
+            guard !resumed, let cont = continuation else {
+                lock.unlock()
+                return
+            }
+            resumed = true
+            continuation = nil
+            lock.unlock()
+            cont.resume(with: result)
+        }
+    }
+
     private let stateLock = NSLock()
-    private var runtime: Runtime?
+    /// sourceId → Runtime（按源隔离，H7）
+    private var runtimes: [String: Runtime] = [:]
+    /// LRU：最久未用的在数组头
+    private var runtimeOrder: [String] = []
     private var runtimeSeq = 0
 
-    private let session: URLSession
+    private init() {}
 
-    private init() {
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = VodJSLimits.maxCallTimeout
-        cfg.timeoutIntervalForResource = VodJSLimits.maxCallTimeout
-        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        session = URLSession(configuration: cfg)
+    deinit {
+        for rt in runtimes.values { rt.retired = true }
     }
 
     // MARK: - 对外 API
@@ -115,6 +176,7 @@ final class VodDrpyEngine {
     }
 
     /// - parameter timeout: fan-out（逐源查询）传 8 秒，别让一个 JS 源拖满整页。
+    ///   排队等待也按这个预算算：等待超过 timeout 直接返回超时，不占用调用方的 fan-out 预算（H5）。
     func search(source: VodSource, title: String, timeout: TimeInterval? = nil) async throws -> [VodItem] {
         let wd = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !wd.isEmpty else { return [] }
@@ -126,6 +188,7 @@ final class VodDrpyEngine {
         return try Self.items(fromJSON: json, source: source)
     }
 
+    /// B2：列表接口给的 vod_id 常常只是详情页地址，选集前必须走一次 detail()。
     func detail(source: VodSource, vodId: String) async throws -> VodItem? {
         let vid = vodId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !vid.isEmpty else { return nil }
@@ -133,6 +196,33 @@ final class VodDrpyEngine {
             try Self.callDRPY("detail", args: [vid], in: ctx)
         }
         return try Self.items(fromJSON: json, source: source).first
+    }
+
+    /// B2：detail 里的集地址可能还需要 play() 才能变成直链。
+    /// 返回 drpy2 的 JSON：`{"parse":1,"url":"https://…/1.m3u8","flag":"线路"}`。
+    func play(source: VodSource, flag: String, id: String, flags: [String] = []) async throws -> String {
+        let rawId = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawId.isEmpty else { throw VodJSError.unsupported("播放地址是空的") }
+        return try await invoke(source: source, timeout: VodJSLimits.callTimeout, name: "play") { ctx in
+            try Self.callDRPY("play", args: [flag, rawId, flags], in: ctx)
+        }
+    }
+
+    /// 删源 / 改规则后清理对应上下文，避免旧规则继续占内存或返回旧数据（H7）。
+    func forget(sourceId: String) {
+        stateLock.lock()
+        let rt = runtimes.removeValue(forKey: sourceId)
+        runtimeOrder.removeAll { $0 == sourceId }
+        rt?.retired = true
+        stateLock.unlock()
+    }
+
+    func forgetAll() {
+        stateLock.lock()
+        for rt in runtimes.values { rt.retired = true }
+        runtimes.removeAll()
+        runtimeOrder.removeAll()
+        stateLock.unlock()
     }
 
     // MARK: - 调用边界（规则下载 → 绑定规则 → 执行 → 限时）
@@ -153,77 +243,167 @@ final class VodDrpyEngine {
         let rule = try await VodJSRuleCache.shared.load(ruleURL: ruleURL)
         if rule.stale {
             print("[VodDrpyEngine] 用的是旧缓存规则：\(source.name)")
+            VodJSRuleCache.shared.noteStale(sourceName: source.name)
         }
 
         // 规则对象缓存的 key 用**内容**哈希而不是 URL：TTL 到期重新下载后若规则文件变了，
         // 同一 URL 也要重新编译，不能拿旧的 rule 对象继续跑。
         let key = source.id + "#" + VodJSRuleCache.key(for: rule.text)
-        let rt = currentRuntime()
+        let rt = try runtime(for: source.id)
         let limit = min(max(1, timeout), VodJSLimits.maxCallTimeout)
+        let inv = Invocation()
 
-        return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<String, Error>) in
-            let box = Box()
-            let started = DispatchSemaphore(value: 0)
-            let done = DispatchSemaphore(value: 0)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<String, Error>) in
+                inv.attach(cont)
+                start(rt: rt,
+                      inv: inv,
+                      ruleText: rule.text,
+                      key: key,
+                      limit: limit,
+                      source: source,
+                      name: name,
+                      call: call)
+            }
+        } onCancel: {
+            // H8：取消要传到等待者，并作废这个源的上下文，避免后台继续跑旧调用。
+            inv.cancel()
+            self.discard(rt, sourceId: source.id)
+        }
+    }
 
-            rt.queue.async {
-                started.signal()
-                do {
-                    try self.prepare(rt, ruleText: rule.text, key: key)
-                    box.result = .success(try call(rt.context))
-                } catch {
-                    box.result = .failure(error)
+    /// 启一次执行 + 启一个看门狗。看门狗只做三件事：取消、排队超时、执行超时。
+    private func start(rt: Runtime,
+                       inv: Invocation,
+                       ruleText: String,
+                       key: String,
+                       limit: TimeInterval,
+                       source: VodSource,
+                       name: String,
+                       call: @escaping (JSContext) throws -> String) {
+        stateLock.lock()
+        rt.busy += 1
+        stateLock.unlock()
+
+        rt.queue.async {
+            inv.started.signal()
+            defer {
+                self.stateLock.lock()
+                rt.busy = max(0, rt.busy - 1)
+                rt.deadline = nil
+                self.stateLock.unlock()
+                inv.done.signal()
+            }
+            guard !inv.isCancelled else {
+                inv.box.result = .failure(CancellationError())
+                return
+            }
+            self.stateLock.lock()
+            rt.deadline = Date().addingTimeInterval(limit)
+            self.stateLock.unlock()
+            do {
+                try self.prepare(rt, ruleText: ruleText, key: key)
+                if inv.isCancelled {
+                    inv.box.result = .failure(CancellationError())
+                    return
                 }
-                done.signal()
+                inv.box.result = .success(try call(rt.context))
+            } catch {
+                inv.box.result = .failure(error)
+            }
+        }
+
+        // 在后台等，避免占住调用方（通常是 MainActor 上的 async 上下文）。
+        // 排队与执行各给 limit；排队超过调用方预算直接超时（H5）。
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let queueDeadline = Date().addingTimeInterval(limit)
+            var started = false
+            while !started {
+                if inv.isCancelled {
+                    inv.resume(.failure(CancellationError()))
+                    return
+                }
+                if inv.started.wait(timeout: .now() + 0.05) == .success {
+                    started = true
+                    break
+                }
+                if Date() >= queueDeadline {
+                    print("[VodDrpyEngine] 排队超过 \(Int(limit))s：\(source.name) op=\(name)")
+                    inv.resume(.failure(VodJSError.timeout(
+                        "JS 引擎排队超过 \(Int(limit)) 秒（\(source.name)）")))
+                    return
+                }
             }
 
-            // 在后台等，避免占住调用方（通常是 MainActor 上的 async 上下文）。
-            // 注意：JSContext 由所有 JS 源串行共享，先等排队（有硬上限），
-            // 真正执行后 limit 才重新计时；否则并发搜索时后面的源会"还没跑就超时"。
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                if started.wait(timeout: .now() + VodJSLimits.maxCallTimeout) == .timedOut {
-                    print("[VodDrpyEngine] 排队超时（\(Int(VodJSLimits.maxCallTimeout))s）：\(source.name) op=\(name)")
-                    cont.resume(throwing: VodJSError.timeout(
-                        "JS 引擎排队超过 \(Int(VodJSLimits.maxCallTimeout)) 秒（\(source.name)）"))
+            let execDeadline = Date().addingTimeInterval(limit)
+            while true {
+                if inv.isCancelled {
+                    inv.resume(.failure(CancellationError()))
                     return
                 }
-                if done.wait(timeout: .now() + limit) == .timedOut {
-                    self?.discard(rt)
-                    print("[VodDrpyEngine] 单次调用超时（\(Int(limit))s），已作废这套 JSContext：\(source.name) op=\(name)")
-                    cont.resume(throwing: VodJSError.timeout(
-                        "JS 规则执行超过 \(Int(limit)) 秒（\(source.name)）"))
+                if inv.done.wait(timeout: .now() + 0.05) == .success {
+                    if inv.isCancelled {
+                        inv.resume(.failure(CancellationError()))
+                    } else if let result = inv.box.result {
+                        inv.resume(result)
+                    } else {
+                        inv.resume(.failure(VodJSError.js("规则执行没有返回结果")))
+                    }
                     return
                 }
-                if let result = box.result {
-                    cont.resume(with: result)
-                } else {
-                    cont.resume(throwing: VodJSError.js("规则执行没有返回结果"))
+                if Date() >= execDeadline {
+                    self?.discard(rt, sourceId: source.id)
+                    print("[VodDrpyEngine] 单次调用超时（\(Int(limit))s），已作废该源的 JSContext：\(source.name) op=\(name)")
+                    inv.resume(.failure(VodJSError.timeout(
+                        "JS 规则执行超过 \(Int(limit)) 秒（\(source.name)）")))
+                    return
                 }
             }
         }
     }
 
-    private func currentRuntime() -> Runtime {
+    // MARK: - Runtime 池（H7）
+
+    private func runtime(for sourceId: String) throws -> Runtime {
         stateLock.lock()
         defer { stateLock.unlock() }
-        if let runtime { return runtime }
-        runtimeSeq += 1
-        let context = JSContext()!
+        if let rt = runtimes[sourceId] {
+            runtimeOrder.removeAll { $0 == sourceId }
+            runtimeOrder.append(sourceId)
+            return rt
+        }
+
+        // 淘汰最久未用且空闲的实例；都忙就淘汰最久未用的（在跑的调用自己跑完回收）。
+        while runtimes.count >= VodJSLimits.maxRuntimes, let victim = runtimeOrder.first {
+            if let rt = runtimes.removeValue(forKey: victim) {
+                rt.retired = true
+            }
+            runtimeOrder.removeFirst()
+        }
+
+        guard let context = JSContext() else {
+            throw VodJSError.engine("无法创建 JSContext")
+        }
         context.exceptionHandler = { _, exception in
             // 兜底：JS 抛出的未捕获异常统一在这里留痕（真正的错误转换在 evaluate 后检查 context.exception）
             print("[VodDrpyEngine] JS 未捕获异常：\(exception?.toString() ?? "unknown")")
         }
+        runtimeSeq += 1
         let rt = Runtime(id: runtimeSeq, context: context)
-        runtime = rt
+        runtimes[sourceId] = rt
+        runtimeOrder.append(sourceId)
         return rt
     }
 
-    /// 作废一套运行实例。只作废"当前这套"，已经换新的不受影响。
-    private func discard(_ rt: Runtime) {
+    /// 作废某个源的一套运行实例。只作废"当前这套"，已经换新的不受影响。
+    private func discard(_ rt: Runtime, sourceId: String) {
         stateLock.lock()
-        if runtime === rt {
-            runtime = nil
+        if runtimes[sourceId] === rt {
+            runtimes.removeValue(forKey: sourceId)
+            runtimeOrder.removeAll { $0 == sourceId }
         }
+        rt.retired = true
+        rt.deadline = nil
         stateLock.unlock()
     }
 
@@ -242,14 +422,21 @@ final class VodDrpyEngine {
         initFn.call(withArguments: [rule])
         if let ex = rt.context.exception {
             rt.context.exception = nil
+            // H7：init 失败不能留下"已绑定旧规则"的假状态，下一次必须重新 init。
+            rt.boundRuleKey = nil
+            rt.ruleObjects.removeValue(forKey: key)
+            rt.ruleOrder.removeAll { $0 == key }
             throw VodJSError.rule("init 失败：\(ex.toString() ?? "未知异常")")
         }
         rt.boundRuleKey = key
     }
 
-    /// 规则源码 → rule 对象。按 per-source 缓存，同一个源反复调用不重复编译。
+    /// 规则源码 → rule 对象。按内容哈希缓存，同一个源反复调用不重复编译。
     private func ruleObject(_ rt: Runtime, ruleText: String, key: String) throws -> JSValue {
-        if let cached = rt.ruleObjects[key] { return cached }
+        if let cached = rt.ruleObjects[key] {
+            rt.touchRule(key)
+            return cached
+        }
         // 规则文件的常见写法是 `var rule = {...}`；包一层函数取出来，不走 drpy2 的 eval 分支。
         let script = "(function(){\n" + ruleText + "\n;return typeof rule===\"undefined\"?null:rule;\n})()"
         let value = try evaluate(rt, script, name: "rule")
@@ -257,6 +444,7 @@ final class VodDrpyEngine {
             throw VodJSError.rule("规则文件没有给出 rule 对象")
         }
         rt.ruleObjects[key] = value
+        rt.touchRule(key)
         return value
     }
 
@@ -291,17 +479,17 @@ final class VodDrpyEngine {
 
         // req(url, opts) → {content, headers, statusCode}
         // drpy2 的 request() 读 res.content / res.headers，所以形态必须是这三个字段。
-        let req: @convention(block) (String, JSValue?) -> JSValue = { [weak self] url, opts in
-            let ctx = JSContext.current()!
-            let payload = self?.performRequest(url: url, options: opts)
-                ?? ["content": "", "headers": [String: String](), "statusCode": 0]
-            if let value = JSValue(object: payload, in: ctx) { return value }
-            return JSValue(undefinedIn: ctx)
+        // L1：不碰 JSContext.current()（返回可选，强解包会崩）；直接返回 NSDictionary 交给桥接。
+        let req: @convention(block) (String, JSValue?) -> NSDictionary = { [weak self, weak rt] url, opts in
+            let payload = self?.performRequest(rt: rt, url: url, options: opts)
+                ?? Self.requestFailure("宿主 req 不可用")
+            return payload as NSDictionary
         }
         context.setObject(req, forKeyedSubscript: "req" as NSString)
 
         // console / print / log 的 JS 侧包装：把任意参数拼成一行交给 __hostLog。
         // 注意 drpy2 里写了 `var print; var log;`（无初值），全局已存在时不会被清空。
+        // 没有 setTimeout / setInterval：JavaScriptCore 没有事件循环，明确不提供（L4）。
         let bootstrap = """
         (function(g){
           function text(v){
@@ -384,13 +572,16 @@ final class VodDrpyEngine {
 
     // MARK: - 宿主 req（同步阻塞：drpy2 的 request() 本身就是同步的）
 
-    private func performRequest(url urlString: String, options: JSValue?) -> [String: Any] {
+    private func performRequest(rt: Runtime?, url urlString: String, options: JSValue?) -> [String: Any] {
         let raw = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: raw),
-              let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
-              url.host?.isEmpty == false else {
-            return Self.requestFailure("只允许 http(s)：\(raw.prefix(80))")
+        guard let url = URL(string: raw) else {
+            return Self.requestFailure("地址不合法：\(raw.prefix(80))")
+        }
+        if let reason = VodNetGuard.rejection(for: url, requireHTTPS: false) {
+            return Self.requestFailure(reason)
+        }
+        if let rt, let deadline = rt.deadline, Date() >= deadline {
+            return Self.requestFailure("规则执行已到截止时间")
         }
 
         var opts: [String: Any] = [:]
@@ -398,33 +589,51 @@ final class VodDrpyEngine {
             opts = dict
         }
 
+        // H2：方法只允许 GET / POST / HEAD，别的一律拒绝。
+        let method = ((opts["method"] as? String) ?? "GET").uppercased()
+        guard ["GET", "POST", "HEAD"].contains(method) else {
+            return Self.requestFailure("不允许的请求方法：\(method)")
+        }
+
         var req = URLRequest(url: url)
         // drpy 的 timeout 单位是毫秒（rule.timeout 默认 5000）
         let rawTimeout = (opts["timeout"] as? NSNumber)?.doubleValue ?? 0
         let timeout = min(max(rawTimeout > 0 ? rawTimeout / 1000 : VodJSLimits.requestTimeout, 1),
                           VodJSLimits.maxCallTimeout)
-        req.timeoutInterval = timeout
-        req.httpMethod = ((opts["method"] as? String) ?? "GET").uppercased()
+        req.httpMethod = method
 
+        // H2：限制头数量与长度，并剔掉由 URLSession 自己管理的头。
         var headers: [String: String] = [:]
         if let given = opts["headers"] as? [String: Any] {
-            for (k, v) in given { headers[k] = "\(v)" }
+            let blocked: Set<String> = ["host", "content-length", "transfer-encoding", "connection"]
+            for (k, v) in given {
+                guard headers.count < 32 else { break }
+                let key = k.trimmingCharacters(in: .whitespacesAndNewlines)
+                let value = "\(v)"
+                guard !key.isEmpty, key.count <= 128, value.count <= 4096 else { continue }
+                guard !blocked.contains(key.lowercased()) else { continue }
+                headers[key] = value
+            }
         }
 
         // drpy 把对象体放在 data 里（request() 会把 body 对象搬成 data）
         if let data = opts["data"], JSONSerialization.isValidJSONObject(data),
-           let body = try? JSONSerialization.data(withJSONObject: data) {
+           let body = try? JSONSerialization.data(withJSONObject: data),
+           body.count <= 1024 * 1024 {
             req.httpBody = body
             if !headers.keys.contains(where: { $0.lowercased() == "content-type" }) {
                 headers["Content-Type"] = "application/json; charset=utf-8"
             }
-        } else if let body = opts["body"] as? String, !body.isEmpty {
+        } else if let body = opts["body"] as? String, !body.isEmpty, body.utf8.count <= 1024 * 1024 {
             req.httpBody = Data(body.utf8)
             if !headers.keys.contains(where: { $0.lowercased() == "content-type" }) {
                 headers["Content-Type"] = "application/x-www-form-urlencoded; charset=utf-8"
             }
         }
 
+        if method != "GET", req.httpBody == nil, headers["Content-Type"] == nil {
+            headers["Content-Type"] = "application/x-www-form-urlencoded; charset=utf-8"
+        }
         if !headers.keys.contains(where: { $0.lowercased() == "user-agent" }) {
             headers["User-Agent"] = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
                 + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
@@ -433,35 +642,37 @@ final class VodDrpyEngine {
 
         let box = ResponseBox()
         let done = DispatchSemaphore(value: 0)
-        let task = session.dataTask(with: req) { data, resp, error in
-            defer { done.signal() }
-            if let error {
+        Task.detached {
+            do {
+                let resp = try await VodHTTP.fetch(req,
+                                                   timeout: timeout,
+                                                   maxBytes: VodJSLimits.maxResponseBytes,
+                                                   requireHTTPS: false)
+                var outHeaders: [String: String] = [:]
+                for (k, v) in resp.http.allHeaderFields { outHeaders["\(k)"] = "\(v)" }
+                box.payload = [
+                    "content": Self.decodeText(resp.data),
+                    "headers": outHeaders,
+                    "statusCode": resp.http.statusCode,
+                    "url": resp.http.url?.absoluteString ?? url.absoluteString,
+                ]
+            } catch let e as VodHTTPError {
+                switch e {
+                case .tooLarge(let bytes):
+                    box.payload = Self.requestFailure("响应超过 \(bytes / 1024 / 1024) MB")
+                case .cancelled:
+                    box.payload = Self.requestFailure("请求已取消")
+                default:
+                    box.payload = Self.requestFailure(e.localizedDescription)
+                }
+            } catch {
                 box.payload = Self.requestFailure("请求失败：\(error.localizedDescription)")
-                return
             }
-            guard let http = resp as? HTTPURLResponse else {
-                box.payload = Self.requestFailure("没有收到 HTTP 响应")
-                return
-            }
-            let body = data ?? Data()
-            guard body.count <= VodJSLimits.maxResponseBytes else {
-                box.payload = Self.requestFailure("响应超过 \(VodJSLimits.maxResponseBytes / 1024 / 1024) MB")
-                return
-            }
-            var outHeaders: [String: String] = [:]
-            for (k, v) in http.allHeaderFields { outHeaders["\(k)"] = "\(v)" }
-            box.payload = [
-                "content": Self.decodeText(body),
-                "headers": outHeaders,
-                "statusCode": http.statusCode,
-                "url": http.url?.absoluteString ?? url.absoluteString,
-            ]
+            done.signal()
         }
-        task.resume()
 
         // 上限再多给 2 秒：别让 req 自己拖到外层超时才收尾（外层超时会作废整个 JSContext）
         if done.wait(timeout: .now() + timeout + 2) == .timedOut {
-            task.cancel()
             return Self.requestFailure("请求超时（\(Int(timeout)) 秒）")
         }
         return box.payload

@@ -24,9 +24,16 @@
 	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<!-- 个人自用：点播源接口与播放地址可能是 http，放行任意加载。
-		     只在用户自己添加的源上生效；App 不内置任何源地址。 -->
+		<!-- H2（2026-12-17）：收紧 ATS。
+		     · NSAllowsArbitraryLoads 关闭：API / 规则 / 清单默认只走 HTTPS；
+		     · 只给 AVPlayer 媒体放行明文（很多源仍给 http 的 m3u8/mp4），别的请求不放行；
+		     · NSAllowsLocalNetworking 只覆盖局域网设备（DLNA 投屏）。
+		     用户仍可添加 http 的点播接口，但系统会拦截，界面在保存前明确警告。 -->
 		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsArbitraryLoadsForMedia</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>

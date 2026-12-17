@@ -53,14 +53,272 @@ enum VodJSError: LocalizedError, Equatable {
 enum VodJSLimits {
     /// 规则缓存有效期（6 小时）。过期后重新下载；下载失败时退回旧缓存并标 stale。
     static let ruleTTL: TimeInterval = 6 * 3600
+    /// 旧缓存最多还能用多久（7 天）。超过这个年龄的 stale 缓存不再拿来跑，避免拿上古规则。
+    static let ruleStaleTTL: TimeInterval = 7 * 24 * 3600
     /// 规则文件上限（规则是脚本，几百 KB 已很夸张）
     static let maxRuleBytes = 2 * 1024 * 1024
     /// 单次宿主 req() 响应上限
     static let maxResponseBytes = 8 * 1024 * 1024
+    /// MacCMS / 清单下载的响应上限（与点播页面数据同量级）
+    static let maxFeedBytes = 8 * 1024 * 1024
     /// 单次规则调用默认限时（秒）
     static let callTimeout: TimeInterval = 15
     /// 单次规则调用硬上限（秒）
     static let maxCallTimeout: TimeInterval = 20
     /// 宿主 req() 默认超时（秒）
     static let requestTimeout: TimeInterval = 15
+    /// 同时执行的 JS 调用上限（每个源有独立 JSContext，这里限总量，防止 fan-out 把 CPU 打满）
+    static let maxConcurrentCalls = 4
+    /// 每个源保留的规则对象数量上限（LRU）
+    static let maxRuleObjects = 8
+    /// 同时保留的 JSContext 数量上限（按源 LRU）；超时/删源会作废对应实例
+    static let maxRuntimes = 3
+}
+
+// MARK: - 主机安全护栏（H2）
+
+/// 统一的主机地址校验：规则下载强制 HTTPS；JS 宿主 req 拦截 loopback / 私网 / 链路本地，
+/// 重定向逐跳校验。**不解析 DNS**：域名解析到私网地址的情况这里拦不住（限制写在 README）。
+enum VodNetGuard {
+    /// 返回 nil = 放行；否则是拒绝原因（可直接展示/记录）。
+    /// - parameter blockPrivateHosts: JS 规则 / 宿主 req 传 true；用户自己填的 MacCMS/清单源传 false
+    ///   （否则用户自建的局域网源会被误杀）。
+    static func rejection(for url: URL?, requireHTTPS: Bool, blockPrivateHosts: Bool = true) -> String? {
+        guard let url else { return "地址为空" }
+        guard let scheme = url.scheme?.lowercased() else { return "地址没有 scheme" }
+        guard scheme == "http" || scheme == "https" else { return "只允许 http(s)" }
+        if requireHTTPS && scheme != "https" {
+            return "规则下载必须使用 HTTPS（拒绝明文 http）"
+        }
+        guard let host = url.host, !host.isEmpty else { return "地址没有主机名" }
+        if url.user != nil || url.password != nil {
+            return "地址里不允许带用户名/密码"
+        }
+        if blockPrivateHosts && isPrivateHost(host) {
+            return "拒绝访问本机 / 私网 / 链路本地地址：\(host)"
+        }
+        return nil
+    }
+
+    static func isPrivateHost(_ raw: String) -> Bool {
+        var host = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if host.hasPrefix("[") && host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
+        if host.hasSuffix(".") { host = String(host.dropLast()) }
+        if host.isEmpty { return true }
+        if host == "localhost" || host.hasSuffix(".localhost")
+            || host.hasSuffix(".local") || host.hasSuffix(".internal")
+            || host.hasSuffix(".lan") || host.hasSuffix(".home") {
+            return true
+        }
+        if isPrivateIPv4(host) { return true }
+        return isPrivateIPv6(host)
+    }
+
+    private static func isPrivateIPv4(_ host: String) -> Bool {
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return false }
+        var nums: [Int] = []
+        for p in parts {
+            guard let n = Int(p), (0...255).contains(n) else { return false }
+            nums.append(n)
+        }
+        let a = nums[0], b = nums[1], c = nums[2]
+        if a == 0 || a == 10 || a == 127 { return true }
+        if a == 100 && (64...127).contains(b) { return true }          // CGNAT
+        if a == 169 && b == 254 { return true }                        // 链路本地 / 云 metadata
+        if a == 172 && (16...31).contains(b) { return true }
+        if a == 192 && b == 168 { return true }
+        if a == 192 && b == 0 && (c == 0 || c == 2) { return true }
+        if a == 198 && (b == 18 || b == 19) { return true }            // 基准测试网段
+        if a == 198 && b == 51 && c == 100 { return true }             // TEST-NET-2
+        if a == 203 && b == 0 && c == 113 { return true }              // TEST-NET-3
+        if a >= 224 { return true }                                    // 组播 / 保留 / 广播
+        return false
+    }
+
+    private static func isPrivateIPv6(_ host: String) -> Bool {
+        let h = host.lowercased()
+        guard h.contains(":") else { return false }
+        if h == "::" || h == "::1" { return true }
+        if h.hasPrefix("fe8") || h.hasPrefix("fe9") || h.hasPrefix("fea") || h.hasPrefix("feb") {
+            return true // fe80::/10 链路本地
+        }
+        if h.hasPrefix("fc") || h.hasPrefix("fd") { return true } // fc00::/7 唯一本地
+        if h.hasPrefix("::ffff:") {
+            return isPrivateIPv4(String(h.dropFirst("::ffff:".count)))
+        }
+        return false
+    }
+}
+
+// MARK: - 流式下载（H3）
+
+enum VodHTTPError: LocalizedError, Equatable {
+    case insecure(String)
+    case blockedHost(String)
+    case http(Int)
+    case tooLarge(Int)
+    case cancelled
+    case transport(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .insecure(let s): return "地址不安全：\(s)"
+        case .blockedHost(let s): return "地址被拦截：\(s)"
+        case .http(let code): return "返回 HTTP \(code)"
+        case .tooLarge(let bytes): return "响应超过上限（\(bytes / 1024) KB）"
+        case .cancelled: return "请求已取消"
+        case .transport(let msg): return "请求失败：\(msg)"
+        }
+    }
+}
+
+struct VodHTTPResponse {
+    let data: Data
+    let http: HTTPURLResponse
+}
+
+/// 边下边计数：超过 maxBytes 立即取消任务，不等下载完再判断（H3）。
+/// 重定向逐跳校验（H2）：任何一跳不满足 scheme / 主机规则就取消。
+enum VodHTTP {
+    static func fetch(_ request: URLRequest,
+                      timeout: TimeInterval,
+                      maxBytes: Int,
+                      requireHTTPS: Bool,
+                      blockPrivateHosts: Bool = true) async throws -> VodHTTPResponse {
+        if let reason = VodNetGuard.rejection(for: request.url,
+                                              requireHTTPS: requireHTTPS,
+                                              blockPrivateHosts: blockPrivateHosts) {
+            if reason.contains("HTTPS") { throw VodHTTPError.insecure(reason) }
+            throw VodHTTPError.blockedHost(reason)
+        }
+
+        var req = request
+        req.timeoutInterval = timeout
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = timeout
+        cfg.timeoutIntervalForResource = timeout
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let collector = Collector(maxBytes: maxBytes,
+                                  requireHTTPS: requireHTTPS,
+                                  blockPrivateHosts: blockPrivateHosts)
+        let session = URLSession(configuration: cfg, delegate: collector, delegateQueue: nil)
+        collector.session = session
+        let task = session.dataTask(with: req)
+
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<VodHTTPResponse, Error>) in
+                collector.begin(cont, task: task)
+            }
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private final class Collector: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate {
+        private let maxBytes: Int
+        private let requireHTTPS: Bool
+        private let blockPrivateHosts: Bool
+        private let lock = NSLock()
+        private var buffer = Data()
+        private var response: HTTPURLResponse?
+        private var failure: Error?
+        private var continuation: CheckedContinuation<VodHTTPResponse, Error>?
+        private var finished = false
+        weak var session: URLSession?
+
+        init(maxBytes: Int, requireHTTPS: Bool, blockPrivateHosts: Bool) {
+            self.maxBytes = maxBytes
+            self.requireHTTPS = requireHTTPS
+            self.blockPrivateHosts = blockPrivateHosts
+        }
+
+        func begin(_ cont: CheckedContinuation<VodHTTPResponse, Error>, task: URLSessionDataTask) {
+            lock.lock()
+            continuation = cont
+            lock.unlock()
+            task.resume()
+        }
+
+        func urlSession(_ session: URLSession,
+                        task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest,
+                        completionHandler: @escaping (URLRequest?) -> Void) {
+            if let reason = VodNetGuard.rejection(for: request.url,
+                                                  requireHTTPS: requireHTTPS,
+                                                  blockPrivateHosts: blockPrivateHosts) {
+                record(failure: VodHTTPError.blockedHost(reason))
+                completionHandler(nil)
+                task.cancel()
+                return
+            }
+            completionHandler(request)
+        }
+
+        func urlSession(_ session: URLSession,
+                        dataTask: URLSessionDataTask,
+                        didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            if let http = response as? HTTPURLResponse { self.response = http }
+            completionHandler(.allow)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            lock.lock()
+            let overflow = buffer.count + data.count > maxBytes
+            if !overflow { buffer.append(data) }
+            if overflow { failure = VodHTTPError.tooLarge(maxBytes) }
+            lock.unlock()
+            if overflow { dataTask.cancel() }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            finish(error: error)
+        }
+
+        private func record(failure newError: Error) {
+            lock.lock()
+            if failure == nil { failure = newError }
+            lock.unlock()
+        }
+
+        private func finish(error: Error?) {
+            lock.lock()
+            guard !finished else { lock.unlock(); return }
+            finished = true
+            let cont = continuation
+            continuation = nil
+            let failure = self.failure
+            let data = buffer
+            let response = self.response
+            lock.unlock()
+
+            defer {
+                session?.invalidateAndCancel()
+                session = nil
+            }
+            guard let cont else { return }
+            if let failure {
+                cont.resume(throwing: failure)
+                return
+            }
+            if let error {
+                if (error as? URLError)?.code == .cancelled {
+                    cont.resume(throwing: VodHTTPError.cancelled)
+                } else {
+                    cont.resume(throwing: VodHTTPError.transport(error.localizedDescription))
+                }
+                return
+            }
+            guard let response else {
+                cont.resume(throwing: VodHTTPError.transport("没有收到 HTTP 响应"))
+                return
+            }
+            cont.resume(returning: VodHTTPResponse(data: data, http: response))
+        }
+    }
 }

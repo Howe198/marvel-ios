@@ -430,15 +430,33 @@ struct VodItemDetailView: View {
     @ObservedObject private var watchlist = WatchlistStore.shared
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var store = DataStore.shared
+    @ObservedObject private var vodSources = VodSourceStore.shared
 
     @State private var pickedId: String?
     @State private var lineIndex = 0
     @State private var playTarget: PlayTarget?
     @State private var playError = ""
+    /// B2：列表里的 vod_id 往往只是详情页地址，选集前必须先按源+vodId 调 detail。
+    @State private var detailItem: VodItem?
+    @State private var detailLoading = false
+    @State private var detailError = ""
+    @State private var droppedEpisodes = 0
+    @State private var resolvingEpisode = false
 
     private var current: VodItem {
         if let id = pickedId, let hit = merged.items.first(where: { $0.id == id }) { return hit }
         return merged.items[0]
+    }
+
+    private var currentSource: VodSource? {
+        vodSources.source(id: current.sourceId)
+    }
+
+    /// 详情返回的选集优先；详情失败时退回列表线路，但界面会明确标注（不假装详情成功）。
+    private var displayLines: (lines: [VodLine], dropped: Int, unresolved: Int) {
+        let base = (detailItem?.sourceId == current.sourceId && detailItem?.vodId == current.vodId
+                    && !(detailItem?.lines.isEmpty ?? true)) ? detailItem!.lines : current.lines
+        return VodPlaybackSupport.sanitize(base)
     }
 
     private var duplicateNames: Bool {
@@ -495,6 +513,7 @@ struct VodItemDetailView: View {
         .navigationTitle(merged.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.bg, for: .navigationBar)
+        .task(id: current.id) { await loadDetail() }
         .fullScreenCover(item: $playTarget) { target in
             VodPlayerSheet(target: target,
                            promptText: { promptMessage(for: target) },
@@ -572,9 +591,42 @@ struct VodItemDetailView: View {
                     .foregroundColor(Theme.dimText)
             }
 
-            let lines = current.lines
+            if detailLoading {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.6)
+                    Text("正在读取详情与选集…")
+                        .scaledFont(11)
+                        .foregroundColor(Theme.dimText)
+                }
+            }
+            if !detailError.isEmpty {
+                Text(detailError)
+                    .scaledFont(11)
+                    .foregroundColor(Theme.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if resolvingEpisode {
+                Text("正在解析这一集的直链…")
+                    .scaledFont(11)
+                    .foregroundColor(Theme.dimText)
+            }
+
+            let clean = displayLines
+            let lines = clean.lines
+            if clean.dropped > 0 {
+                Text("已忽略 \(clean.dropped) 个明确不可播的地址（非 m3u8/mp4 等媒体直链）。")
+                    .scaledFont(11)
+                    .foregroundColor(Theme.dimText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if clean.unresolved > 0 {
+                Text("\(clean.unresolved) 个地址不是明确直链，播放时会尝试 play() 解析；失败会明确提示。")
+                    .scaledFont(11)
+                    .foregroundColor(Theme.dimText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if lines.isEmpty {
-                Text("这个源返回的条目没有播放地址。")
+                Text(detailLoading ? "详情返回后才有选集。" : "这个源没有可播放的线路。")
                     .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             } else {
@@ -707,13 +759,67 @@ struct VodItemDetailView: View {
                       cover: merged.pic)
     }
 
+    /// B2：选集前按源 + vodId 走一次 detail；详情失败时保留列表线路并明确提示。
+    private func loadDetail() async {
+        detailItem = nil
+        detailError = ""
+        droppedEpisodes = 0
+        guard let src = currentSource else {
+            detailError = "这个源已被删除，无法读取详情。"
+            return
+        }
+        detailLoading = true
+        defer { detailLoading = false }
+        do {
+            let item = try await VodClient.shared.detail(source: src, vodId: current.vodId)
+            if Task.isCancelled { return }
+            if let item {
+                detailItem = item
+                if item.lines.isEmpty {
+                    detailError = "详情没有返回播放线路；下面是列表接口给出的线路（可能不完整）。"
+                }
+            } else {
+                detailError = "详情没有返回条目；下面是列表接口给出的线路（可能不完整）。"
+            }
+        } catch {
+            if Task.isCancelled { return }
+            detailError = "详情读取失败：\(error.localizedDescription)\n下面是列表接口给出的线路（可能不完整）。"
+        }
+    }
+
     private func play(_ ep: VodEpisode, index: Int, lineName: String, lineCount: Int) {
         guard let u = URL(string: ep.url), VodPlaybackSupport.canPlay(u) else {
             playError = "该地址不支持播放"
             return
         }
         playError = ""
-        playTarget = PlayTarget(url: u,
+        if VodPlaybackSupport.isDirectMedia(u) {
+            present(u, ep: ep, index: index, lineName: lineName, lineCount: lineCount)
+            return
+        }
+        guard let src = currentSource, src.kind == .js else {
+            playError = "该地址不是 m3u8/mp4 直链，MacCMS 源无法再解析。"
+            return
+        }
+        resolvingEpisode = true
+        Task { @MainActor in
+            defer { resolvingEpisode = false }
+            do {
+                guard let resolved = try await VodClient.shared.play(source: src,
+                                                                     flag: lineName,
+                                                                     id: ep.url) else {
+                    playError = "这一集需要外部解析接口才能拿到直链，App 不内置解析，无法播放。"
+                    return
+                }
+                present(resolved, ep: ep, index: index, lineName: lineName, lineCount: lineCount)
+            } catch {
+                playError = "解析直链失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func present(_ url: URL, ep: VodEpisode, index: Int, lineName: String, lineCount: Int) {
+        playTarget = PlayTarget(url: url,
                                 episodeIndex: index,
                                 episodeName: ep.name,
                                 lineName: lineName,

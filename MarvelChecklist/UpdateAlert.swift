@@ -53,13 +53,20 @@ final class UpdateAlertStore: ObservableObject {
         let series = Array(entries.filter { $0.isSeries && !$0.title.isEmpty }.prefix(Self.maxPerRun))
         guard !series.isEmpty else { return }
 
+        /* M11：启动检查是后台附加任务，不能因为 JS 源排队把启动拖住。
+         * JS 源最多带 4 个，整体再给 45 秒预算；超出就停，下次启动再来。 */
+        let cappedSources = sources.filter { $0.kind == .maccms }
+            + Array(sources.filter { $0.kind == .js }.prefix(4))
+        let deadline = Date().addingTimeInterval(45)
+
         var seen = seenMap()
         var next = pending
         var seenChanged = false
         var nextChanged = false
 
         for e in series {
-            let results = await VodClient.shared.searchAll(sources: sources, title: e.title)
+            if Task.isCancelled || Date() >= deadline { break }
+            let results = await VodClient.shared.searchAll(sources: cappedSources, title: e.title)
             let key = MatchKey.norm(e.title)
             var latest = 0
             var remarks = ""

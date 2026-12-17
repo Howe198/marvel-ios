@@ -17,19 +17,63 @@ import AVKit
  *   · `onProgress(位置, 时长)`：每 5 秒报一次，退出播放页时再补报最后一次，
  *     由详情页决定记到哪个 (清单, 条目, 季, 集) —— 播放层仍然不碰存档。
  */
-/// 播放地址的保守校验：只拒绝明确的非媒体扩展名；无扩展名 / php 之类交给 AVPlayer 试。
-/// 非 http(s) 一律拒绝，并给「该地址不支持播放」提示，不静默失败。
+/// 播放地址的保守校验。
+/// B2 起拆成三层，播放前不再"黑名单放行"：
+///   · `isDirectMedia`：明确是媒体直链（m3u8 / mp4 等），可以直接交给 AVPlayer；
+///   · `isClearlyNotMedia`：明确的网页/图片/脚本，直接判不可播；
+///   · `canPlay`：非 http(s) 或明确非媒体 → false；无扩展名 / php 这类未知地址仍交给
+///     JS 源的 play() 或 AVPlayer 试，但界面会明确标「需要解析」，不假装一定能播。
 enum VodPlaybackSupport {
+    static let mediaExtensions: Set<String> = [
+        "m3u8", "mp4", "m4v", "mov", "ts", "flv", "mkv", "avi", "webm",
+    ]
+
+    static let blockedExtensions: Set<String> = [
+        "html", "htm", "jpg", "jpeg", "png", "gif", "webp", "svg",
+        "css", "js", "json", "txt", "zip", "rar", "7z", "pdf", "apk",
+    ]
+
+    static func isDirectMedia(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return false
+        }
+        return mediaExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    static func isClearlyNotMedia(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return true
+        }
+        return blockedExtensions.contains(url.pathExtension.lowercased())
+    }
+
     static func canPlay(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             return false
         }
-        let ext = url.pathExtension.lowercased()
-        let bad: Set<String> = [
-            "html", "htm", "jpg", "jpeg", "png", "gif", "webp",
-            "css", "js", "json", "txt", "zip", "rar", "pdf",
-        ]
-        return !bad.contains(ext)
+        return !blockedExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    /// 过滤掉明确不可播的集，并返回丢弃数量与「需要 play() 解析」的数量（界面如实显示，不静默）。
+    static func sanitize(_ lines: [VodLine]) -> (lines: [VodLine], dropped: Int, unresolved: Int) {
+        var out: [VodLine] = []
+        var dropped = 0
+        var unresolved = 0
+        for line in lines {
+            var eps: [VodEpisode] = []
+            for ep in line.episodes {
+                guard let u = URL(string: ep.url), canPlay(u) else {
+                    dropped += 1
+                    continue
+                }
+                if !isDirectMedia(u) { unresolved += 1 }
+                eps.append(ep)
+            }
+            if !eps.isEmpty {
+                out.append(VodLine(name: line.name, episodes: eps))
+            }
+        }
+        return (out, dropped, unresolved)
     }
 }
 

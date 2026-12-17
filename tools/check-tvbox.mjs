@@ -73,7 +73,8 @@ function parse(text, base, existing) {
 
   const seenBase = new Set((existing || []).filter(s => (s.kind || 'maccms') === 'maccms')
     .map(s => normalize(s.base)));
-  const seenRule = new Set((existing || []).filter(s => s.jsRule).map(s => normalize(s.jsRule)));
+  // M2：已存在的 JS 源交给 upsertJS 刷新，这里只做配置内部去重。
+  const seenRule = new Set();
 
   for (const site of root.sites) {
     const type = Number(site.type);
@@ -110,11 +111,9 @@ function parse(text, base, existing) {
       }
       const rule = resolve(ruleRaw, base);
       if (!rule) { out.skippedRelative++; continue; }
+      // M3：ext 是有效 .js 时，api（引擎）不是 URL 不能阻断导入；引擎只记录展示。
       let engine = null;
-      if (engineRaw) {
-        engine = resolve(engineRaw, base);
-        if (!engine) { out.skippedRelative++; continue; }
-      }
+      if (engineRaw) engine = resolve(engineRaw, base);
       const key = normalize(rule);
       if (seenRule.has(key)) { out.skippedDuplicate++; continue; }
       seenRule.add(key);
@@ -177,9 +176,9 @@ check('无缺口', o.gaps.length === 0, JSON.stringify(o.gaps));
 
 say('\nTVBox 配置解析（粘贴方式，无配置链接）');
 const p = parse(JSON.stringify(config), null, existing);
-check('相对路径跳过 3 个（D/J/E 的 engine）', p.skippedRelative === 3);
-check('JS 规则 0 个', p.js.length === 0);
-check('缺 JS 类别被如实记录', p.gaps.some(g => g.includes('type=3')));
+check('相对路径只跳过 2 个（D/J 的规则；E 的 engine 不再阻断）', p.skippedRelative === 2);
+check('E 仍导入且 engine=null', p.js.length === 1 && p.js[0].name === 'E' && p.js[0].engine === null);
+check('E 的规则地址是绝对 URL', p.js[0].rule === 'https://e.example.test/rules/e.js');
 
 say('\n缺口记录');
 const tiny = parse(JSON.stringify({ sites: [{ name: 'only', type: 1, api: 'https://only.example.test/api.php/provide/vod' }] }), null, []);

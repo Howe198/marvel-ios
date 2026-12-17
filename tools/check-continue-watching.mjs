@@ -54,7 +54,7 @@ ok(/accessibilityIdentifier\("resume-play"\)/.test(detail), "「继续」行有�
 ok(/"继续观看" : "继续" \+ mark\.episodeText/.test(detail), "剧集显示「继续第 N 集」，电影显示「继续观看」");
 ok(/mark\.remainText \+ " · 从上次位置接着播"/.test(detail), "副标题写明「还剩 X 分钟 · 从上次位置接着播」");
 ok(/startAt: mark\.position/.test(detail), "续播把记下的位置传给播放页");
-ok(/item\.lines\.firstIndex \{ \$0\.name == mark\.lineName \}/.test(detail), "优先同名线路，换源时按同序号降级");
+ok(/lines\.firstIndex \{ \$0\.name == mark\.lineName \}/.test(detail), "优先同名线路，换源时按同序号降级");
 ok(/playError = "这次没查到可播放的源/.test(detail), "查不到源时明说，不悄悄从头播");
 ok(/onProgress: \{ pos, dur in recordProgress\(target, pos, dur\) \}/.test(detail), "播放位置接进详情页的记录函数");
 
