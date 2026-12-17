@@ -46,8 +46,10 @@ struct HomeDetailView: View {
     @State private var playTarget: PlayTarget?
     @State private var playError = ""
     /// B2：选区集前按源 + vodId 调 detail；详情成功前不直接拿列表 lines 当最终结果。
+    /// 注意：上面 `detailLoading` 是豆瓣详情（DoubanClient.Detail）的加载态，这里是点播详情，
+    /// 语义不同，必须分开命名，否则 Swift 会报 invalid redeclaration。
     @State private var detailItem: VodItem?
-    @State private var detailLoading = false
+    @State private var vodDetailLoading = false
     @State private var detailError = ""
     @State private var resolvingEpisode = false
 
@@ -693,8 +695,8 @@ struct HomeDetailView: View {
         }
         detailItem = nil
         detailError = ""
-        detailLoading = true
-        defer { detailLoading = false }
+        vodDetailLoading = true
+        defer { vodDetailLoading = false }
         do {
             let item = try await VodClient.shared.detail(source: active.source, vodId: active.item.vodId)
             if Task.isCancelled { return }
@@ -800,7 +802,7 @@ struct HomeDetailView: View {
                 .buttonStyle(.plain)
             }
 
-            if detailLoading {
+            if vodDetailLoading {
                 HStack(spacing: 8) {
                     ProgressView().scaleEffect(0.6)
                     Text("正在读取详情与选集…")
@@ -835,7 +837,7 @@ struct HomeDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if lines.isEmpty {
-                Text(detailLoading ? "详情返回后才有选集。" : "这个源没有可播放的线路。")
+                Text(vodDetailLoading ? "详情返回后才有选集。" : "这个源没有可播放的线路。")
                     .scaledFont(11)
                     .foregroundColor(Theme.dimText)
             } else {
