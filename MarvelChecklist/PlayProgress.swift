@@ -85,6 +85,26 @@ extension PlayMark {
         channel = try c.decodeIfPresent(VodChannel.self, forKey: .channel)
     }
 
+    /// 显式编码（与上面的解码成对，不依赖编译器合成）。
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(key, forKey: .key)
+        try c.encode(itemId, forKey: .itemId)
+        try c.encode(title, forKey: .title)
+        try c.encode(cover, forKey: .cover)
+        try c.encode(season, forKey: .season)
+        try c.encode(episode, forKey: .episode)
+        try c.encode(episodeIndex, forKey: .episodeIndex)
+        try c.encode(episodeName, forKey: .episodeName)
+        try c.encode(lineName, forKey: .lineName)
+        try c.encode(lineCount, forKey: .lineCount)
+        try c.encode(position, forKey: .position)
+        try c.encode(duration, forKey: .duration)
+        try c.encode(updated, forKey: .updated)
+        try c.encode(finished, forKey: .finished)
+        try c.encodeIfPresent(channel, forKey: .channel)
+    }
+
     enum CodingKeys: String, CodingKey {
         case key, itemId, title, cover, season, episode, episodeIndex, episodeName
         case lineName, lineCount, position, duration, updated, finished, channel
