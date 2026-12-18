@@ -234,12 +234,29 @@ final class VodSourceStore: ObservableObject {
 
     /// M2：重新导入同一份 TVBox 配置时，已存在的 JS 源要刷新名称 / 引擎 / 状态，
     /// 而不是当成重复跳过（规则缓存由调用方 invalidate）。渠道一律归 TVBox。
+    /// 而不是当成重复跳过（规则缓存由调用方 invalidate）。
+    /// 修复一（存量数据）：旧版本可能把 api（引擎地址）当规则地址存进 jsRule；
+    /// 重新导入时按「规则地址相同」或「同名 + 存的地址就是引擎地址」命中并补正 ext，
+    /// 不产生重复源，也不删用户手动源。
     @discardableResult
     func upsertJS(name: String, engine: String?, rule: String) -> (source: VodSource, added: Bool) {
         let key = VodImport.normalize(rule)
-        if let i = sources.firstIndex(where: {
+        var hit = sources.firstIndex(where: {
             $0.kind == .js && VodImport.normalize($0.jsRule ?? $0.base) == key
-        }) {
+        })
+        if hit == nil, let engine, !engine.isEmpty {
+            let engineKey = VodImport.normalize(engine)
+            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            hit = sources.firstIndex(where: { s in
+                guard s.kind == .js else { return false }
+                guard s.name.trimmingCharacters(in: .whitespacesAndNewlines) == trimmedName else {
+                    return false
+                }
+                let stored = VodImport.normalize(s.jsRule ?? s.base)
+                return stored == engineKey || VodImport.normalize(s.base) == engineKey
+            })
+        }
+        if let i = hit {
             let snapshot = sources
             if !name.isEmpty { sources[i].name = name }
             sources[i].base = rule
@@ -339,6 +356,35 @@ final class VodSourceStore: ObservableObject {
     private func didMutate(id: String?) {
         VodClient.shared.invalidateSourceCaches()
         if let id { VodDrpyEngine.shared.forget(sourceId: id) }
+    }
+
+    /// 修复三（存量数据）：重新导入配置时，把明显是「配置 / 规则 / 页面链接」的 MacCMS 源
+    /// 标记为无效并停用（不是删除）。只动 github / raw / .json / .js 这类地址，
+    /// 不碰用户手动添加的正常接口源。
+    static let misimportReason = "导入分类错误（配置文件 / 规则 / 页面链接，不是点播接口）"
+
+    @discardableResult
+    func disableMisimportedLinks() -> Int {
+        var changed = 0
+        let snapshot = sources
+        for i in sources.indices where sources[i].kind == .maccms {
+            guard VodTVBox.isLinkLike(sources[i].base) else { continue }
+            if sources[i].isEnabled || sources[i].disabledReason != Self.misimportReason {
+                sources[i].isEnabled = false
+                sources[i].disabledReason = Self.misimportReason
+                sources[i].status = .invalid
+                changed += 1
+            }
+        }
+        guard changed > 0 else { return 0 }
+        guard saveVerified() else {
+            sources = snapshot
+            lastWriteError = "标记误导入源失败，已回滚"
+            return 0
+        }
+        lastWriteError = nil
+        didMutate(id: nil)
+        return changed
     }
 
     func setStatus(id: String, status: VodStatus) {
@@ -478,6 +524,18 @@ final class VodSourceStore: ObservableObject {
         sources = list.map { s in
             var c = s
             if c.status == .checking { c.status = .unknown }
+            // 修复一（存量数据）：JS 源的 base 与 jsRule 必须是同一个规则地址。
+            // 旧数据可能只存了 base（jsRule 为 nil），这里补齐；两边不一致时以 jsRule 为准。
+            if c.kind == .js {
+                let rule = (c.jsRule ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if rule.isEmpty, !c.base.isEmpty {
+                    c.jsRule = c.base
+                    migrated = true
+                } else if !rule.isEmpty, c.base != rule {
+                    c.base = rule
+                    migrated = true
+                }
+            }
             // PR-B 一次性迁移：PR-A 把 JS 源导入成「JS 引擎待接入」停用态，
             // 引擎接入后自动启用并清空原因，用户不用重新导入配置。
             if c.kind == .js && c.disabledReason == "JS 引擎待接入" {
@@ -847,6 +905,12 @@ final class VodClient {
     private let timeout: TimeInterval = 15
     /// fan-out（searchAll）单源超时上限：死源不再按 15s 拖整排。
     private let fanoutTimeout: TimeInterval = 8
+    /// 一轮 fan-out 的总墙钟预算（秒）。
+    /// 51 个源、并发 8、单源 8s 时最坏要 ~51s；这里封顶 20s，
+    /// 预算用尽就把还没回来的源按「超时」记进失败汇总，不再继续排队打源站。
+    private let fanoutBudget: TimeInterval = 20
+    /// 同时进行的源查询上限（与单源 8s 搭配：8 路并发能把 51 源压到 7 轮以内）。
+    private let fanoutConcurrency = 8
     private var lastAtByHost: [String: Date] = [:]
     /// searchAll 结果缓存（5 分钟 TTL）：同一剧重复进详情不再重查全源。
     private var fanoutCache: [String: (at: Date, results: [VodSourceResult])] = [:]
@@ -1113,9 +1177,13 @@ final class VodClient {
         }
         lock.unlock()
 
+        let deadline = Date().addingTimeInterval(fanoutBudget)
+        let budgetLabel = "超时（本轮 \(Int(fanoutBudget)) 秒总预算用尽）"
+        var budgetExhausted = false
+
         let filled: [VodSourceResult] = await withTaskGroup(of: (Int, VodSourceResult).self) { group in
             var next = 0
-            for _ in 0..<min(8, pending.count) {
+            for _ in 0..<min(fanoutConcurrency, pending.count) {
                 let (i, s) = pending[next]; next += 1
                 group.addTask { (i, await self.fanoutOne(source: s, title: title)) }
             }
@@ -1126,22 +1194,33 @@ final class VodClient {
                     break
                 }
                 slots[i] = r
+                if Date() >= deadline {
+                    // 修复五：总预算用尽，取消未完成请求，剩下的源记成「超时」进失败汇总。
+                    budgetExhausted = true
+                    group.cancelAll()
+                    break
+                }
                 if next < pending.count {
                     let (j, s) = pending[next]; next += 1
                     group.addTask { (j, await self.fanoutOne(source: s, title: title)) }
                 }
             }
+            if budgetExhausted && !Task.isCancelled {
+                for (i, s) in pending where slots[i] == nil {
+                    slots[i] = VodSourceResult(source: s, items: [], error: budgetLabel)
+                }
+            }
             return slots.compactMap { $0 }
         }
 
-        // 取消的查询不写缓存，避免把半截结果当成 5 分钟的"权威结果"。
-        if !Task.isCancelled {
+        // 取消 / 预算用尽的查询不写缓存，避免把半截结果当成 5 分钟的"权威结果"。
+        if !Task.isCancelled && !budgetExhausted {
             lock.lock()
             if fanoutCache.count >= 32 { fanoutCache.removeAll() }
             fanoutCache[key] = (Date(), filled)
             lock.unlock()
         }
-        VodPerf.end(perf, extra: "cache=miss cooled=\(cooled) results=\(filled.count)")
+        VodPerf.end(perf, extra: "cache=miss cooled=\(cooled) budgetHit=\(budgetExhausted) results=\(filled.count)")
         return filled
     }
 

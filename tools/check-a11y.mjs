@@ -177,8 +177,8 @@ ok(/\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(minHeight: 32\)/.test(codeOf(vo
   'VodTabView 剧集按钮 minHeight 32（批次 5 改 min，宽度仍 maxWidth: .infinity）');
 ok(/\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(minHeight: 32\)/.test(codeOf(homeDetail)),
   'HomeDetailView 剧集按钮 minHeight 32（批次 4 改 min，宽度仍 maxWidth: .infinity）');
-ok((codeOf(vodPlayback).match(/\.frame\(height: 32\)/g) || []).length === 4,
-  'VodPlayback 关闭按钮 32pt（投屏 chip 三处原本就是 32，共 4 处）');
+ok((codeOf(vodPlayback).match(/\.frame\(height: 32\)/g) || []).length === 3,
+  'VodPlayback 投屏三胶囊 32pt（功能栏已改 44 热区）');
 /* 红线：不许靠删约束假装修好。两处剧集按钮均已改 minHeight（批次 4 HomeDetailView、
  * 批次 5 VodTabView），lineLimit + minimumScaleFactor 前缀一律保留。 */
 ok(/\.lineLimit\(1\)\n\s*\.minimumScaleFactor\(0\.7\)\n\s*\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(minHeight: 32\)/

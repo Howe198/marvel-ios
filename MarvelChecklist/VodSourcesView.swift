@@ -611,8 +611,8 @@ private struct VodSourceEditor: View {
         }
         var warnings: [String] = []
         if lower.hasPrefix("http://") {
-            warnings.append("这是明文 http 地址。系统 ATS 已收紧（NSAllowsArbitraryLoads=false），"
-                + "API 请求大概率会被拦截；只有 AVPlayer 的媒体播放单独放行。建议改用 https。")
+            warnings.append("这是明文 http 地址：连接可用，但流量不加密。"
+                + "App 已按个人自用放行用户 http 源；只有 JS 规则文件仍强制 HTTPS。建议改用 https。")
         }
         if Self.containsCredential(b) {
             warnings.append("地址的 query 里带 token / key / password 一类的凭据。"
@@ -745,7 +745,7 @@ private struct VodImportSheet: View {
     @State private var total = 0
     @State private var message: String?
     @State private var error: String?
-    /// H2：TVBox 配置里出现 http 源时先确认，避免用户不知道 ATS 会拦截。
+    /// 修复二：TVBox 配置里出现 http 源时提示「明文连接、可用但不加密」，不再说会被 ATS 拦。
     @State private var tvboxWarning: String?
     @State private var pendingTVBox: (String, URL?)?
     /* 第八批第 6 步：链接框与粘贴框各自能失焦，提交（下载/导入）时先收键盘。 */
@@ -1079,14 +1079,15 @@ private struct VodImportSheet: View {
         }
 
         let insecure = outcome.maccms.filter { $0.base.lowercased().hasPrefix("http://") }.count
-            + outcome.js.filter { $0.rule.lowercased().hasPrefix("http://") }.count
         if insecure > 0 && !allowInsecure {
             pendingTVBox = (raw, base)
-            tvboxWarning = "配置里有 \(insecure) 个明文 http 源。系统 ATS 已收紧，"
-                + "API / 规则请求大概率会被拦截（JS 规则下载强制 HTTPS），这些源可能不可用。"
+            tvboxWarning = "配置里有 \(insecure) 个明文 http 源。明文连接可用，但流量不加密；"
+                + "App 已按个人自用放行用户 http 源（JS 规则文件仍强制 HTTPS）。"
             return
         }
 
+        // 修复三（存量）：把之前误导入的配置 / 规则 / 页面链接标记为无效并停用（不删除）。
+        let misimported = store.disableMisimportedLinks()
         var addedMac: [VodSource] = []
         var movedMac = 0
         for entry in outcome.maccms {
@@ -1111,17 +1112,27 @@ private struct VodImportSheet: View {
         if outcome.skippedJar > 0 { parts.append("跳过 JAR \(outcome.skippedJar) 个") }
         if outcome.skippedLive > 0 { parts.append("跳过直播 \(outcome.skippedLive) 个") }
         if outcome.skippedParse > 0 { parts.append("跳过解析 \(outcome.skippedParse) 个") }
+        if outcome.skippedLink > 0 { parts.append("跳过配置/规则链接 \(outcome.skippedLink) 个") }
+        if outcome.skippedInsecureRule > 0 {
+            parts.append("跳过明文 http 规则 \(outcome.skippedInsecureRule) 个")
+        }
+        if outcome.skippedNonJS > 0 { parts.append("跳过非 .js 规则 \(outcome.skippedNonJS) 个") }
         if outcome.skippedOther > 0 { parts.append("跳过其他 \(outcome.skippedOther) 个") }
         if outcome.skippedDuplicate > 0 { parts.append("跳过重复 \(outcome.skippedDuplicate) 个") }
         if outcome.skippedRelative > 0 { parts.append("跳过相对路径 \(outcome.skippedRelative) 个") }
+        if misimported > 0 { parts.append("标记误导入链接 \(misimported) 个无效") }
         let added = addedMac + addedJS + updatedJS
         var msg = "TVBox 配置：" + parts.joined(separator: "；") + "。"
         if !outcome.gaps.isEmpty {
             msg += "\n配置缺口：" + outcome.gaps.joined(separator: "；") + "。"
         }
         if insecure > 0 {
-            msg += "\n警告：有 \(insecure) 个源是明文 http。系统 ATS 会拦截 API/规则请求"
-                + "（JS 规则下载强制 HTTPS），这些源大概率不可用；建议换 https 地址。"
+            msg += "\n提示：有 \(insecure) 个源是明文 http。明文连接可用，但流量不加密；"
+                + "App 已按个人自用放行用户 http 源，JS 规则文件仍强制 HTTPS。"
+        }
+        if misimported > 0 {
+            msg += "\n已把 \(misimported) 个误导入的配置/规则链接标记为无效（没有删除）；"
+                + "如确需保留，可在源卡片上手动恢复。"
         }
         message = msg
 

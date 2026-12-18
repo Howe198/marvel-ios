@@ -5,9 +5,12 @@ import Foundation
  * 只做「配置文本 → 可导入条目」的纯解析，不碰网络与存储，边界用假域名钉住
  * （tools/check-tvbox.mjs 是同一套规则的镜像）。
  *
- * 口径（2026-12-16 wan 定）：
- *   · type=1 且 api 是 MacCMS 形态 → 普通点播源，走既有导入管线；
- *   · type=3 且 api/ext 指向 .js 规则 → JS 源（PR-B 起直接在 App 内执行，规则按需下载缓存）；
+ * 口径（2026-12-18 修订）：
+ *   · type=1 且 api 是 MacCMS 形态 → 普通点播源，走既有导入管线（http 明文也放行）；
+ *   · type=1 但 api 是配置 / 规则 / 页面链接（github、raw、.json）→ 跳过并计数；
+ *   · type=3 且 ext 指向 .js 规则 → JS 源；api 只是引擎地址，仅记录不执行；
+ *   · type=3 的规则文件必须是 HTTPS；http 规则跳过并计数（远程代码不走明文）；
+ *   · type=3 但 ext/api 都不是 .js → 跳过并单独计数；
  *   · api 以 csp_ 开头或带 jar → JAR 站点，跳过并计数；
  *   · lives / parses → 跳过并计数；
  *   · 其余 type / Python 规则 → 跳过并计数。
@@ -15,7 +18,7 @@ import Foundation
  * 红线：不内置任何源地址或配置链接；本文件只解析用户自己贴进来的文本。
  */
 enum VodTVBox {
-    /// 一条可导入的 JS 规则源。engine 为 nil 表示规则直接写在 api（本地 .js 形态）。
+    /// 一条可导入的 JS 规则源。engine 为 api 记录的 drpy 引擎地址（可能为 nil），只展示不执行。
     struct JSEntry: Equatable {
         let name: String
         let rule: String
@@ -35,6 +38,13 @@ enum VodTVBox {
         var skippedOther = 0
         /// 与已保存的源重复（旧行为）现在不在解析阶段判断：命中的已有源由调用方
         /// upsertMacCMS / upsertJS 更新渠道并移到 TVBox 列表。这里只对同一份配置内部去重。
+        /// type=1 但 api 是配置 / 规则 / 页面链接（github、raw、.json 等），不是 MacCMS 接口
+        var skippedLink = 0
+        /// type=3 但规则文件是明文 http（规则下载只允许 HTTPS）
+        var skippedInsecureRule = 0
+        /// type=3 但 ext / api 都不是 .js 规则（.py、未知脚本等）
+        var skippedNonJS = 0
+        /// 与已存源或配置内部重复
         var skippedDuplicate = 0
         /// 相对路径但没拿到配置链接，无法还原绝对地址
         var skippedRelative = 0
@@ -62,6 +72,24 @@ enum VodTVBox {
         let path = t.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0]
             .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
         return path.lowercased().hasSuffix(".js")
+    }
+
+    /// 修复三（2026-12-18）：配置 / 规则 / 页面链接不是 MacCMS 接口。
+    /// github、raw.githubusercontent、gist、jsdelivr 这类地址，以及 .json / .js 资源，
+    /// 一律不进 MacCMS 源；否则搜片时会把配置文件当接口解析，报「返回格式不对」。
+    static func isLinkLike(_ raw: String) -> Bool {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let u = URL(string: t), let host = u.host?.lowercased() else { return false }
+        let hosts: Set<String> = [
+            "github.com", "raw.githubusercontent.com", "gist.github.com",
+            "gist.githubusercontent.com", "gitlab.com", "gitee.com",
+            "jsdelivr.net", "fastly.jsdelivr.net",
+        ]
+        if hosts.contains(host) || hosts.contains(where: { host.hasSuffix("." + $0) }) {
+            return true
+        }
+        let path = u.path.lowercased()
+        return path.hasSuffix(".json") || path.hasSuffix(".js")
     }
 
     /// 把配置里的相对地址还原成绝对地址。没有配置链接时返回 nil（由调用方计数）。
@@ -140,6 +168,12 @@ enum VodTVBox {
 
             switch type {
             case 1:
+                // 修复三：只有「像 MacCMS 接口」的 http(s) 地址才进 MacCMS 源；
+                // 配置 / 规则 / 页面链接（github、raw、.json…）跳过并单独计数。
+                if isLinkLike(api) {
+                    out.skippedLink += 1
+                    continue
+                }
                 guard isMacCMS(api) else { out.skippedOther += 1; continue }
                 let key = VodImport.normalize(api)
                 if seenBase.contains(key) {
@@ -152,32 +186,24 @@ enum VodTVBox {
                     base: api))
 
             case 3:
-                var ruleRaw = ""
-                var engineRaw: String?
-                if isJSEndpoint(ext) {
-                    // 远程规则形态：ext 指向规则 .js，api 指向 drpy 引擎。
-                    // 两者都可能以 .js 结尾，必须先认 ext，否则会把引擎当规则执行。
-                    ruleRaw = ext
-                    engineRaw = api.isEmpty ? nil : api
-                } else if isJSEndpoint(api) {
-                    // 本地 .js 规则形态：api 本身就是规则文件。
-                    ruleRaw = api
-                } else {
-                    // .py 或未知脚本：App 不执行，跳过并计数。
-                    out.skippedOther += 1
+                // 修复一：type=3 只有 ext 是规则文件地址；api 是 drpy 引擎（如 drpy2.min.js），
+                // 只记录不执行。ext 缺失 / 不是 .js 时跳过并计数 —— 旧实现会回退把 api 当规则，
+                // 结果是下载引擎文件、里面没有 rule，所有 JS 源统一报「没有 rule 对象」。
+                guard isJSEndpoint(ext) else {
+                    out.skippedNonJS += 1
                     continue
                 }
-
-                guard let ruleURL = resolve(ruleRaw, base: configBase) else {
+                guard let ruleURL = resolve(ext, base: configBase) else {
                     out.skippedRelative += 1
                     continue
                 }
-                // M3：ext 已经是有效的 .js 规则时，api（引擎地址）不是 URL 不能阻断导入。
-                // 引擎本来就不会被执行（只记录展示），解析不出来就当没有引擎。
-                var engine: String?
-                if let e = engineRaw {
-                    engine = resolve(e, base: configBase)?.absoluteString
+                // 远程规则是代码，规则文件下载只走 HTTPS；明文 http 规则跳过并计数。
+                if ruleURL.scheme?.lowercased() != "https" {
+                    out.skippedInsecureRule += 1
+                    continue
                 }
+                // api（引擎）不是 URL 时不能阻断导入：引擎本来就不会被执行，只用于展示。
+                let engine = api.isEmpty ? nil : resolve(api, base: configBase)?.absoluteString
                 let rule = ruleURL.absoluteString
                 let key = VodImport.normalize(rule)
                 if seenRule.contains(key) {

@@ -19,6 +19,7 @@ const strict = args.has('--strict');
 const OFFLINE = [
   'check-drpy',
   'check-tvbox',
+  'check-vod-sources-fix',
   'check-vod',
   'check-vod-import',
   'check-vod-subscription',

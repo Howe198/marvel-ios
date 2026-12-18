@@ -1,0 +1,24 @@
+{
+  "_comment": "合成 TVBox 配置夹具（2026-12-18 搜源修复）。全部使用 example.test 假域名，不含任何真实源地址、配置链接或订阅链接。",
+  "lives": [
+    { "name": "live-a" },
+    { "name": "live-b" }
+  ],
+  "parses": [
+    { "name": "parse-a", "type": 0 }
+  ],
+  "sites": [
+    { "name": "M1-https", "type": 1, "api": "https://api-a.example.test/api.php/provide/vod" },
+    { "name": "M2-http", "type": 1, "api": "http://api-b.example.test/api.php/provide/vod" },
+    { "name": "J1-relative-rule", "type": 3, "api": "./engine/drpy2.min.js", "ext": "./rules/j1.js" },
+    { "name": "J2-absolute-rule", "type": 3, "api": "./engine/drpy2.min.js", "ext": "https://rules.example.test/j2.js" },
+    { "name": "J3-http-rule", "type": 3, "api": "./engine/drpy2.min.js", "ext": "http://rules.example.test/j3.js" },
+    { "name": "CSP", "type": 3, "api": "csp_XBPQ", "ext": { "url": "https://csp.example.test" } },
+    { "name": "JAR", "type": 3, "api": "https://jar.example.test/spider.jar" },
+    { "name": "JSON-link", "type": 1, "api": "https://raw.githubusercontent.com/fake/repo/main/config.json" },
+    { "name": "Github-link", "type": 1, "api": "https://github.com/fake/repo" },
+    { "name": "JS-link-type1", "type": 1, "api": "https://cdn.example.test/rules/x.js" },
+    { "name": "PY", "type": 3, "api": "./py/x.py" },
+    { "name": "M1-duplicate", "type": 1, "api": "https://api-a.example.test/api.php/provide/vod/" }
+  ]
+}
