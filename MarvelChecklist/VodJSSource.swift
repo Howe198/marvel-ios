@@ -12,13 +12,17 @@ import Foundation
 enum VodJSError: LocalizedError, Equatable {
     /// 规则地址不合法（不是 http(s) / 没有域名 / 空）
     case badRuleURL(String)
-    /// 下载规则失败（网络 / 非 2xx）
+    /// 下载规则失败（网络层错误，区别于「HTTP 非 200」）
+    case ruleDownload(String)
+    /// 规则文件返回非 2xx
     case ruleHTTP(Int)
     /// 规则文件过大
     case ruleTooLarge(Int)
     /// 引擎资源缺失或结构不对（Bundle 里的 Drpy/*.global.js）
     case engine(String)
-    /// 规则文件本身不合规（没有 rule 对象、语法错误）
+    /// 规则文件能下载也能执行，但没有导出 rule 对象
+    case ruleMissing(String)
+    /// 规则文件本身不合规（init 失败等）
     case rule(String)
     /// 规则执行抛异常（含 JSContext 未捕获异常）
     case js(String)
@@ -31,12 +35,16 @@ enum VodJSError: LocalizedError, Equatable {
         switch self {
         case .badRuleURL(let s):
             return "规则地址不合法：\(s)"
+        case .ruleDownload(let msg):
+            return "规则文件下载失败：\(msg)"
         case .ruleHTTP(let code):
             return "规则文件返回 HTTP \(code)"
         case .ruleTooLarge(let bytes):
             return "规则文件超过上限（\(bytes / 1024) KB）"
         case .engine(let msg):
             return "JS 引擎不可用：\(msg)"
+        case .ruleMissing(let msg):
+            return "规则文件没有导出 rule 对象：\(msg)"
         case .rule(let msg):
             return "规则不可用：\(msg)"
         case .js(let msg):
@@ -46,6 +54,89 @@ enum VodJSError: LocalizedError, Equatable {
         case .unsupported(let msg):
             return msg
         }
+    }
+}
+
+// MARK: - 找源失败分类（任务四）
+
+/// 找源失败的中文分类：界面只展示这些短标签，不把系统英文报错原文铺满屏幕。
+enum VodFailureKind: String, CaseIterable {
+    case timeout
+    case notFound
+    case certificate
+    case insecure
+    case rule
+    case format
+    case other
+
+    var text: String {
+        switch self {
+        case .timeout: return "超时"
+        case .notFound: return "源站 404"
+        case .certificate: return "证书问题"
+        case .insecure: return "明文被拦"
+        case .rule: return "规则不可用"
+        case .format: return "返回格式不对"
+        case .other: return "其他失败"
+        }
+    }
+
+    /// 只按错误文案做保守归类：认不出的一律「其他失败」，不猜成资源问题。
+    static func classify(_ message: String) -> VodFailureKind {
+        let s = message.lowercased()
+        if s.contains("404") { return .notFound }
+        if s.contains("超时") || s.contains("timed out") || s.contains("timeout")
+            || s.contains("已取消") || s.contains("取消") {
+            return .timeout
+        }
+        if s.contains("证书") || s.contains("ssl") || s.contains("tls")
+            || s.contains("secure connection") || s.contains("certificate") {
+            return .certificate
+        }
+        if s.contains("明文") || s.contains("ats") || s.contains("app transport security")
+            || s.contains("not permitted") || s.contains("cleartext") {
+            return .insecure
+        }
+        if s.contains("规则") || s.contains("rule") || s.contains("drpy") {
+            return .rule
+        }
+        if s.contains("返回格式") || s.contains("解码") || s.contains("decoding")
+            || s.contains("json") || s.contains("格式") {
+            return .format
+        }
+        return .other
+    }
+}
+
+/// 失败源汇总：一行总数 + 各分类计数；明细由界面按需展开。
+struct VodFailureSummary {
+    struct Row: Identifiable {
+        let id: String
+        let name: String
+        let kind: VodFailureKind
+    }
+
+    let rows: [Row]
+
+    init(_ failures: [(id: String, name: String, message: String)]) {
+        rows = failures.map {
+            Row(id: $0.id, name: $0.name, kind: VodFailureKind.classify($0.message))
+        }
+    }
+
+    /// 例：「23 个源失败：超时 8 · 明文被拦 6 · 规则不可用 9」。
+    var headline: String {
+        guard !rows.isEmpty else { return "" }
+        var counts: [VodFailureKind: Int] = [:]
+        for row in rows { counts[row.kind, default: 0] += 1 }
+        let ordered = VodFailureKind.allCases
+            .compactMap { kind -> (VodFailureKind, Int)? in
+                guard let n = counts[kind], n > 0 else { return nil }
+                return (kind, n)
+            }
+            .sorted { $0.1 > $1.1 }
+        let parts = ordered.map { "\($0.0.text) \($0.1)" }
+        return "\(rows.count) 个源失败：" + parts.joined(separator: " · ")
     }
 }
 

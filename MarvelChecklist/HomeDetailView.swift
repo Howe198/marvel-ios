@@ -38,6 +38,8 @@ struct HomeDetailView: View {
     @State private var playback: [SourcePlayback] = []
     @State private var playbackLoading = false
     @State private var playbackQueried = false
+    /// 修复四：失败源默认折叠，只显示一行汇总；用户点「明细」才展开。
+    @State private var showFailureDetail = false
     /// M7：加载中又点了强制刷新，不能丢；当前这轮结束后补跑一次。
     @State private var pendingForceReload = false
     @State private var selectedSourceId: String?
@@ -619,10 +621,12 @@ struct HomeDetailView: View {
                 sourceContent(sp)
                 failureNotes
             } else {
-                Text("未找到播放源")
+                Text(failedPlaybacks.isEmpty ? "未找到播放源" : "没有找到可用线路")
                     .scaledFont(12)
                     .foregroundColor(Theme.sub)
-                Text("已查 \(vodSources.activeSources.count) 个源，没有片名完全一致的结果。")
+                Text(failedPlaybacks.isEmpty
+                     ? "已查 \(vodSources.activeSources.count) 个源，没有片名完全一致的结果。"
+                     : "已查 \(vodSources.activeSources.count) 个源，全部失败。")
                     .scaledFont(11)
                     .foregroundColor(Theme.dimText)
                 failureNotes
@@ -647,11 +651,12 @@ struct HomeDetailView: View {
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .fullScreenCover(item: $playTarget) { target in
+            /* 修复六：这里不能再 ignoresSafeArea —— 否则播放页拿不到安全区，
+             * 右上功能栏又会压回状态栏。画面全屏由 VodPlayerSheet 内部单独处理。 */
             VodPlayerSheet(target: target,
                            promptText: { promptMessage(for: target) },
                            onConfirm: { confirmPlayback($0) },
                            onProgress: { pos, dur in recordProgress(target, pos, dur) })
-                .ignoresSafeArea()
         }
     }
 
@@ -742,16 +747,49 @@ struct HomeDetailView: View {
         }
     }
 
+    private var failedPlaybacks: [SourcePlayback] {
+        playback.filter { $0.error != nil }
+    }
+
+    /// 修复四（2026-12-18）：失败源默认折叠成一行中文汇总，点开才看逐个源的分类；
+    /// 成功线路仍在上面（sourceTabs / sourceContent），不给系统英文原文铺满屏的机会。
     @ViewBuilder
     private var failureNotes: some View {
-        let failed = playback.filter { $0.error != nil }
+        let failed = failedPlaybacks
         if !failed.isEmpty {
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(failed) { sp in
-                    Text("\(sp.source.name)：\(sp.error ?? "查询失败")")
-                        .scaledFont(11)
-                        .foregroundColor(Theme.orange)
-                        .fixedSize(horizontal: false, vertical: true)
+            let failures: [(id: String, name: String, message: String)] = failed.map {
+                (id: $0.source.id, name: $0.source.name, message: $0.error ?? "")
+            }
+            let summary = VodFailureSummary(failures)
+            VStack(alignment: .leading, spacing: 5) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { showFailureDetail.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(summary.headline)
+                            .scaledFont(11)
+                            .foregroundColor(Theme.orange)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Text(showFailureDetail ? "收起" : "明细")
+                            .scaledFont(11, weight: .medium)
+                            .foregroundColor(Theme.redText)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("playback-failure-summary")
+
+                if showFailureDetail {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(summary.rows) { row in
+                            Text("\(row.name) · \(row.kind.text)")
+                                .scaledFont(11)
+                                .foregroundColor(Theme.dimText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
             }
         }
@@ -1122,6 +1160,7 @@ struct HomeDetailView: View {
         await MainActor.run {
             playback = mapped
             playbackLoading = false
+            showFailureDetail = false
             if let cur = selectedSourceId,
                mapped.contains(where: { $0.id == cur && !$0.candidates.isEmpty }) {
                 // 当前源还有结果，保留

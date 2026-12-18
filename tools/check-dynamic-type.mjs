@@ -89,7 +89,7 @@ ok(missing.length === 0, `引用的 UUID 都有定义${missing.length ? '：' + 
 console.log('\n④ 试水 / 批次 1–6：固定字号递减，scaledFont 递增');
 ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的批次 0 试水标记仍在（批次 6 已把本文件其余 28 处一起换）');
 const scaledUse = countIn(/\.scaledFont\(/g);
-ok(scaledUse === 328, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45 + 批次 4 HomeDetailView 58 + 批次 5 VodTabView 52 + 批次 6 收尾 109 + TVBox / 源页提示 UI 8 + F1 存储健康提示 12）`);
+ok(scaledUse === 330, `全工程 scaledFont ${scaledUse} 处（批次 0 试水 1 + 批次 1 ItemRowView 12 + 批次 2 两文件 31 + 批次 3 HotView 45 + 批次 4 HomeDetailView 60（+2 找源失败汇总）+ 批次 5 VodTabView 52 + 批次 6 收尾 109 + TVBox / 源页提示 UI 8 + F1 存储健康提示 12）`);
 /* 代码里的 `.system(size:`（不含注释）：HEAD 301。批次 0 的 MineView −1、
  * ScaledFont 自身实现 +2（scaledFont(_:) 与 scaledFont(unscaled:) 各一行）、
  * 批次 1 的 ItemRowView −12、批次 2 的 WatchlistView −22 / ListDetailView −9、
@@ -112,7 +112,7 @@ ok((codeOf(read('VodTabView.swift')).match(/\.frame\(minWidth: 44, minHeight: 44
 console.log('\n⑥ 红线：9 处 frame(height:) 与 lineLimit / fixedSize / minimumScaleFactor 计数不减');
 const allSrc = all.map((x) => x.src).join('\n');
 const heightFrames = all.reduce((n, x) => n + (x.src.match(/\.frame\(height: /g) || []).length, 0);
-ok(heightFrames === 9, `固定 frame(height:) ${heightFrames} 处（批次 6 未动 frame；余 9 处全是进度条 / 图片容器 / 播放器胶囊）`);
+ok(heightFrames === 8, `固定 frame(height:) ${heightFrames} 处（批次 6 未动 frame；播放器胶囊已改 44 热区，余 8 处全是进度条 / 图片容器）`);
 const limits1 = countIn(/lineLimit\(1\)/g);
 const limits2 = countIn(/lineLimit\(2\)/g);
 const fixedSize = countIn(/fixedSize\(/g);
@@ -277,7 +277,7 @@ console.log('\n⑪ 批次 4：HomeDetailView 全部跟随字号（53 处）');
 const homeCode = codeOf(read('HomeDetailView.swift'));
 ok(!/\.system\(size:/.test(homeCode), 'HomeDetailView 里 .system(size:) 字面量归零（53 处全换）');
 const homeScaled = (homeCode.match(/\.scaledFont\(/g) || []).length;
-ok(homeScaled === 58, `HomeDetailView 里 scaledFont ${homeScaled} 处（应为 58）`);
+ok(homeScaled === 60, `HomeDetailView 里 scaledFont ${homeScaled} 处（应为 60：+2 找源失败汇总）`);
 ok((homeCode.match(/\.scaledFont\(11/g) || []).length >= 26, 'S7 的 26 处 10pt 已全变 scaledFont(11)');
 /* 同批次 2/3：全是字面量，一个 @ScaledMetric 都不该新引入 */
 ok(!/@ScaledMetric/.test(homeCode), '没有新引入 @ScaledMetric（全是字面量）');
@@ -347,13 +347,13 @@ ok((themeCode6.match(/\.system\(size:/g) || []).length === 1 && /\.font\(\.syste
 /* 坑 3：三元 / design 必须原样带进 scaledFont */
 ok(/\.scaledFont\(small \? 13 : 19, weight: \.bold\)/.test(codeOf(read('MineView.swift'))), 'MineView 三元 size 保留');
 ok(/\.scaledFont\(13, design: \.monospaced\)/.test(codeOf(read('DLNACast.swift'))), 'DLNACast monospaced design 保留');
-ok((codeOf(read('VodPlayback.swift')).match(/\.frame\(height: 32\)/g) || []).length === 4, 'VodPlayback 四胶囊 32 未动');
+ok((codeOf(read('VodPlayback.swift')).match(/\.frame\(height: 32\)/g) || []).length === 3, 'VodPlayback 投屏三胶囊 32 未动（功能栏已改 44 热区）');
 /* 本批全是字面量：一个新 @ScaledMetric / unscaled: 都不允许 */
 const allB6 = b6.concat(['TopicDetailView', 'ShelfView', 'TopicTheme']).map((f) => codeOf(read(f + '.swift'))).join('\n');
 ok(!/@ScaledMetric/.test(allB6), '批次 6 没有新引入 @ScaledMetric');
 ok(!/scaledFont\(unscaled:/.test(allB6), '批次 6 没有 unscaled: 分支');
-/* 坑 2：本批 10 文件里的 8 处 frame(height:) 一个不动（全局共 9 处，另 1 处在 HomeDetailView:382） */
-ok((allB6.match(/\.frame\(height: /g) || []).length === 8, '批次 6 的 8 处 height 全未动');
+/* 坑 2：本批 10 文件里的 height 一个不动（播放器胶囊改 44 热区后余 7 处） */
+ok((allB6.match(/\.frame\(height: /g) || []).length === 7, '批次 6 的 7 处 height 全未动');
 /* 坑 5：UI 测试锚点一个不动 */
 ok(/\.accessibilityIdentifier\("tonight-reroll"\)/.test(codeOf(read('MineView.swift'))) &&
    /\.accessibilityIdentifier\("tonight-roll"\)/.test(codeOf(read('MineView.swift'))), 'MineView 三个今晚锚点未动');

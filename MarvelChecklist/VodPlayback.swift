@@ -130,9 +130,9 @@ struct VodPlayerSheet: View {
     private var gravity: AVLayerVideoGravity { fillMode ? .resizeAspectFill : .resizeAspect }
 
     var body: some View {
-        GeometryReader { geo in
-            let wide = geo.size.width > geo.size.height
-            ZStack(alignment: .topTrailing) {
+        ZStack {
+            /* 播放画面铺满全屏（含状态栏 / 底部区域）；系统播放器控件自己处理安全区。 */
+            GeometryReader { geo in
                 VodPlayerView(url: target.url,
                               startAt: target.startAt,
                               gravity: gravity,
@@ -150,122 +150,133 @@ struct VodPlayerSheet: View {
                 },
                               onProgress: onProgress)
                     .frame(width: geo.size.width, height: geo.size.height)
+            }
+            .ignoresSafeArea()
 
-                /* 播放页三个明确的控制按钮：
-                 *   · 全屏 / 竖屏 —— requestGeometryUpdate 强制切方向，系统锁定旋转时也能进；
-                 *   · 填充 / 适配 —— 源本身是 16:9 里套 2.35 画幅（四周黑边）时，填充裁切铺满。
-                 * 修复 3：跟随控制层显隐（见 controlsVisible 的注释），不再常驻。 */
-                HStack(spacing: 8) {
-                    playerChip(fillMode ? "适配" : "填充") {
-                        fillMode.toggle()
-                        keepChromeAlive()
-                    }
-                    .accessibilityIdentifier("player-fill-toggle")
-                    playerChip(wide ? "竖屏" : "全屏") {
-                        PlayerOrientation.request(wide ? .portrait : .landscapeRight)
-                        keepChromeAlive()
-                    }
-                    .accessibilityIdentifier("player-fullscreen-toggle")
-                    /* 投屏（p15）：DLNA 设备列表。系统 AirPlay 按钮由 AVPlayerViewController 提供，
-                     * 这里不再加第二套 AVRoutePickerView。 */
-                    playerChip("投屏") {
-                        showCastPicker = true
-                        keepChromeAlive()
-                    }
-                    .accessibilityIdentifier("player-cast-toggle")
-                }
-                .padding(.top, 14)
-                .padding(.trailing, 24)
-                .opacity(controlsVisible ? 1 : 0)
-                .allowsHitTesting(controlsVisible)
-                .accessibilityHidden(!controlsVisible)
-                .animation(.easeInOut(duration: Self.chromeFadeSeconds), value: controlsVisible)
-
-                /* 投屏状态行（p15 修正）：连接中 / 投屏中 / 失败 三态。
-                 * 空闲时整块 opacity 0 且不吃点击（不拆 ZStack 结构，避免外层重排）；
-                 * 电视自己报的名字可能同名，IP 必须一起显示。 */
-                VStack(alignment: .leading, spacing: 8) {
-                    if cast.phase == .connecting {
-                        /* 已选设备、等电视响应：手机端**仍在播放**，不要静音。 */
-                        HStack(spacing: 10) {
-                            Text("正在连接：\(cast.castingName ?? "")（\(cast.castingHost ?? "")）…")
-                                .scaledFont(13, weight: .semibold)
-                                .foregroundColor(.white)
-                            Button("取消") { cast.stopCasting() }
-                                .scaledFont(12, weight: .semibold)
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 12)
-                                .frame(height: 32)
-                                .background(Color.black.opacity(0.45))
-                                .clipShape(Capsule())
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("dlna-cancel-cast")
+            /* 修复六（2026-12-18）：自绘功能栏放进**安全区以内**，不再压状态栏 / 灵动岛。
+             * 之前整个 ZStack 都 ignoresSafeArea，功能栏只留 14pt 顶距，正好盖住状态栏，
+             * 点不到「全屏」；现在竖屏自然落在状态栏下方，横屏自动避开灵动岛与两侧安全区。
+             * 画面本身仍然铺满（上面那个 GeometryReader 自己 ignoresSafeArea）。 */
+            GeometryReader { geo in
+                let wide = geo.size.width > geo.size.height
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        playerChip(fillMode ? "适配" : "填充", active: fillMode) {
+                            fillMode.toggle()
+                            keepChromeAlive()
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.black.opacity(0.55))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    } else if cast.phase == .playing {
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("正在投屏到：\(cast.castingName ?? "")（\(cast.castingHost ?? "")）")
+                        .accessibilityIdentifier("player-fill-toggle")
+                        .accessibilityValue(fillMode ? "填充" : "适配")
+                        playerChip(wide ? "竖屏" : "全屏", active: wide) {
+                            PlayerOrientation.request(wide ? .portrait : .landscapeRight)
+                            keepChromeAlive()
+                        }
+                        .accessibilityIdentifier("player-fullscreen-toggle")
+                        .accessibilityValue(wide ? "横屏" : "竖屏")
+                        /* 投屏（p15）：DLNA 设备列表。系统 AirPlay 按钮由 AVPlayerViewController 提供，
+                         * 这里不再加第二套 AVRoutePickerView。 */
+                        playerChip("投屏") {
+                            showCastPicker = true
+                            keepChromeAlive()
+                        }
+                        .accessibilityIdentifier("player-cast-toggle")
+                    }
+                    .padding(.top, 8)
+                    .padding(.trailing, 16)
+                    .opacity(controlsVisible ? 1 : 0)
+                    .allowsHitTesting(controlsVisible)
+                    .accessibilityHidden(!controlsVisible)
+                    .animation(.easeInOut(duration: Self.chromeFadeSeconds), value: controlsVisible)
+
+                    Spacer(minLength: 0)
+
+                    /* 投屏状态行（p15 修正）：连接中 / 投屏中 / 失败 三态。
+                     * 空闲时整块 opacity 0 且不吃点击（不拆结构，避免外层重排）；
+                     * 电视自己报的名字可能同名，IP 必须一起显示。 */
+                    VStack(alignment: .leading, spacing: 8) {
+                        if cast.phase == .connecting {
+                            /* 已选设备、等电视响应：手机端**仍在播放**，不要静音。 */
+                            HStack(spacing: 10) {
+                                Text("正在连接：\(cast.castingName ?? "")（\(cast.castingHost ?? "")）…")
                                     .scaledFont(13, weight: .semibold)
                                     .foregroundColor(.white)
-                                Text("电视已开始播放，手机端已停止播放")
-                                    .scaledFont(11)
-                                    .foregroundColor(.white.opacity(0.78))
+                                Button("取消") { cast.stopCasting() }
+                                    .scaledFont(12, weight: .semibold)
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 32)
+                                    .background(Color.black.opacity(0.45))
+                                    .clipShape(Capsule())
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("dlna-cancel-cast")
                             }
-                            Button("停止投屏") { cast.stopCasting() }
-                                .scaledFont(12, weight: .semibold)
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 12)
-                                .frame(height: 32)
-                                .background(Color.black.opacity(0.45))
-                                .clipShape(Capsule())
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("dlna-stop-cast")
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.black.opacity(0.55))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        } else if cast.phase == .playing {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("正在投屏到：\(cast.castingName ?? "")（\(cast.castingHost ?? "")）")
+                                        .scaledFont(13, weight: .semibold)
+                                        .foregroundColor(.white)
+                                    Text("电视已开始播放，手机端已停止播放")
+                                        .scaledFont(11)
+                                        .foregroundColor(.white.opacity(0.78))
+                                }
+                                Button("停止投屏") { cast.stopCasting() }
+                                    .scaledFont(12, weight: .semibold)
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 32)
+                                    .background(Color.black.opacity(0.45))
+                                    .clipShape(Capsule())
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("dlna-stop-cast")
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.black.opacity(0.55))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.black.opacity(0.55))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
 
-                    /* 失败提示：独立一行，不复用打卡确认的 alertText（语义不同）。 */
-                    if let error = cast.castError {
-                        HStack(spacing: 10) {
-                            Text(error)
-                                .scaledFont(11)
-                                .foregroundColor(.white.opacity(0.9))
-                                .fixedSize(horizontal: false, vertical: true)
-                            Button("关闭") { cast.dismissError() }
-                                .scaledFont(12, weight: .semibold)
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 12)
-                                /* 28pt 正好卡在 HIG 最低值；32pt 是「高于最低值、不破横幅布局」的折中。 */
-                                .frame(height: 32)
-                                .background(Color.black.opacity(0.45))
-                                .clipShape(Capsule())
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("dlna-dismiss-error")
+                        /* 失败提示：独立一行，不复用打卡确认的 alertText（语义不同）。 */
+                        if let error = cast.castError {
+                            HStack(spacing: 10) {
+                                Text(error)
+                                    .scaledFont(11)
+                                    .foregroundColor(.white.opacity(0.9))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Button("关闭") { cast.dismissError() }
+                                    .scaledFont(12, weight: .semibold)
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 12)
+                                    /* 28pt 正好卡在 HIG 最低值；32pt 是「高于最低值、不破横幅布局」的折中。 */
+                                    .frame(height: 32)
+                                    .background(Color.black.opacity(0.45))
+                                    .clipShape(Capsule())
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("dlna-dismiss-error")
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.black.opacity(0.35))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.black.opacity(0.35))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
+                    .padding(.leading, 20)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .opacity(cast.isCasting || cast.castError != nil ? 1 : 0)
+                    .allowsHitTesting(cast.isCasting || cast.castError != nil)
+                    /* opacity 0 与 allowsHitTesting(false) 都挡不住 VoiceOver：
+                     * 不加这一条，空闲时读屏仍能聚焦到看不见的「取消 / 停止投屏 / 关闭」。 */
+                    .accessibilityHidden(!(cast.isCasting || cast.castError != nil))
                 }
-                .padding(.leading, 20)
-                .padding(.bottom, 40)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .opacity(cast.isCasting || cast.castError != nil ? 1 : 0)
-                .allowsHitTesting(cast.isCasting || cast.castError != nil)
-                /* opacity 0 与 allowsHitTesting(false) 都挡不住 VoiceOver：
-                 * 不加这一条，空闲时读屏仍能聚焦到看不见的「取消 / 停止投屏 / 关闭」。 */
-                .accessibilityHidden(!(cast.isCasting || cast.castError != nil))
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             }
         }
-        .ignoresSafeArea()
         /* 播放页在屏上才放开横屏；退出时收回并把界面转回竖屏（规则见 PlayerOrientation）。
          * p15：退出播放页同时断开 DLNA，别留后台连接。 */
         .onAppear { PlayerOrientation.setPlaying(true) }
@@ -333,15 +344,19 @@ struct VodPlayerSheet: View {
         revealChrome(autoHide: playing)
     }
 
-    private func playerChip(_ title: String, _ action: @escaping () -> Void) -> some View {
+    /// 自绘功能按钮。修复六：热区至少 44×44pt（HIG 最低值），文字按钮也不能只靠一行小字；
+    /// active 用底色变化给出「填充 / 全屏」当前状态的可见反馈，不是点了没反应。
+    private func playerChip(_ title: String, active: Bool = false,
+                            _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .scaledFont(12, weight: .semibold)
                 .foregroundColor(.white)
                 .padding(.horizontal, 12)
-                .frame(height: 32)
-                .background(.black.opacity(0.45))
+                .frame(minWidth: 44, minHeight: 44)
+                .background(active ? Color.white.opacity(0.30) : Color.black.opacity(0.45))
                 .clipShape(Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }

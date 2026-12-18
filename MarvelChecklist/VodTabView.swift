@@ -515,11 +515,11 @@ struct VodItemDetailView: View {
         .toolbarBackground(Theme.bg, for: .navigationBar)
         .task(id: current.id) { await loadDetail() }
         .fullScreenCover(item: $playTarget) { target in
+            /* 修复六：同 HomeDetailView，勿在此 ignoresSafeArea，功能栏要靠安全区避开状态栏。 */
             VodPlayerSheet(target: target,
                            promptText: { promptMessage(for: target) },
                            onConfirm: { confirmPlayback($0) },
                            onProgress: { pos, dur in recordProgress(target, pos, dur) })
-                .ignoresSafeArea()
         }
     }
 
