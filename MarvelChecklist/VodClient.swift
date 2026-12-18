@@ -352,6 +352,34 @@ final class VodSourceStore: ObservableObject {
         didMutate(id: id)
     }
 
+    /// 由订阅同步来的源数量（含被「清单已移除」停用的）。
+    /// 清空订阅 / 一键删除的确认文案都用这个数，和实际会删的集合保持一致。
+    var subscriptionSourceCount: Int { sources.filter { $0.origin == .subscription }.count }
+
+    /// 一键删除全部订阅源：只删 origin == .subscription。
+    /// 手动源、已转手动的源、TVBox 渠道源一律不动（它们的 origin 都是 .manual）。
+    /// 走 saveVerified() 的保存路径；失败整体回滚，绝不删一半。
+    /// - 返回 nil 表示保存失败并已回滚；否则返回实际删除的数量。
+    @discardableResult
+    func deleteSubscriptionSources() -> Int? {
+        let targets = sources.filter { $0.origin == .subscription }
+        guard !targets.isEmpty else { return 0 }
+        let snapshot = sources
+        sources.removeAll { $0.origin == .subscription }
+        guard saveVerified() else {
+            sources = snapshot
+            lastWriteError = "删除订阅源保存失败，已回滚"
+            return nil
+        }
+        lastWriteError = nil
+        // 与 remove(id:) 一致：清掉这些源的规则缓存和 JSContext，别在 Caches / 内存里留孤儿。
+        let rules = targets.compactMap { $0.jsRule }.filter { !$0.isEmpty }
+        if !rules.isEmpty { VodJSRuleCache.shared.invalidate(ruleURLs: rules) }
+        for s in targets { VodDrpyEngine.shared.forget(sourceId: s.id) }
+        didMutate(id: nil)
+        return targets.count
+    }
+
     /// 源变化后：清跨源结果缓存（M6），并作废这个源的 JSContext / 规则对象（H7）。
     private func didMutate(id: String?) {
         VodClient.shared.invalidateSourceCaches()
@@ -641,7 +669,9 @@ struct VodSubscriptionSettings: Codable, Equatable {
 }
 
 /* 订阅链接指向的清单由用户自己维护；App 只按链接同步，不内置任何源地址。
- * 同步只增、只停用，永不删除；手动源永远不被覆盖或停用。
+ * 同步（mergeSubscription）只增、只停用，永不删除；手动源永远不被覆盖或停用。
+ * 例外是用户主动「清空订阅」或「删除全部订阅源」：会删除 origin == .subscription 的源，
+ * 手动源 / 已转手动 / TVBox 渠道源仍一律不动（见 VodSourceStore.deleteSubscriptionSources）。
  * 只发生在用户打开「点播源」页时（外加页面上的「立即同步」按钮），没有后台任务。 */
 final class VodSubscriptionStore: ObservableObject {
     static let shared = VodSubscriptionStore()
@@ -675,10 +705,20 @@ final class VodSubscriptionStore: ObservableObject {
         save()
     }
 
-    /// 清空 = 关闭订阅，只用手动源；已同步的源一个不动。
-    func clear() {
+    /// 清空 = 关闭订阅：清链接 + 删除全部由订阅同步的源（origin == .subscription）。
+    /// 删除先走 VodSourceStore.deleteSubscriptionSources() 的 saveVerified 保存路径，
+    /// 失败时源与链接都不动，只把错误返回给 UI；成功才把订阅设置清空。
+    /// - 返回 nil 表示成功；返回字符串表示失败原因（UI 用来给状态提示）。
+    @discardableResult
+    func clear() -> String? {
+        let removed = VodSourceStore.shared.deleteSubscriptionSources()
+        guard let removed else {
+            return VodSourceStore.shared.lastWriteError ?? "删除订阅源失败"
+        }
         settings = VodSubscriptionSettings(url: "", etag: nil, lastModified: nil, lastSyncedAt: nil, lastError: nil)
         save()
+        print("[VodSubscription] 清空订阅：已删除 \(removed) 个订阅源")
+        return nil
     }
 
     // MARK: 同步

@@ -101,7 +101,7 @@ struct VodSourcesView: View {
             case .importer:
                 VodImportSheet(store: store, initialChannel: channel)
             case .subscription:
-                VodSubscriptionEditor(store: sub)
+                VodSubscriptionEditor(store: sub, sourceStore: store)
             }
         }
         /* 不在页面出现时自动同步：清单链接由用户自己配置，只有点「立即同步」才发请求。
@@ -445,7 +445,7 @@ struct VodSourcesView: View {
     }
 
     private var legalNote: some View {
-        Text("App 不内置、也不分发任何源地址。订阅链接指向的清单由你自己维护，App 只按链接同步；可随时清空链接只用手动源。源配置只存本机，不随存档导出/导入。")
+        Text("App 不内置、也不分发任何源地址。订阅链接指向的清单由你自己维护，App 只按链接同步；可随时清空订阅（会一并删除由订阅同步的源）只用手动源。源配置只存本机，不随存档导出/导入。")
             .scaledFont(11)
             .foregroundColor(Theme.dimText)
             .fixedSize(horizontal: false, vertical: true)
@@ -645,13 +645,23 @@ private struct VodSourceEditor: View {
 
 private struct VodSubscriptionEditor: View {
     @ObservedObject var store: VodSubscriptionStore
+    /// 订阅源数量与一键删除都走同一份源 store，确认框里的 N 必须与实际删除集合一致。
+    @ObservedObject var sourceStore: VodSourceStore
     @Environment(\.dismiss) private var dismiss
     @State private var url: String
+    @State private var confirmClear = false
+    @State private var confirmDeleteAll = false
+    @State private var actionMessage: String?
+    @State private var actionFailed = false
 
-    init(store: VodSubscriptionStore) {
+    init(store: VodSubscriptionStore, sourceStore: VodSourceStore) {
         _store = ObservedObject(wrappedValue: store)
+        _sourceStore = ObservedObject(wrappedValue: sourceStore)
         _url = State(initialValue: store.settings.url)
     }
+
+    /// 当前会被删除的源数量：只算 origin == .subscription（含已停用的）。
+    private var subscriptionCount: Int { sourceStore.subscriptionSourceCount }
 
     var body: some View {
         NavigationStack {
@@ -669,13 +679,31 @@ private struct VodSubscriptionEditor: View {
 
                 Section {
                     Button("清空（关闭订阅）", role: .destructive) {
-                        store.clear()
-                        url = ""
+                        confirmClear = true
+                    }
+                    .disabled(store.settings.url.isEmpty && subscriptionCount == 0)
+
+                    /* 一键删除：只删订阅同步来的源，保留订阅链接，方便下次重新同步。 */
+                    Button("删除全部订阅源（\(subscriptionCount)）", role: .destructive) {
+                        confirmDeleteAll = true
+                    }
+                    .disabled(subscriptionCount == 0)
+                } footer: {
+                    Text("只删除由订阅同步的源；手动源、已转为手动的源和 TVBox 导入的源不会被删除。")
+                }
+
+                if let msg = actionMessage {
+                    Section {
+                        Text(msg)
+                            .scaledFont(11)
+                            .foregroundColor(actionFailed ? .orange : .secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("subscription-action-status")
                     }
                 }
 
                 Section {
-                    Text("订阅链接指向的清单由你自己维护，App 只按链接同步；可随时清空链接只用手动源。同步只增、只停用，不删除手动源。")
+                    Text("订阅链接指向的清单由你自己维护，App 只按链接同步；同步只增、只停用，不删除手动源。清空订阅会一并删除由订阅同步的源（手动源、已转为手动的源、TVBox 源不受影响）。")
                         .scaledFont(11)
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -705,6 +733,23 @@ private struct VodSubscriptionEditor: View {
                     Button("关闭") { dismiss() }
                 }
             }
+            .confirmationDialog("清空订阅并删除源？", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("清空并删除 \(subscriptionCount) 个订阅源", role: .destructive) {
+                    performClear()
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("会清空订阅链接，并删除当前由订阅同步的 \(subscriptionCount) 个源。"
+                     + "手动源、已转为手动的源和 TVBox 导入的源不会被删除。")
+            }
+            .confirmationDialog("删除全部订阅源？", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
+                Button("删除 \(subscriptionCount) 个订阅源", role: .destructive) {
+                    performDeleteAll()
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("只删除由订阅同步的源；手动源、已转为手动的源和 TVBox 导入的源不受影响。订阅链接会保留。")
+            }
         }
     }
 
@@ -716,6 +761,31 @@ private struct VodSubscriptionEditor: View {
         store.setURL(url)
         url = store.settings.url
         dismiss()
+    }
+
+    /// 清空订阅 = 清链接 + 删除订阅源；失败时源与链接都保持原样，只显示错误。
+    private func performClear() {
+        let n = subscriptionCount
+        if let err = store.clear() {
+            actionFailed = true
+            actionMessage = "清空失败：\(err)"
+            return
+        }
+        url = ""
+        actionFailed = false
+        actionMessage = n > 0 ? "已清空订阅，删除 \(n) 个订阅源。" : "已清空订阅。"
+    }
+
+    /// 一键删除订阅源：保留订阅链接，方便下次重新同步。
+    private func performDeleteAll() {
+        let n = subscriptionCount
+        guard let removed = sourceStore.deleteSubscriptionSources() else {
+            actionFailed = true
+            actionMessage = "删除失败：\(sourceStore.lastWriteError ?? "保存失败，已回滚")"
+            return
+        }
+        actionFailed = false
+        actionMessage = "已删除 \(removed) 个订阅源（共 \(n) 个）。"
     }
 
     private func timeText(_ ms: Int) -> String {
