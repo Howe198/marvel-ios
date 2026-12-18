@@ -24,6 +24,7 @@ const OFFLINE = [
   'check-vod-subscription',
   'check-vod-grid',
   'check-vod-tab',
+  'check-vod-channel',
   'check-continue-watching',
   'check-update-alert',
   'check-what-to-watch',

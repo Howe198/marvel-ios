@@ -27,6 +27,9 @@ struct PlayMark: Codable, Identifiable {
     var duration: Double     // 秒；0 = 不知道
     var updated: Date
     var finished: Bool       // 看到 ≥95%（只用于隐藏「继续」，不是打卡）
+    /// 来源渠道：常规 / TVBox。旧记录没有这个字段（nil）→ 按老口径在两个渠道里找；
+    /// 有记录时续播优先回原渠道。只存本机，不进存档。
+    var channel: VodChannel?
 
     /// 「第 3 集」/「第 2 季第 3 集」/ 电影返回空串
     var episodeText: String {
@@ -57,6 +60,34 @@ struct PlayMark: Codable, Identifiable {
         let t = max(0, Int(seconds.rounded()))
         let h = t / 3600, m = (t % 3600) / 60, s = t % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+}
+
+extension PlayMark {
+    /// 向后兼容解码：旧记录没有 channel 字段，decodeIfPresent → nil（不 throw）。
+    /// 放在 extension 里，保留结构体的 memberwise init（现有构造调用不用改）。
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        itemId = try c.decode(String.self, forKey: .itemId)
+        title = try c.decode(String.self, forKey: .title)
+        cover = try c.decode(String.self, forKey: .cover)
+        season = try c.decode(Int.self, forKey: .season)
+        episode = try c.decode(Int.self, forKey: .episode)
+        episodeIndex = try c.decode(Int.self, forKey: .episodeIndex)
+        episodeName = try c.decode(String.self, forKey: .episodeName)
+        lineName = try c.decode(String.self, forKey: .lineName)
+        lineCount = try c.decode(Int.self, forKey: .lineCount)
+        position = try c.decode(Double.self, forKey: .position)
+        duration = try c.decode(Double.self, forKey: .duration)
+        updated = try c.decode(Date.self, forKey: .updated)
+        finished = try c.decode(Bool.self, forKey: .finished)
+        channel = try c.decodeIfPresent(VodChannel.self, forKey: .channel)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case key, itemId, title, cover, season, episode, episodeIndex, episodeName
+        case lineName, lineCount, position, duration, updated, finished, channel
     }
 }
 

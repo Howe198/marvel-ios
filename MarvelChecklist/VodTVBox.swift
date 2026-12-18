@@ -33,7 +33,8 @@ enum VodTVBox {
         var skippedParse = 0
         /// 其他 type / Python 规则 / 非 MacCMS 的 type=1
         var skippedOther = 0
-        /// 与已存源或配置内部重复
+        /// 与已保存的源重复（旧行为）现在不在解析阶段判断：命中的已有源由调用方
+        /// upsertMacCMS / upsertJS 更新渠道并移到 TVBox 列表。这里只对同一份配置内部去重。
         var skippedDuplicate = 0
         /// 相对路径但没拿到配置链接，无法还原绝对地址
         var skippedRelative = 0
@@ -89,9 +90,7 @@ enum VodTVBox {
 
     /// - parameters:
     ///   - configBase: 配置链接本身；粘贴文本时为 nil，相对路径只能跳过并计数。
-    ///   - existing: 已保存的源；用于与现有导入一致的 URL 去重。
-    static func parse(_ text: String, configBase: URL? = nil,
-                      existing: [VodSource] = []) -> Outcome {
+    static func parse(_ text: String, configBase: URL? = nil) -> Outcome {
         var out = Outcome()
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else {
@@ -112,8 +111,9 @@ enum VodTVBox {
         out.skippedLive = (root["lives"] as? [Any])?.count ?? 0
         out.skippedParse = (root["parses"] as? [Any])?.count ?? 0
 
-        var seenBase = Set(existing.filter { $0.kind == .maccms }
-            .map { VodImport.normalize($0.base) })
+        // 与已存源的重复不在解析阶段处理：调用方用 upsertMacCMS 把命中的源更新为 TVBox 渠道，
+        // 所以这里只对同一份配置内部的 URL / 规则去重（配置里 A 与 A2 写法不同仍算重复）。
+        var seenBase = Set<String>()
         // M2：已存在的 JS 源不在这里当重复丢掉 —— 调用方会用 upsertJS 刷新名称/引擎并作废规则缓存；
         // 这里只对同一份配置内部的规则做去重。
         var seenRule = Set<String>()

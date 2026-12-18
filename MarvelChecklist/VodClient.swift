@@ -72,6 +72,29 @@ enum VodSourceKind: String, Codable {
     var text: String { self == .js ? "JS 源" : "MacCMS" }
 }
 
+/// 点播渠道：常规 / TVBox。两个渠道的源、影片与播放线路完全隔离，不串、不合并。
+/// 分类口径（全 App 共用这一套）：
+///   · 常规 = 手动添加（+）、源清单导入、订阅同步进来的源；
+///   · TVBox = TVBox 配置导入进来的源（type=1 MacCMS 与 type=3 JS 规则源）。
+/// 缺省 .regular：旧 JSON 没有这个字段也能解出来，旧源一律按常规归类，不猜、不删。
+enum VodChannel: String, Codable, CaseIterable, Identifiable {
+    case regular
+    case tvbox
+
+    var id: String { rawValue }
+    var title: String { self == .tvbox ? "TVBox" : "常规" }
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = VodChannel(rawValue: raw) ?? .regular
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
+}
+
 struct VodSource: Identifiable, Codable, Equatable {
     let id: String
     var name: String
@@ -82,6 +105,8 @@ struct VodSource: Identifiable, Codable, Equatable {
     var checkedAt: Int?
     /// 来源：手动添加 / 订阅同步。缺省 .manual（旧 JSON 没有这个字段也能解出来）。
     var origin: VodSourceOrigin
+    /// 来源渠道：常规 / TVBox。缺省 .regular（旧 JSON 没有这个字段也能解出来）。
+    var channel: VodChannel
     /// 是否启用。缺省 true。停用只影响查询与计数，不删除源。
     var isEnabled: Bool
     /// 停用原因（例如「清单已移除」）；启用时为 nil。
@@ -95,7 +120,8 @@ struct VodSource: Identifiable, Codable, Equatable {
 
     init(id: String = UUID().uuidString, name: String, base: String,
          status: VodStatus = .unknown, checkedAt: Int? = nil,
-         origin: VodSourceOrigin = .manual, isEnabled: Bool = true,
+         origin: VodSourceOrigin = .manual, channel: VodChannel = .regular,
+         isEnabled: Bool = true,
          disabledReason: String? = nil, kind: VodSourceKind = .maccms,
          jsRule: String? = nil, jsEngine: String? = nil) {
         self.id = id
@@ -104,6 +130,7 @@ struct VodSource: Identifiable, Codable, Equatable {
         self.status = status
         self.checkedAt = checkedAt
         self.origin = origin
+        self.channel = channel
         self.isEnabled = isEnabled
         self.disabledReason = disabledReason
         self.kind = kind
@@ -121,6 +148,8 @@ struct VodSource: Identifiable, Codable, Equatable {
         status = try c.decodeIfPresent(VodStatus.self, forKey: .status) ?? .unknown
         checkedAt = try c.decodeIfPresent(Int.self, forKey: .checkedAt)
         origin = try c.decodeIfPresent(VodSourceOrigin.self, forKey: .origin) ?? .manual
+        // 旧数据没有渠道字段 → 常规（不猜、不删）。
+        channel = try c.decodeIfPresent(VodChannel.self, forKey: .channel) ?? .regular
         isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         disabledReason = try c.decodeIfPresent(String.self, forKey: .disabledReason)
         kind = try c.decodeIfPresent(VodSourceKind.self, forKey: .kind) ?? .maccms
@@ -129,7 +158,7 @@ struct VodSource: Identifiable, Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, base, status, checkedAt, origin, isEnabled, disabledReason
+        case id, name, base, status, checkedAt, origin, channel, isEnabled, disabledReason
         case kind, jsRule, jsEngine
     }
 }
@@ -151,6 +180,17 @@ final class VodSourceStore: ObservableObject {
     /// 查询与计数只认启用的源；管理列表仍用全量 sources（要能看到被停用的源）。
     var activeSources: [VodSource] { sources.filter { $0.isEnabled } }
 
+    /// 管理列表按渠道过滤（含停用源）。
+    func sources(in channel: VodChannel) -> [VodSource] {
+        sources.filter { $0.channel == channel }
+    }
+
+    /// 查询按渠道过滤（只认启用的源）。点播页/详情/搜索必须先过这一层，
+    /// 绝不把两个渠道的源放进同一次合并或搜索。
+    func activeSources(in channel: VodChannel) -> [VodSource] {
+        sources.filter { $0.channel == channel && $0.isEnabled }
+    }
+
     private init() { load() }
 
     func source(id: String) -> VodSource? {
@@ -158,8 +198,8 @@ final class VodSourceStore: ObservableObject {
     }
 
     @discardableResult
-    func add(name: String, base: String) -> VodSource {
-        let s = VodSource(name: name, base: base)
+    func add(name: String, base: String, channel: VodChannel = .regular) -> VodSource {
+        let s = VodSource(name: name, base: base, channel: channel)
         let snapshot = sources
         sources.append(s)
         guard saveVerified() else {
@@ -172,12 +212,12 @@ final class VodSourceStore: ObservableObject {
         return s
     }
 
-    /// 导入 TVBox 的 .js 规则源：PR-B 起直接启用（引擎已接入）。
+    /// 导入 TVBox 的 .js 规则源：PR-B 起直接启用（引擎已接入）。渠道固定 TVBox。
     /// 只增不减；去重由调用方（VodTVBox）按 jsRule 完成。
     @discardableResult
     func addJS(name: String, engine: String?, rule: String) -> VodSource {
         let s = VodSource(name: name, base: rule, status: .unknown,
-                          origin: .manual, isEnabled: true,
+                          origin: .manual, channel: .tvbox, isEnabled: true,
                           disabledReason: nil, kind: .js,
                           jsRule: rule, jsEngine: engine)
         let snapshot = sources
@@ -193,7 +233,7 @@ final class VodSourceStore: ObservableObject {
     }
 
     /// M2：重新导入同一份 TVBox 配置时，已存在的 JS 源要刷新名称 / 引擎 / 状态，
-    /// 而不是当成重复跳过（规则缓存由调用方 invalidate）。
+    /// 而不是当成重复跳过（规则缓存由调用方 invalidate）。渠道一律归 TVBox。
     @discardableResult
     func upsertJS(name: String, engine: String?, rule: String) -> (source: VodSource, added: Bool) {
         let key = VodImport.normalize(rule)
@@ -205,6 +245,7 @@ final class VodSourceStore: ObservableObject {
             sources[i].base = rule
             sources[i].jsRule = rule
             sources[i].jsEngine = engine
+            sources[i].channel = .tvbox
             sources[i].status = .unknown
             sources[i].checkedAt = nil
             guard saveVerified() else {
@@ -218,6 +259,38 @@ final class VodSourceStore: ObservableObject {
             return (sources[i], false)
         }
         return (addJS(name: name, engine: engine, rule: rule), true)
+    }
+
+    /// MacCMS 源导入的统一入口（源清单 / 订阅 / TVBox 共用）。
+    /// - 命中已有源（归一化 URL 相同，或同名）时只改渠道归属（移到对应列表），
+    ///   不改地址、不改状态 —— 旧源一个不丢，也不拿新配置覆盖用户已有的地址。
+    /// - 未命中才新增。
+    /// - channel 由调用方决定：TVBox 配置导入 → .tvbox；源清单 / 订阅 → .regular。
+    @discardableResult
+    func upsertMacCMS(name: String, base: String,
+                      channel: VodChannel) -> (source: VodSource, added: Bool) {
+        let key = VodImport.normalize(base)
+        let nameKey = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let i = sources.firstIndex(where: { s in
+            if VodImport.normalize(s.base) == key { return true }
+            // JS 源的规则地址也是它的地址；源清单里出现同一条规则时同样归到对应渠道。
+            if let rule = s.jsRule, VodImport.normalize(rule) == key { return true }
+            guard !nameKey.isEmpty else { return false }
+            return s.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == nameKey
+        }) {
+            guard sources[i].channel != channel else { return (sources[i], false) }
+            let snapshot = sources
+            sources[i].channel = channel
+            guard saveVerified() else {
+                sources = snapshot
+                lastWriteError = "更新源渠道保存失败，已回滚"
+                return (sources[i], false)
+            }
+            lastWriteError = nil
+            didMutate(id: nil)
+            return (sources[i], false)
+        }
+        return (add(name: name, base: base, channel: channel), true)
     }
 
     func update(id: String, name: String, base: String) {
@@ -340,6 +413,8 @@ final class VodSourceStore: ObservableObject {
             let k = VodImport.normalize(e.base)
             seen.insert(k)
             if let i = indexByKey[k] {
+                // 清单同步命中的源一律归「常规」渠道（含此前由 TVBox 导入的同地址源）。
+                merged[i].channel = .regular
                 // 手动源永远不动；订阅源以清单为准。
                 guard merged[i].origin == .subscription else { continue }
                 if merged[i].name != e.name { merged[i].name = e.name }
@@ -351,7 +426,8 @@ final class VodSourceStore: ObservableObject {
             } else {
                 merged.append(VodSource(name: e.name, base: e.base,
                                         status: .unknown, checkedAt: nil,
-                                        origin: .subscription, isEnabled: true))
+                                        origin: .subscription, channel: .regular,
+                                        isEnabled: true))
                 indexByKey[k] = merged.count - 1
                 added += 1
             }

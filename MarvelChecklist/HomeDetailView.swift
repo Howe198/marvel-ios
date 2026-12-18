@@ -45,6 +45,8 @@ struct HomeDetailView: View {
     @State private var selectedLine = 0
     @State private var playTarget: PlayTarget?
     @State private var playError = ""
+    /// 双渠道：本次播放来自哪个渠道（续播时按记录优先回原渠道）。
+    @State private var playingChannel: VodChannel = .regular
     /// B2：选区集前按源 + vodId 调 detail；详情成功前不直接拿列表 lines 当最终结果。
     /// 注意：上面 `detailLoading` 是豆瓣详情（DoubanClient.Detail）的加载态，这里是点播详情，
     /// 语义不同，必须分开命名，否则 Swift 会报 invalid redeclaration。
@@ -58,6 +60,13 @@ struct HomeDetailView: View {
         let candidates: [VodItem]
         let error: String?
         var id: String { source.id }
+    }
+
+    /// 双渠道分组：同一部片在两个渠道的结果分开列，不合并。
+    private struct ChannelGroup: Identifiable {
+        let channel: VodChannel
+        let list: [SourcePlayback]
+        var id: String { channel.rawValue }
     }
 
     /* 播放会话 `PlayTarget`、进度节点 `VodMilestone`、播放页都在 VodPlayback.swift（第六批第 2 步搬出）：
@@ -718,28 +727,49 @@ struct HomeDetailView: View {
     private var sourceTabs: some View {
         let usable = playback.filter { !$0.candidates.isEmpty }
         if usable.count > 1 {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(usable) { sp in
-                        Button {
-                            selectedSourceId = sp.id
-                            selectedVodId = nil
-                            selectedLine = 0
-                            playError = ""
-                        } label: {
-                            Text(sp.source.name)
-                                .scaledFont(11, weight: selectedPlayback?.id == sp.id ? .semibold : .regular)
-                                .foregroundColor(selectedPlayback?.id == sp.id ? .white : Theme.sub)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(selectedPlayback?.id == sp.id ? Theme.red : Theme.cardHi)
-                                .clipShape(Capsule())
+            /* 我的片单 / 主 App 详情是「两个渠道都搜」的例外：结果按常规 / TVBox 分组标注、
+             * 分别列出，不合并；用户点哪条就走哪个渠道。 */
+            let groups: [ChannelGroup] = VodChannel.allCases.compactMap { ch in
+                let g = usable.filter { $0.source.channel == ch }
+                return g.isEmpty ? nil : ChannelGroup(channel: ch, list: g)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(groups) { group in
+                    VStack(alignment: .leading, spacing: 3) {
+                        if groups.count > 1 {
+                            Text("\(group.channel.title)渠道")
+                                .scaledFont(11, weight: .medium)
+                                .foregroundColor(Theme.dimText)
                         }
-                        .buttonStyle(.plain)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(group.list) { sp in
+                                    sourceTabButton(sp)
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    private func sourceTabButton(_ sp: SourcePlayback) -> some View {
+        Button {
+            selectedSourceId = sp.id
+            selectedVodId = nil
+            selectedLine = 0
+            playError = ""
+        } label: {
+            Text(sp.source.name)
+                .scaledFont(11, weight: selectedPlayback?.id == sp.id ? .semibold : .regular)
+                .foregroundColor(selectedPlayback?.id == sp.id ? .white : Theme.sub)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(selectedPlayback?.id == sp.id ? Theme.red : Theme.cardHi)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -912,6 +942,7 @@ struct HomeDetailView: View {
             playError = "该地址不支持播放"
             return
         }
+        playingChannel = source.channel
         playError = ""
         if VodPlaybackSupport.isDirectMedia(u) {
             presentPlayback(u, ep: ep, index: index, lineName: lineName,
@@ -962,10 +993,16 @@ struct HomeDetailView: View {
     private func resume(_ mark: PlayMark) {
         Task { @MainActor in
             if playback.isEmpty { await queryPlayback(force: false) }
-            guard let sp = selectedPlayback else {
+            /* 记录里带了渠道就优先回原渠道找源，不串到另一个渠道；
+             * 旧记录没有渠道（nil）时退回原来的「第一个有结果的源」。 */
+            let preferred = mark.channel.flatMap { ch in
+                playback.first { !$0.candidates.isEmpty && $0.source.channel == ch }
+            }
+            guard let sp = preferred ?? selectedPlayback else {
                 playError = "这次没查到可播放的源，稍后再试；位置已记在本机"
                 return
             }
+            selectedSourceId = sp.id
             guard let item = chosenItem(sp) ?? sp.candidates.first else {
                 playError = "这个源没有同名结果，先在上面选一条"
                 return
@@ -1014,7 +1051,8 @@ struct HomeDetailView: View {
                             position: position,
                             duration: duration,
                             updated: Date(),
-                            finished: false)
+                            finished: false,
+                            channel: playingChannel)
         playMarks.record(mark)
     }
 

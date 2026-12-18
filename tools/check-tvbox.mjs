@@ -56,7 +56,7 @@ function resolve(raw, base) {
   return null;
 }
 
-function parse(text, base, existing) {
+function parse(text, base) {
   const out = {
     maccms: [], js: [], skippedJar: 0, skippedLive: 0, skippedParse: 0,
     skippedOther: 0, skippedDuplicate: 0, skippedRelative: 0,
@@ -71,8 +71,9 @@ function parse(text, base, existing) {
   out.skippedLive = Array.isArray(root.lives) ? root.lives.length : 0;
   out.skippedParse = Array.isArray(root.parses) ? root.parses.length : 0;
 
-  const seenBase = new Set((existing || []).filter(s => (s.kind || 'maccms') === 'maccms')
-    .map(s => normalize(s.base)));
+  /* 双渠道（2026-12-18）：与已存源重复不在解析阶段判断 —— 命中的已有源由调用方
+   * upsertMacCMS / upsertJS 更新渠道并移到 TVBox 列表。这里只做配置内部去重。 */
+  const seenBase = new Set();
   // M2：已存在的 JS 源交给 upsertJS 刷新，这里只做配置内部去重。
   const seenRule = new Set();
 
@@ -155,11 +156,10 @@ const config = {
   ],
 };
 const base = 'https://cfg.example.test/path/jsm.json';
-const existing = [{ kind: 'maccms', base: 'https://a.example.test/api.php/provide/vod' }];
 
 say('TVBox 配置解析（链接方式）');
-const o = parse(JSON.stringify(config), base, existing);
-check('MacCMS 新增 1 个（B）', o.maccms.length === 1 && o.maccms[0].name === 'B');
+const o = parse(JSON.stringify(config), base);
+check('MacCMS 2 个（A + B，配置内 A2 视为同 URL 重复）', o.maccms.length === 2, JSON.stringify(o.maccms.map(x => x.name)));
 check('JS 规则 3 个（D/E/J）', o.js.length === 3);
 check('相对路径按配置链接还原', ['D', 'J'].every(n => {
   const j = o.js.find(x => x.name === n);
@@ -170,18 +170,18 @@ check('JAR 跳过 2 个（csp_ / .jar）', o.skippedJar === 2);
 check('直播跳过 2 个', o.skippedLive === 2);
 check('解析跳过 1 个', o.skippedParse === 1);
 check('其他跳过 3 个（C/H/I）', o.skippedOther === 3);
-check('重复跳过 2 个（A/A2 与已有源重复）', o.skippedDuplicate === 2);
+check('配置内部重复跳过 1 个（A2 与 A 同 URL；不再拿已存源去重）', o.skippedDuplicate === 1);
 check('相对路径跳过 0 个', o.skippedRelative === 0);
 check('无缺口', o.gaps.length === 0, JSON.stringify(o.gaps));
 
 say('\nTVBox 配置解析（粘贴方式，无配置链接）');
-const p = parse(JSON.stringify(config), null, existing);
+const p = parse(JSON.stringify(config), null);
 check('相对路径只跳过 2 个（D/J 的规则；E 的 engine 不再阻断）', p.skippedRelative === 2);
 check('E 仍导入且 engine=null', p.js.length === 1 && p.js[0].name === 'E' && p.js[0].engine === null);
 check('E 的规则地址是绝对 URL', p.js[0].rule === 'https://e.example.test/rules/e.js');
 
 say('\n缺口记录');
-const tiny = parse(JSON.stringify({ sites: [{ name: 'only', type: 1, api: 'https://only.example.test/api.php/provide/vod' }] }), null, []);
+const tiny = parse(JSON.stringify({ sites: [{ name: 'only', type: 1, api: 'https://only.example.test/api.php/provide/vod' }] }), null);
 check('缺直播/解析/JAR/JS 都记录', tiny.gaps.length === 4, JSON.stringify(tiny.gaps));
 check('MacCMS 仍导入 1 个', tiny.maccms.length === 1);
 

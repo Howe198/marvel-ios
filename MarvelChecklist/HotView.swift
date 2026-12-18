@@ -52,8 +52,13 @@ struct HotView: View {
     /* 第六批第 3 步：搜索接力。豆瓣无结果或请求失败时，接着查已配置的点播源，
      * 结果接进同一块结果区并标明「来自点播源」。豆瓣有结果时不追加。 */
     @ObservedObject private var vodSources = VodSourceStore.shared
-    @State private var vodSuggestions: [VodMergedItem] = []
+    /// 双渠道：接力结果按渠道分开存，不跨渠道合并（同一部片在两个渠道各出一条）。
+    @State private var vodChannelResults: [VodChannel: [VodMergedItem]] = [:]
     @State private var vodSearching = false
+    /// 供「有没有结果」判断用的扁平视图（只用于判空，不参与合并）。
+    private var vodSuggestions: [VodMergedItem] {
+        VodChannel.allCases.flatMap { vodChannelResults[$0] ?? [] }
+    }
     @FocusState private var searchFocused: Bool
 
     enum ViewState: Equatable {
@@ -291,7 +296,7 @@ struct HotView: View {
                 Button {
                     query = ""
                     suggestions = []
-                    vodSuggestions = []
+                    vodChannelResults = [:]
                     vodSearching = false
                 } label: {
                     Image(systemName: "xmark.circle.fill")
@@ -325,7 +330,7 @@ struct HotView: View {
         guard t.count >= 2, t.count <= 30, !t.lowercased().hasPrefix("http"),
               !t.contains("《") else {
             suggestions = []
-            vodSuggestions = []
+            vodChannelResults = [:]
             vodSearching = false
             sugFailed = false
             sugLoading = false
@@ -350,7 +355,7 @@ struct HotView: View {
             await MainActor.run {
                 suggestions = list; sugLoading = false; sugFailed = false
                 // 豆瓣有结果 → 不追加点播结果（第六批第 3 步口径）
-                if !list.isEmpty { vodSuggestions = [] }
+                if !list.isEmpty { vodChannelResults = [:] }
             }
             if list.isEmpty { await relayVod(q, seq: seq) }
         } catch {
@@ -365,23 +370,28 @@ struct HotView: View {
     /// 搜索接力：豆瓣无结果或失败时，用同一关键词逐源查已配置的点播源，
     /// 跨源合并（VodMerge）后接进首页结果区。没配源就什么都不做，不弹空卡片。
     private func relayVod(_ q: String, seq: Int) async {
-        let sources = VodSourceStore.shared.activeSources
-        guard !sources.isEmpty else { return }
+        let all = VodSourceStore.shared.activeSources
+        guard !all.isEmpty else { return }
         await MainActor.run {
             guard seq == sugSeq else { return }
             vodSearching = true
-            vodSuggestions = []
+            vodChannelResults = [:]
         }
-        var raw: [VodItem] = []
-        for s in sources {
-            if Task.isCancelled { break }
-            if let items = try? await VodClient.shared.search(source: s, title: q) {
-                raw.append(contentsOf: items)
-            }
-            let merged = VodMerge.merge(raw)
-            await MainActor.run {
-                guard seq == sugSeq else { return }
-                vodSuggestions = merged
+        /* 每个渠道单独查、单独合并：常规与 TVBox 的源和影片互不相通，
+         * 同一部片在两个渠道都有时各出一条（不跨渠道去重）。 */
+        var raw: [VodChannel: [VodItem]] = [:]
+        for ch in VodChannel.allCases {
+            let sources = all.filter { $0.channel == ch }
+            for s in sources {
+                if Task.isCancelled { break }
+                if let items = try? await VodClient.shared.search(source: s, title: q) {
+                    raw[ch, default: []].append(contentsOf: items)
+                }
+                let merged = VodMerge.merge(raw[ch] ?? [])
+                await MainActor.run {
+                    guard seq == sugSeq else { return }
+                    vodChannelResults[ch] = merged
+                }
             }
         }
         await MainActor.run {
@@ -472,7 +482,32 @@ struct HotView: View {
             }
             .padding(.bottom, 6)
 
-            ForEach(vodSuggestions) { m in
+            vodRelayGroup(.regular)
+            vodRelayGroup(.tvbox)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Theme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // 截图测试定位用；不改任何行为
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("vod-search-results")
+    }
+
+    /// 一个渠道的接力结果块。两个渠道都有结果时才加「常规 / TVBox」标注，避免误读成同一批源。
+    @ViewBuilder
+    private func vodRelayGroup(_ ch: VodChannel) -> some View {
+        let list = vodChannelResults[ch] ?? []
+        if !list.isEmpty {
+            let bothChannels = !(vodChannelResults[.regular] ?? []).isEmpty
+                && !(vodChannelResults[.tvbox] ?? []).isEmpty
+            if bothChannels {
+                Text("\(ch.title)渠道")
+                    .scaledFont(11, weight: .medium)
+                    .foregroundColor(Theme.dimText)
+                    .padding(.top, 4)
+            }
+            ForEach(list) { m in
                 NavigationLink {
                     VodItemDetailView(merged: m)
                 } label: {
@@ -501,16 +536,9 @@ struct HotView: View {
                 .buttonStyle(.plain)
                 /* 第八批第 6 步：点接力结果进详情时收键盘。 */
                 .simultaneousGesture(TapGesture().onEnded { searchFocused = false })
-                if m.id != vodSuggestions.last?.id { Divider().background(Theme.line) }
+                if m.id != list.last?.id { Divider().background(Theme.line) }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        // 截图测试定位用；不改任何行为
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("vod-search-results")
     }
 
     private var vodRelayLoading: some View {

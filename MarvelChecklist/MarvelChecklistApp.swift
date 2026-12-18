@@ -150,6 +150,7 @@ enum UITestSeed {
         seedProgress()
         seedHotCache()
         seedUpdateAlert()
+        seedVodSources()
         /* 修 P0-2：清单卡被专题去重掉之后既有锚点不可达（详见 uiTestInjectFixtureList 的注释）。
          * 只改 DataStore 内存里的 lists，不写任何存储键。 */
         DataStore.shared.uiTestInjectFixtureList()
@@ -295,5 +296,37 @@ enum UITestSeed {
         }
         UserDefaults.standard.set(["seed-series-1": 7], forKey: UpdateAlertStore.seenKey)
         UserDefaults.standard.set(Date(), forKey: UpdateAlertStore.checkKey)
+    }
+
+    // MARK: - ⑤ 点播源（常规 / TVBox 各 2 个，全是 example.test 假域名）
+
+    /* 双渠道截图用：只为了让「点播源管理」两个列表与点播页两个渠道有内容可拍。
+     * 地址一律 example.test（DNS 解析失败是预期），不发任何真实请求、不内置真实源。
+     * 键用 VodSourceStore.storageKey（公开常量），不直接写 mcu_*。 */
+    private static func seedVodSources() {
+        let list: [VodSource] = [
+            VodSource(id: "seed-vod-regular-1", name: "常规示例源 A",
+                      base: "https://vod-a.example.test/api.php/provide/vod/",
+                      status: .unknown, checkedAt: nil, origin: .manual,
+                      channel: .regular, isEnabled: true, disabledReason: nil,
+                      kind: .maccms, jsRule: nil, jsEngine: nil),
+            VodSource(id: "seed-vod-regular-2", name: "常规示例源 B",
+                      base: "https://vod-b.example.test/apijson.php",
+                      status: .unknown, checkedAt: nil, origin: .manual,
+                      channel: .regular, isEnabled: true, disabledReason: nil,
+                      kind: .maccms, jsRule: nil, jsEngine: nil),
+            VodSource(id: "seed-vod-tvbox-1", name: "TVBox 示例源 A",
+                      base: "https://tvbox-a.example.test/api.php/provide/vod/",
+                      status: .unknown, checkedAt: nil, origin: .manual,
+                      channel: .tvbox, isEnabled: true, disabledReason: nil,
+                      kind: .maccms, jsRule: nil, jsEngine: nil),
+            VodSource(id: "seed-vod-tvbox-2", name: "TVBox 示例规则源",
+                      base: "https://tvbox-b.example.test/rules/site.js",
+                      status: .unknown, checkedAt: nil, origin: .manual,
+                      channel: .tvbox, isEnabled: true, disabledReason: nil,
+                      kind: .js, jsRule: "https://tvbox-b.example.test/rules/site.js", jsEngine: nil),
+        ]
+        guard let raw = try? JSONEncoder().encode(list) else { return }
+        UserDefaults.standard.set(raw, forKey: VodSourceStore.storageKey)
     }
 }

@@ -17,20 +17,33 @@ struct VodTabView: View {
     @ObservedObject private var store = VodSourceStore.shared
     @StateObject private var model = VodBrowseModel()
 
+    /* 双渠道（2026-12-18）：常规 / TVBox 两个渠道的源、影片、播放线路完全隔离。
+     * 选中的渠道存在本机键 `vod_last_channel`（@AppStorage），下次打开点播页恢复。 */
+    @AppStorage("vod_last_channel") private var channel: VodChannel = .regular
+
     @State private var query = ""
     @State private var mode = 0          // 0 最近更新 / 1 分类
     @State private var pickedCategory: String?
     /* 第八批第 6 步：键盘自动收起。只让输入框自己失焦，不监听键盘通知、不动 UIKit。 */
     @FocusState private var searchFocused: Bool
 
+    /// 当前渠道启用的源：本页一切查询（源选择 / 分类 / 最新 / 海报墙 / 搜索）只用它。
+    private var currentSources: [VodSource] { store.activeSources(in: channel) }
+
     var body: some View {
         NavigationStack {
             ZStack {
                 Theme.bg.ignoresSafeArea()
-                if store.activeSources.isEmpty {
-                    emptyState
-                } else {
-                    content
+                VStack(spacing: 0) {
+                    channelPicker
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                        .padding(.bottom, 4)
+                    if currentSources.isEmpty {
+                        emptyState
+                    } else {
+                        content
+                    }
                 }
             }
             .navigationTitle("点播")
@@ -38,37 +51,61 @@ struct VodTabView: View {
             .toolbarBackground(Theme.bg, for: .navigationBar)
         }
         .onAppear {
-            model.loadLatest(sources: store.activeSources)
+            model.loadLatest(sources: currentSources)
             /* 第八批第 3 步：分类 chips 直接排在搜索栏下，进 tab 就得有名字可点。
              * 仍然走 VodBrowseModel 的串行限速与内存缓存，不是全量预同步。 */
-            model.loadCategories(sources: store.activeSources)
+            model.loadCategories(sources: currentSources)
+        }
+        .onChange(of: channel) { _, _ in
+            // 切换渠道：上一个渠道的列表 / 分类 / 搜索结果全部作废，不残留。
+            switchChannel()
         }
         .onChange(of: store.sources) { _, _ in
             // 源增删改后回来：结果全部作废重拉，不留在旧源的结果上
             model.invalidate()
             pickedCategory = nil
-            model.loadLatest(sources: store.activeSources)
-            if mode == 1 { model.loadCategories(sources: store.activeSources, force: true) }
+            model.loadLatest(sources: currentSources)
+            if mode == 1 { model.loadCategories(sources: currentSources, force: true) }
         }
+    }
+
+    /// 切换渠道时整页刷新：作废缓存与旧结果，清掉搜索词与已选分类。
+    private func switchChannel() {
+        model.invalidate()
+        query = ""
+        mode = 0
+        pickedCategory = nil
+        model.loadLatest(sources: currentSources)
+        model.loadCategories(sources: currentSources)
+    }
+
+    private var channelPicker: some View {
+        Picker("渠道", selection: $channel) {
+            Text("常规").tag(VodChannel.regular)
+            Text("TVBox").tag(VodChannel.tvbox)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("vod-channel-picker")
     }
 
     // MARK: - 空态
 
     private var emptyState: some View {
         VStack(spacing: 10) {
-            Text(store.sources.isEmpty ? "还没有点播源" : "没有启用的点播源")
+            Text("\(channel.title)渠道还没有启用的点播源")
                 .scaledFont(20, weight: .bold)
                 .foregroundColor(Theme.text)
-            Text(store.sources.isEmpty ? "点播片库靠你自己添加的源来供片；App 不内置任何源地址。"
-                                       : "源都停用了。去「点播源」里恢复启用，或添加 / 同步新的源。")
+            Text(channel == .tvbox
+                 ? "TVBox 渠道只使用 TVBox 配置导入的源；去「点播源」的 TVBox 列表导入配置。"
+                 : "常规渠道只使用手动添加 / 源清单导入 / 订阅同步的源；App 不内置任何源地址。")
                 .scaledFont(12)
                 .foregroundColor(Theme.sub)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 36)
             NavigationLink {
-                VodSourcesView()
+                VodSourcesView(initialChannel: channel)
             } label: {
-                Text("去添加点播源")
+                Text(channel == .tvbox ? "去 TVBox 列表添加源" : "去常规列表添加源")
                     .scaledFont(13, weight: .semibold)
                     .foregroundColor(.white)
                     .padding(.horizontal, 22)
@@ -78,7 +115,7 @@ struct VodTabView: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 2)
-            Text("有清单链接的话，在「点播源管理」右上角「导入」里可以一次批量添加。")
+            Text("两个渠道的源、影片与播放线路互不相通；在顶部可以切换渠道。")
                 .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .multilineTextAlignment(.center)
@@ -112,7 +149,7 @@ struct VodTabView: View {
             Image(systemName: "magnifyingglass")
                 .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.dim)
-            TextField("搜片名，查所有点播源", text: $query)
+            TextField("搜片名，查当前渠道的点播源", text: $query)
                 .textFieldStyle(.plain)
                 .scaledFont(13)
                 .foregroundColor(Theme.text)
@@ -324,7 +361,7 @@ struct VodTabView: View {
     private func runSearch() {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
-        model.search(q, sources: store.activeSources)
+        model.search(q, sources: currentSources)
     }
 
     // MARK: - 列表行
@@ -846,7 +883,8 @@ struct VodItemDetailView: View {
                                                  position: position,
                                                  duration: duration,
                                                  updated: Date(),
-                                                 finished: false))
+                                                 finished: false,
+                                                 channel: currentSource?.channel))
     }
 
     /// 点播第 i 集 → 片单条目的「季/集」。与第五批同一口径：只按集数完全一致映射。
