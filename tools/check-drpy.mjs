@@ -164,16 +164,48 @@ check('装载后有 模板.getMubans', !!ctx['模板'] && typeof ctx['模板'].g
 check('宿主垫片补上了 pdfh / pdfa / pd / joinUrl',
   ['pdfh', 'pdfa', 'pd', 'joinUrl'].every((n) => typeof ctx[n] === 'function'));
 
-// 与 Swift 侧同一套取规则方式：(function(){ <规则源码>; return rule; })()
-let ruleObj = null;
-try {
-  ruleObj = vm.runInContext(
-    '(function(){\n' + FAKE_RULE + '\n;return typeof rule==="undefined"?null:rule;\n})()', ctx);
-} catch (e) {
-  check('规则源码能取到 rule 对象', false, String(e.message));
+/* 修复一（2026-12-18）根因：drpy2.global.js 顶层有 `let rule = {}`，
+ * 所以规则源码**不能**直接全局求值（会抛 Identifier 'rule' has already been declared）。
+ * Swift 侧做法：先清空 rule，再在函数作用域执行规则源码，按「局部绑定 → globalThis.rule」取。
+ * 这里用同一套取法跑假规则，把四种写法与「没有 rule」都钉住。 */
+function resetRule() {
+  vm.runInContext('try { rule = undefined; } catch (e) {}\n'
+    + 'try { globalThis.rule = undefined; } catch (e) {}', ctx);
 }
-check('规则源码能取到 rule 对象（与 Swift 侧同一套包法）', !!ruleObj && ruleObj.title === '假JS源');
+function extractRule(ruleText) {
+  resetRule();
+  const script = '(function(){\n' + ruleText
+    + '\n;if (typeof rule !== "undefined" && rule !== null) return rule;\n'
+    + 'var g = (typeof globalThis !== "undefined") ? globalThis : this;\n'
+    + 'if (typeof g.rule !== "undefined" && g.rule !== null) return g.rule;\n'
+    + 'return null;\n})()';
+  return vm.runInContext(script, ctx, { filename: 'rule.js' });
+}
+
+// 回归证据：直接全局求值会和 drpy2 的 let rule 冲突
+let globalVarError = null;
+try {
+  vm.runInContext(FAKE_RULE, ctx, { filename: 'rule-global.js' });
+} catch (e) {
+  globalVarError = e;
+}
+check('规则源码直接全局求值会和 drpy2 的 let rule 冲突（必须留在函数作用域）',
+  !!globalVarError && /already been declared/.test(String(globalVarError.message)),
+  globalVarError ? String(globalVarError.message) : '没有报错');
+
+const ruleObj = extractRule(FAKE_RULE);
+check('var rule = {...} 能取到 rule 对象（不再统一报「没有 rule」）',
+  !!ruleObj && ruleObj.title === '假JS源');
 check('规则对象里没有夹带宿主能力', !!ruleObj && !('require' in ruleObj) && !('fs' in ruleObj));
+const gRule = extractRule('globalThis.rule = { title: "globalThis规则" };');
+check('globalThis.rule = {...} 写法也能取到 rule 对象',
+  !!gRule && gRule.title === 'globalThis规则');
+const bareRule = extractRule('rule = { title: "裸赋值" };');
+check('裸赋值 rule = {...} 也能取到 rule 对象',
+  !!bareRule && bareRule.title === '裸赋值');
+const noRule = extractRule('var notARule = 1;');
+check('规则文件没有 rule 时返回 null（不会拿到上一次的旧规则）', noRule === null);
+extractRule(FAKE_RULE);
 
 let homeJSON = null;
 let catJSON = null;
@@ -367,6 +399,22 @@ check('超时/取消不是假装：有 timeout 错误与 CancellationError 路�
   /discard\(rt, sourceId:/.test(engine));
 check('缓存失效：内容哈希 + 下载代次 + stale 上限',
   /sha256/.test(cache) && /generation/.test(cache) && /ruleStaleTTL/.test(source));
+check('修复一：规则求值先清空旧 rule，再兼容局部绑定与 globalThis.rule',
+  engine.includes('try { rule = undefined; }') &&
+  engine.includes('try { globalThis.rule = undefined; }') &&
+  engine.includes('typeof g.rule !== "undefined"'));
+check('修复一：不会直接全局求值规则源码（drpy2 顶层 let rule 会冲突）',
+  !engine.includes('context.evaluateScript(ruleText') &&
+  engine.includes('VodJSError.ruleMissing('));
+check('修复一：四类规则错误可区分（下载 / HTTP / 求值异常 / 无 rule）',
+  source.includes('case ruleDownload') &&
+  source.includes('case ruleHTTP') &&
+  engine.includes('VodJSError.js(') &&
+  engine.includes('VodJSError.ruleMissing('));
+check('修复一：规则缓存有结构版本，旧缓存自动失效',
+  cache.includes('static let cacheVersion') &&
+  cache.includes('(meta.version ?? 1) == Self.cacheVersion') &&
+  cache.includes('version: Self.cacheVersion'));
 check('req 响应上限 8MB', /maxResponseBytes = 8 \* 1024 \* 1024/.test(source) &&
   /VodJSLimits\.maxResponseBytes/.test(engine));
 check('网络层用 ephemeral 会话', /URLSessionConfiguration\.ephemeral/.test(source));

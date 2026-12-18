@@ -26,6 +26,9 @@ final class VodJSRuleCache {
 
     static let directoryName = "drpy-rules"
     static let maxEntries = 32
+    /// 缓存结构版本（修复一，2026-12-18）：旧版本缓存没有版本号，读到就当未命中，
+    /// 让升级后第一次运行自动重新下载规则，避免继续用升级前留下的旧文本。
+    static let cacheVersion = 2
 
     private struct Meta: Codable {
         let url: String
@@ -33,6 +36,8 @@ final class VodJSRuleCache {
         let bytes: Int
         /// 规则文本的 sha256；旧版本缓存没有这个字段，读到时按「无校验」兼容一次。
         let sha256: String?
+        /// 缓存结构版本；缺省（旧缓存）按 1 处理，与 cacheVersion 不等时作废。
+        let version: Int?
     }
 
     /// 文件读写串行化：缓存目录很小，不做并发优化。
@@ -172,10 +177,10 @@ final class VodJSRuleCache {
             case .http(let code): return VodJSError.ruleHTTP(code)
             case .cancelled: return VodJSError.timeout("规则下载已取消")
             case .insecure(let s), .blockedHost(let s): return VodJSError.badRuleURL(s)
-            case .transport(let msg): return VodJSError.rule("规则下载失败：\(msg)")
+            case .transport(let msg): return VodJSError.ruleDownload(msg)
             }
         }
-        return VodJSError.rule("规则下载失败：\(error.localizedDescription)")
+        return VodJSError.ruleDownload(error.localizedDescription)
     }
 
     // MARK: - 缓存读写
@@ -188,6 +193,7 @@ final class VodJSRuleCache {
             guard let metaData = try? Data(contentsOf: metaURL),
                   let meta = try? JSONDecoder().decode(Meta.self, from: metaData),
                   meta.url == url,
+                  (meta.version ?? 1) == Self.cacheVersion,
                   let text = try? String(contentsOf: jsURL, encoding: .utf8) else {
                 return nil
             }
@@ -212,7 +218,8 @@ final class VodJSRuleCache {
             let meta = Meta(url: url,
                             fetchedAt: Int(Date().timeIntervalSince1970 * 1000),
                             bytes: text.utf8.count,
-                            sha256: Self.hash(text))
+                            sha256: Self.hash(text),
+                            version: Self.cacheVersion)
             guard let data = try? JSONEncoder().encode(meta) else { return }
             let jsURL = dir.appendingPathComponent(key + ".js")
             let metaURL = dir.appendingPathComponent(key + ".json")

@@ -142,9 +142,10 @@ final class VodDrpyEngine {
             return .ok
         } catch let e as VodJSError {
             switch e {
-            case .badRuleURL, .rule, .js, .ruleTooLarge:
+            case .badRuleURL, .rule, .ruleMissing, .js, .ruleTooLarge:
                 return .invalid
             default:
+                // .ruleDownload / .ruleHTTP / .timeout 属于网络与耗时问题，不判成规则写坏。
                 return .unreachable
             }
         } catch {
@@ -439,16 +440,47 @@ final class VodDrpyEngine {
     }
 
     /// 规则源码 → rule 对象。按内容哈希缓存，同一个源反复调用不重复编译。
+    ///
+    /// 修复一（2026-12-18）根因说明：
+    ///   · 旧实现把规则包进 `(function(){ <规则源码>; return rule; })()`。**这不是**根因 ——
+    ///     JS 的 var/let/const 在同一个函数作用域里对后面的 return 是可见的，实测能取到。
+    ///   · 真正的问题是 type=3 的兜底分支会把 `api`（drpy2 引擎，如 drpy2.min.js）当规则下载，
+    ///     引擎文件里没有 rule，于是所有源统一报「规则文件没有给出 rule 对象」；
+    ///     解析侧已改为只认 ext（见 VodTVBox），这里把求值失败拆成四类可区分的错误。
+    ///   · 也不能**直接**在全局求值 `<规则源码>`：drpy2.global.js 顶层有 `let rule = {}`，
+    ///     全局再声明 `var rule` 会抛 "Identifier 'rule' has already been declared"
+    ///     （tools/check-drpy.mjs 有回归用例钉住）。所以保留函数作用域，
+    ///     但先把上一次的 rule 清空，再同时支持 var/let/const、裸赋值与 globalThis.rule 四种写法。
     private func ruleObject(_ rt: Runtime, ruleText: String, key: String) throws -> JSValue {
         if let cached = rt.ruleObjects[key] {
             rt.touchRule(key)
             return cached
         }
-        // 规则文件的常见写法是 `var rule = {...}`；包一层函数取出来，不走 drpy2 的 eval 分支。
-        let script = "(function(){\n" + ruleText + "\n;return typeof rule===\"undefined\"?null:rule;\n})()"
+        let context = rt.context
+        // 1) 清掉上一次的 rule（全局词法绑定 + globalThis 属性）：
+        //    规则文件如果没有给出 rule，不能把上一次的规则对象当成这次的结果。
+        context.exception = nil
+        _ = context.evaluateScript("try { rule = undefined; } catch (e) {}\n"
+                                   + "try { globalThis.rule = undefined; } catch (e) {}",
+                                   withSourceURL: URL(string: "drpy://rule-reset"))
+        if let ex = context.exception {
+            context.exception = nil
+            throw VodJSError.js("规则求值前清理出错：\(ex.toString() ?? "未知异常")")
+        }
+
+        // 2) 在函数作用域里执行规则源码，再按「局部绑定 → globalThis.rule」的顺序取。
+        let script = """
+        (function(){
+        \(ruleText)
+        ;if (typeof rule !== "undefined" && rule !== null) return rule;
+        var g = (typeof globalThis !== "undefined") ? globalThis : this;
+        if (typeof g.rule !== "undefined" && g.rule !== null) return g.rule;
+        return null;
+        })()
+        """
         let value = try evaluate(rt, script, name: "rule")
         guard value.isObject else {
-            throw VodJSError.rule("规则文件没有给出 rule 对象")
+            throw VodJSError.ruleMissing("需要 var rule = {...} 或 globalThis.rule = {...}")
         }
         rt.ruleObjects[key] = value
         rt.touchRule(key)
