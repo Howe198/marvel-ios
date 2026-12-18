@@ -42,6 +42,7 @@ function decodeLegacy(o) {
     status: o.status ?? 'unknown',
     checkedAt: o.checkedAt ?? null,
     origin: o.origin ?? 'manual',
+    channel: o.channel ?? 'regular',
     isEnabled: o.isEnabled !== undefined ? o.isEnabled : true,
     disabledReason: o.disabledReason ?? null,
   };
@@ -84,7 +85,9 @@ function merge(sources, entries) {
     seen.add(k);
     if (indexByKey.has(k)) {
       const s = merged[indexByKey.get(k)];
-      if (s.origin !== 'subscription') continue; // 手动源完全不动
+      // 双渠道：订阅命中的源一律归「常规」（含 TVBox 渠道导入过的同地址源），只改渠道。
+      s.channel = 'regular';
+      if (s.origin !== 'subscription') continue; // 手动源其余字段完全不动
       s.name = e.name;                            // 订阅源名称以清单为准
       if (!s.isEnabled || s.disabledReason != null) {
         s.isEnabled = true;
@@ -93,7 +96,8 @@ function merge(sources, entries) {
     } else {
       merged.push({
         id: 'sub-' + k, name: e.name, base: e.base, status: 'unknown',
-        checkedAt: null, origin: 'subscription', isEnabled: true, disabledReason: null,
+        checkedAt: null, origin: 'subscription', channel: 'regular',
+        isEnabled: true, disabledReason: null,
       });
       indexByKey.set(k, merged.length - 1);
     }
@@ -148,11 +152,11 @@ function syncOnce({ status, body, sources, settings }) {
 
 const sub = (name, base, extra = {}) => ({
   id: 'id-' + base, name, base, status: 'ok', checkedAt: 100,
-  origin: 'subscription', isEnabled: true, disabledReason: null, ...extra,
+  origin: 'subscription', channel: 'regular', isEnabled: true, disabledReason: null, ...extra,
 });
 const manual = (name, base, extra = {}) => ({
   id: 'id-' + base, name, base, status: 'ok', checkedAt: 200,
-  origin: 'manual', isEnabled: true, disabledReason: null, ...extra,
+  origin: 'manual', channel: 'regular', isEnabled: true, disabledReason: null, ...extra,
 });
 const entry = (name, base) => ({ name, base });
 const settings = { url: 'https://list.example.test/sources.json', etag: 'W/"1"', lastModified: 'x', lastSyncedAt: null, lastError: null };
@@ -167,8 +171,29 @@ say('旧格式向后兼容');
   });
   check('旧 JSON 能解出', old.name === '旧源' && old.status === 'ok');
   check('origin 缺省为 manual', old.origin === 'manual', old.origin);
+  check('channel 缺省为 regular（旧源归常规，不猜不删）', old.channel === 'regular', old.channel);
   check('isEnabled 缺省为 true', old.isEnabled === true);
   check('disabledReason 缺省为 nil', old.disabledReason === null);
+}
+
+say('渠道迁移：订阅命中的源归常规');
+{
+  // 之前由 TVBox 配置导入、同地址的源（origin 仍可能是 manual）
+  const tvbox = manual('TVBox 源', 'https://tv.example.test/api.php/provide/vod',
+    { channel: 'tvbox' });
+  const untouched = manual('另一个 TVBox 源', 'https://tv2.example.test/api.php/provide/vod',
+    { channel: 'tvbox' });
+  const merged = merge([tvbox, untouched], [
+    entry('清单里的名字', 'https://tv.example.test/api.php/provide/vod'),
+    entry('新增源', 'https://n1.example.test/api.php/provide/vod'),
+  ]);
+  const hit = merged.find((s) => normalize(s.base) === normalize(tvbox.base));
+  check('命中清单 → 渠道变常规', hit && hit.channel === 'regular', hit && hit.channel);
+  check('手动源名称不被清单改名', hit && hit.name === 'TVBox 源', hit && hit.name);
+  check('手动源 origin 不变', hit && hit.origin === 'manual');
+  const other = merged.find((s) => normalize(s.base) === normalize(untouched.base));
+  check('清单没命中的 TVBox 源保持 TVBox', other && other.channel === 'tvbox', other && other.channel);
+  check('新增订阅源渠道是常规', merged.find((s) => normalize(s.base) === normalize('https://n1.example.test/api.php/provide/vod'))?.channel === 'regular');
 }
 
 say('合并四类');

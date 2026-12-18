@@ -6,6 +6,9 @@ import SwiftUI
 struct VodSourcesView: View {
     @ObservedObject private var store = VodSourceStore.shared
     @ObservedObject private var sub = VodSubscriptionStore.shared
+    /* 双渠道（2026-12-18）：常规 / TVBox 两个列表分开显示，默认停在常规。
+     * 从点播页空状态跳进来时带 initialChannel，直接落在对应列表。 */
+    @State private var channel: VodChannel
     /* 第六批第 1 步：一个 route 管两件模态（编辑 / 批量导入）。
      * 不并排挂两个 .sheet —— 同一层级的两个 sheet 会互相顶掉。 */
     @State private var route: Route?
@@ -15,6 +18,15 @@ struct VodSourcesView: View {
     @State private var recheckTask: Task<Void, Never>?
     /// M1：哪些源这次用的是过期缓存（下载失败回退），如实提示。
     @State private var staleNotice = ""
+
+    init(initialChannel: VodChannel = .regular) {
+        _channel = State(initialValue: initialChannel)
+    }
+
+    /// 当前渠道的源（含停用源，管理列表要能看到被停用的）。
+    private var currentSources: [VodSource] { store.sources(in: channel) }
+    /// 当前渠道启用的源（检测 / 计数只认它）。
+    private var currentActive: [VodSource] { store.activeSources(in: channel) }
 
     private enum Route: Identifiable {
         case editor(VodSource?)
@@ -36,14 +48,16 @@ struct VodSourcesView: View {
 
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    subscriptionCard
+                    channelPicker
+                    // 订阅只同步「常规」渠道，卡片也只在常规列表出现。
+                    if channel == .regular { subscriptionCard }
                     header
 
-                    if store.sources.isEmpty {
+                    if currentSources.isEmpty {
                         emptyState
                     }
 
-                    ForEach(store.sources) { s in
+                    ForEach(currentSources) { s in
                         sourceCard(s)
                     }
 
@@ -61,15 +75,18 @@ struct VodSourcesView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 14) {
                     Button("导入") { route = .importer }
-                    Button {
-                        route = .editor(nil)
-                    } label: {
-                        Image(systemName: "plus")
+                    // 「+」只属于常规渠道：TVBox 的源只能由 TVBox 配置导入。
+                    if channel == .regular {
+                        Button {
+                            route = .editor(nil)
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .accessibilityLabel("新增点播源")
                     }
-                    .accessibilityLabel("新增点播源")
                 }
             }
-            if !store.activeSources.isEmpty {
+            if !currentActive.isEmpty {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("全部重检") { recheckAll() }
                 }
@@ -82,7 +99,7 @@ struct VodSourcesView: View {
                     save(target, name: name, base: base)
                 }
             case .importer:
-                VodImportSheet(store: store)
+                VodImportSheet(store: store, initialChannel: channel)
             case .subscription:
                 VodSubscriptionEditor(store: sub)
             }
@@ -106,6 +123,18 @@ struct VodSourcesView: View {
         } message: {
             Text(pendingDelete.map { "「\($0.name)」会从本机移除，不影响其他源。" } ?? "")
         }
+    }
+
+    // MARK: - 渠道切换
+
+    /// 常规 / TVBox 两个列表各管各的，默认停在常规；计数按各自列表实时算。
+    private var channelPicker: some View {
+        Picker("渠道", selection: $channel) {
+            Text("常规（\(store.sources(in: .regular).count)）").tag(VodChannel.regular)
+            Text("TVBox（\(store.sources(in: .tvbox).count)）").tag(VodChannel.tvbox)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("vod-sources-channel")
     }
 
     // MARK: - 订阅区
@@ -217,13 +246,24 @@ struct VodSourcesView: View {
                     }
                 }
             }
-            Text("已保存 \(store.sources.count) 个源" + (store.activeSources.count != store.sources.count ? "（启用 \(store.activeSources.count)）" : ""))
+            let total = store.sources.count
+            Text("当前列表 \(currentSources.count) 个源" + (currentActive.count != currentSources.count ? "（启用 \(currentActive.count)）" : "")
+                + " · 常规 \(store.sources(in: .regular).count) / TVBox \(store.sources(in: .tvbox).count)")
                 .scaledFont(13, weight: .semibold)
                 .foregroundColor(Theme.text)
-            Text("点右上角 + 添加接口地址；保存后会自动检测一次，失败也允许保存并如实显示状态。")
+                .fixedSize(horizontal: false, vertical: true)
+            Text(channel == .tvbox
+                 ? "TVBox 列表的源只来自 TVBox 配置导入；它们只在点播页的 TVBox 渠道里出现。"
+                 : "点右上角 + 添加接口地址；保存后会自动检测一次，失败也允许保存并如实显示状态。")
                 .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
+            if total != currentSources.count {
+                Text("另一个渠道的源在对应列表里，两边的源、影片与播放线路互不相通。")
+                    .scaledFont(11)
+                    .foregroundColor(Theme.dimText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 2)
@@ -231,14 +271,18 @@ struct VodSourcesView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("还没有点播源")
+            Text(channel == .tvbox ? "TVBox 列表还没有点播源" : "常规列表还没有点播源")
                 .scaledFont(14, weight: .semibold)
                 .foregroundColor(Theme.text)
-            Text("App 不内置任何源地址。点右上角 +，填一个你有权访问的 MacCMS 接口地址（通常以 api.php/provide/vod/ 或 apijson.php 结尾）。")
+            Text(channel == .tvbox
+                 ? "点右上角「导入」会直接停在「TVBox 配置」页签；粘贴或从链接导入你自己的 TVBox 配置，type=1 MacCMS 与 type=3 的 .js 规则源都会进这个列表。"
+                 : "App 不内置任何源地址。点右上角 +，填一个你有权访问的 MacCMS 接口地址（通常以 api.php/provide/vod/ 或 apijson.php 结尾）。")
                 .scaledFont(12)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("有清单链接或现成的一串地址？点右上角「导入」，一次批量添加并自动检测。")
+            Text(channel == .tvbox
+                 ? "手动添加（+）、源清单导入、订阅同步的源一律归常规渠道，不会出现在这里。"
+                 : "有清单链接或现成的一串地址？点右上角「导入」，默认停在「源清单」页签。")
                 .scaledFont(11)
                 .foregroundColor(Theme.sub)
                 .fixedSize(horizontal: false, vertical: true)
@@ -437,7 +481,8 @@ struct VodSourcesView: View {
 
     private func recheckAll() {
         recheckTask?.cancel()
-        let targets = store.activeSources
+        // 只重检当前列表：常规与 TVBox 的源互不牵连。
+        let targets = currentActive
         guard !targets.isEmpty else { return }
         for s in targets { store.setStatus(id: s.id, status: .checking) }
         recheckTask = Task { @MainActor in
@@ -690,7 +735,7 @@ private struct VodImportSheet: View {
     @ObservedObject var store: VodSourceStore
     @Environment(\.dismiss) private var dismiss
 
-    @State private var mode: Mode = .list
+    @State private var mode: Mode
     @State private var link = ""
     @State private var text = ""
     @State private var tvboxLink = ""
@@ -712,6 +757,12 @@ private struct VodImportSheet: View {
     }
 
     private enum Field { case link, text, tvboxLink, tvboxText }
+
+    /// 从源管理页跳进来时按当前渠道直接停在对应页签：常规 → 源清单，TVBox → TVBox 配置。
+    init(store: VodSourceStore, initialChannel: VodChannel = .regular) {
+        _store = ObservedObject(wrappedValue: store)
+        _mode = State(initialValue: initialChannel == .tvbox ? .tvbox : .list)
+    }
 
     var body: some View {
         NavigationStack {
@@ -760,7 +811,7 @@ private struct VodImportSheet: View {
                     }
 
                     Section("格式") {
-                        Text("每行一个：「名称 | 接口地址」「名称,接口地址」或只有地址；名称缺省用域名。`#` 开头是注释。也支持 JSON 数组 [{\"name\":\"…\",\"url\":\"…\"}]。只接受 http/https；与现有源重复的会跳过。")
+                        Text("每行一个：「名称 | 接口地址」「名称,接口地址」或只有地址；名称缺省用域名。`#` 开头是注释。也支持 JSON 数组 [{\"name\":\"…\",\"url\":\"…\"}]。只接受 http/https；与现有源重复的会归到常规渠道，不再重复新增。")
                             .scaledFont(11)
                             .foregroundColor(.secondary)
                     }
@@ -914,20 +965,26 @@ private struct VodImportSheet: View {
 
     @MainActor
     private func apply(_ raw: String) async {
-        let outcome = VodImport.parse(raw, existing: store.sources.map { $0.base })
+        // 与已存源命中的条目不再直接跳过：它们要归到「常规」渠道（此前 TVBox 导入的同地址源也一样）。
+        // 清单内部去重仍由 VodImport.parse 负责。
+        let outcome = VodImport.parse(raw, existing: [])
         if let e = outcome.error {
             error = e
             return
         }
 
-        var added: [VodSource] = []
+        var changed: [VodSource] = []
+        var added = 0
+        var moved = 0
         for entry in outcome.entries {
-            added.append(store.add(name: entry.name, base: entry.base))
+            let r = store.upsertMacCMS(name: entry.name, base: entry.base, channel: .regular)
+            if r.added { added += 1 } else { moved += 1 }
+            changed.append(r.source)
         }
-        message = "导入 \(added.count) 个源，跳过 \(outcome.skipped) 个（重复或格式不对）。现有源未改动。"
-        guard !added.isEmpty else { return }
-        await checkAll(added)
-        message = "导入 \(added.count) 个源，跳过 \(outcome.skipped) 个（重复或格式不对）；检测已完成。"
+        message = "新增 \(added) 个源，更新 \(moved) 个已有源的渠道（归常规），跳过 \(outcome.skipped) 个（格式不对）。现有源未删除。"
+        guard !changed.isEmpty else { return }
+        await checkAll(changed)
+        message = "新增 \(added) 个源，更新 \(moved) 个已有源的渠道（归常规），跳过 \(outcome.skipped) 个（格式不对）；检测已完成。"
     }
 
     /// 导入后的逐个检测：限并发 3，状态仍由 VodStatus 如实显示。
@@ -1014,7 +1071,8 @@ private struct VodImportSheet: View {
 
     @MainActor
     private func applyTVBox(_ raw: String, base: URL?, allowInsecure: Bool = false) async {
-        let outcome = VodTVBox.parse(raw, configBase: base, existing: store.sources)
+        // 已保存的同名/同 URL 源不在这里当重复跳过：由 upsertMacCMS 更新为 TVBox 渠道、移到 TVBox 列表。
+        let outcome = VodTVBox.parse(raw, configBase: base)
         if let e = outcome.error {
             error = e
             return
@@ -1031,8 +1089,10 @@ private struct VodImportSheet: View {
         // 修复三（存量）：把之前误导入的配置 / 规则 / 页面链接标记为无效并停用（不删除）。
         let misimported = store.disableMisimportedLinks()
         var addedMac: [VodSource] = []
+        var movedMac = 0
         for entry in outcome.maccms {
-            addedMac.append(store.add(name: entry.name, base: entry.base))
+            let r = store.upsertMacCMS(name: entry.name, base: entry.base, channel: .tvbox)
+            if r.added { addedMac.append(r.source) } else { movedMac += 1 }
         }
         var addedJS: [VodSource] = []
         var updatedJS: [VodSource] = []
@@ -1047,7 +1107,7 @@ private struct VodImportSheet: View {
         }
 
         var parts: [String] = []
-        parts.append("导入 MacCMS \(addedMac.count) 个")
+        parts.append("MacCMS 新增 \(addedMac.count) 个 / 移入 TVBox \(movedMac) 个")
         parts.append("JS 规则源新增 \(addedJS.count) 个 / 更新 \(updatedJS.count) 个")
         if outcome.skippedJar > 0 { parts.append("跳过 JAR \(outcome.skippedJar) 个") }
         if outcome.skippedLive > 0 { parts.append("跳过直播 \(outcome.skippedLive) 个") }

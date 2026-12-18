@@ -164,11 +164,49 @@ final class ScreenshotTests: XCTestCase {
         _ = wait(app.navigationBars["我的"], 6)
         shot(app, "08-mine")
 
-        // 09 点播（第六批第 2 步新增 tab）：模拟器上不配置点播源，空态就是这一屏的确定状态；
-        // 有源时的最近更新 / 分类 / 搜索要真机验，截图流程不伪造源。
+        // 09 点播（第六批第 2 步新增 tab）：seed 只写 example.test 假域名源，
+        // 网络请求必然失败 → 截图如实显示加载/失败态，不伪造真实源。
         app.tabBars.buttons["点播"].tap()
         _ = wait(app.navigationBars["点播"], 6)
         shot(app, "09-vod")
+
+        // 09b 点播 TVBox 渠道（双渠道任务）：切到 TVBox 再截一张，验证渠道分段与空/有源状态。
+        let vodPicker = app.segmentedControls["vod-channel-picker"]
+        if vodPicker.waitForExistence(timeout: 4), vodPicker.buttons["TVBox"].exists {
+            vodPicker.buttons["TVBox"].tap()
+            settle(0.8)
+            shot(app, "09b-vod-tvbox")
+            vodPicker.buttons["常规"].tap()
+            settle(0.4)
+        } else {
+            shot(app, "09b-vod-tvbox-unavailable")
+        }
+
+        // 09c / 09d 点播源管理：常规 / TVBox 两个列表（我的 → 管理点播源）
+        app.tabBars.buttons["我的"].tap()
+        _ = wait(app.navigationBars["我的"], 6)
+        let manage = app.staticTexts["管理点播源"]
+        for _ in 0..<8 {
+            if manage.exists { break }
+            app.swipeUp()
+        }
+        if manage.exists {
+            manage.tap()
+            _ = wait(app.navigationBars["点播源"], 6)
+            shot(app, "09c-vod-sources-regular")
+            let srcPicker = app.segmentedControls["vod-sources-channel"]
+            if srcPicker.waitForExistence(timeout: 4), srcPicker.buttons.count > 1 {
+                srcPicker.buttons.element(boundBy: 1).tap()
+                settle(0.6)
+                shot(app, "09d-vod-sources-tvbox")
+                srcPicker.buttons.element(boundBy: 0).tap()
+            } else {
+                shot(app, "09d-vod-sources-tvbox-unavailable")
+            }
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        } else {
+            shot(app, "09c-vod-sources-regular-unavailable")
+        }
 
         // 02 首页搜索（蜘蛛侠）放在最后：键盘弹出后不再切 tab，避免 TabBar 被键盘挡住。
         app.tabBars.buttons["推荐"].tap()
