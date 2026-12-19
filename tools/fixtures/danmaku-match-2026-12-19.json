@@ -1,0 +1,7 @@
+{
+  "_comment": "合成 match 响应（2026-12-19）。假番名与假 episodeId，不含真实地址。",
+  "isMatched": true,
+  "matches": [
+    { "episodeId": 1001, "animeTitle": "假番剧", "episodeTitle": "第2集" }
+  ]
+}

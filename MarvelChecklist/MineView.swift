@@ -440,7 +440,20 @@ struct MineView: View {
             }
             .buttonStyle(.plain)
 
+            NavigationLink {
+                VodDanmakuSettingsView()
+            } label: {
+                row(icon: "text.bubble", title: "弹幕设置", value: "API / 显示 / 手动绑定")
+            }
+            .buttonStyle(.plain)
+
             Text("App 不内置任何源地址；源由你自己添加，只存本机，不随存档导出。")
+                .scaledFont(11)
+                .foregroundColor(Theme.dimText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+
+            Text("在线弹幕同样不内置 API 地址或 token；地址与凭据只存本机，不随存档导出。")
                 .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)

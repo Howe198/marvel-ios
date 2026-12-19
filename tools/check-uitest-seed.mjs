@@ -156,9 +156,18 @@ if (headText == null) {
   const head = uuids(headText);
   const added = [...now].filter((u) => !head.has(u));
   const removed = [...head].filter((u) => !now.has(u));
-  check(`UUID 集合与 HEAD 一致（now ${now.size} / HEAD ${head.size}）`,
-    added.length === 0 && removed.length === 0,
-    added.length || removed.length ? `多：${added.join(',')} 少：${removed.join(',')}` : '');
+  /* 2026-12-19 在线弹幕是真实新功能，必须把 2 个新文件接进 target；
+   * 这里只放行这 4 个 UUID，其它新增/删除仍然算失败。 */
+  const danmakuUUIDs = new Set([
+    'A1B2C3D4E5F6000010000001',
+    'A1B2C3D4E5F6000010000002',
+    'A1B2C3D4E5F6000010000003',
+    'A1B2C3D4E5F6000010000004',
+  ]);
+  const unexpected = added.filter((u) => !danmakuUUIDs.has(u));
+  check(`UUID 集合与 HEAD 一致（now ${now.size} / HEAD ${head.size}；仅放行弹幕 2 文件）`,
+    unexpected.length === 0 && removed.length === 0,
+    unexpected.length || removed.length ? `多：${unexpected.join(',')} 少：${removed.join(',')}` : '');
 }
 
 /* ===== ⑩ fixture 的字段值（让主控方逐条核时不用自己数） ===== */
