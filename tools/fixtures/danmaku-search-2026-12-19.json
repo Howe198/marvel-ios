@@ -1,0 +1,12 @@
+{
+  "_comment": "合成 search/episodes 响应（2026-12-19）。假番名与假 episodeId，不含真实地址。",
+  "animes": [
+    {
+      "animeTitle": "假番剧",
+      "episodes": [
+        { "episodeId": 1001, "episodeTitle": "第2集" },
+        { "episodeId": 1002, "episodeTitle": "第3集" }
+      ]
+    }
+  ]
+}

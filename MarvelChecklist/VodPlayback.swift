@@ -94,6 +94,12 @@ struct PlayTarget: Identifiable {
     let promptOn: VodMilestone
     /// 续播起点（秒）。0 = 从头播。第七批第 6 步新增。
     var startAt: Double = 0
+    /// 在线弹幕自动匹配用的片名 / 年份 / 季 / 集（电影 episode = nil）。
+    /// 播放层只把它们传给弹幕，不参与打卡映射。
+    var danmakuTitle: String = ""
+    var danmakuYear: Int? = nil
+    var danmakuSeason: Int? = nil
+    var danmakuEpisode: Int? = nil
 }
 
 /// 播放页 + 「要标记吗」确认。只观察进度，不自动写打卡；
@@ -112,6 +118,12 @@ struct VodPlayerSheet: View {
     /// 投屏（p15）：设备搜索 / 投屏状态。退出播放页时 finish() 断开连接。
     @StateObject private var cast = DLNACastModel()
     @State private var showCastPicker = false
+
+    /* 在线弹幕（2026-12-19）：设置 / 状态 / 匹配加载都在这里驱动。
+     * 未填 API 地址时不会发任何请求；失败只写状态行，不阻断播放。 */
+    @ObservedObject private var danmakuStore = VodDanmakuStore.shared
+    @StateObject private var danmaku = VodDanmakuController()
+    @State private var danmakuPosition: Double = 0
 
     /* 修复 3（2026-12-16）：自绘按钮与控制层同显同隐。
      * 2026-12-19：填充 / 全屏移到播放器底部控制条右端，投屏仍在右上。
@@ -149,10 +161,20 @@ struct VodPlayerSheet: View {
                     asked = true
                     alertText = text
                 },
-                              onProgress: onProgress)
+                              onProgress: onProgress,
+                              onTime: { pos, _ in
+                                  // 0.5 秒一次；差太小不刷新，避免没必要的重绘。
+                                  if abs(pos - danmakuPosition) > 0.2 { danmakuPosition = pos }
+                              })
                     .frame(width: geo.size.width, height: geo.size.height)
             }
             .ignoresSafeArea()
+
+            /* 在线弹幕层（2026-12-19）：画面之上、控制层之下。
+             * allowsHitTesting(false) 写在层里，点画面仍然交给播放器。 */
+            if danmakuStore.settings.enabled, danmakuStore.settings.hasAPI {
+                VodDanmakuLayer(engine: danmaku.engine, settings: danmakuStore.settings)
+            }
 
             /* 修复六（2026-12-18）：自绘功能栏放进**安全区以内**，不再压状态栏 / 灵动岛。
              * 之前整个 ZStack 都 ignoresSafeArea，功能栏只留 14pt 顶距，正好盖住状态栏，
@@ -164,6 +186,18 @@ struct VodPlayerSheet: View {
                     /* 2026-12-19：填充 / 全屏挪到下方控制条右端（见下面那排），
                      * 这里只保留「投屏」，位置不动。 */
                     HStack(spacing: 8) {
+                        /* 弹幕状态行：已加载 N 条 / 未匹配 / 加载失败；未配置时提示去设置。 */
+                        if let status = danmaku.state.text {
+                            Text(status)
+                                .scaledFont(11)
+                                .foregroundColor(.white.opacity(0.9))
+                                .lineLimit(1)
+                                .padding(.horizontal, 8)
+                                .frame(minHeight: 28)
+                                .background(Color.black.opacity(0.35))
+                                .clipShape(Capsule())
+                                .accessibilityIdentifier("player-danmaku-status")
+                        }
                         Spacer(minLength: 0)
                         /* 投屏（p15）：DLNA 设备列表。系统 AirPlay 按钮由 AVPlayerViewController 提供，
                          * 这里不再加第二套 AVRoutePickerView。 */
@@ -174,6 +208,7 @@ struct VodPlayerSheet: View {
                         .accessibilityIdentifier("player-cast-toggle")
                     }
                     .padding(.top, 8)
+                    .padding(.leading, 16)
                     .padding(.trailing, 16)
                     .opacity(controlsVisible ? 1 : 0)
                     .allowsHitTesting(controlsVisible)
@@ -270,6 +305,14 @@ struct VodPlayerSheet: View {
                      * 仍与控制层同显同隐（见上面的 controlsVisible）。 */
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
+                        /* 弹幕开关（2026-12-19）：底部控制条，44pt 热区；只控制显示，不发弹幕。 */
+                        playerChip(danmakuStore.settings.enabled ? "弹幕开" : "弹幕",
+                                   active: danmakuStore.settings.enabled) {
+                            danmakuStore.setEnabled(!danmakuStore.settings.enabled)
+                            keepChromeAlive()
+                        }
+                        .accessibilityIdentifier("player-danmaku-toggle")
+                        .accessibilityValue(danmakuStore.settings.enabled ? "开" : "关")
                         playerChip(fillMode ? "适配" : "填充", active: fillMode) {
                             fillMode.toggle()
                             keepChromeAlive()
@@ -303,6 +346,21 @@ struct VodPlayerSheet: View {
         .onDisappear { PlayerOrientation.setPlaying(false) }
         .onDisappear { cast.finish() }
         .onDisappear { chromeHideTask?.cancel() }
+        .onDisappear { danmaku.stop() }
+        /* 在线弹幕：开关变化时加载 / 停止；位置与播放状态同步给轨道调度。 */
+        .task(id: danmakuStore.settings.enabled) {
+            if danmakuStore.settings.enabled {
+                await danmaku.load(target: target, store: danmakuStore)
+            } else {
+                danmaku.stop()
+            }
+        }
+        .onChange(of: danmakuPosition) { _, pos in
+            danmaku.update(position: pos, playing: isPlaying)
+        }
+        .onChange(of: isPlaying) { _, playing in
+            danmaku.update(position: danmakuPosition, playing: playing)
+        }
         .sheet(isPresented: $showCastPicker) {
             DLNADevicePicker(model: cast, url: target.url)
         }
@@ -396,6 +454,8 @@ struct VodPlayerView: UIViewControllerRepresentable {
     var onPlayingChanged: ((Bool) -> Void)? = nil
     let onMilestone: (VodMilestone) -> Void
     var onProgress: ((Double, Double) -> Void)? = nil
+    /// 给在线弹幕用的高频时间回调（每 0.5 秒 + 拖动时）：(当前秒, 是否在播)。
+    var onTime: ((Double, Bool) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(url: url, startAt: startAt, onMilestone: onMilestone, onProgress: onProgress)
@@ -416,6 +476,7 @@ struct VodPlayerView: UIViewControllerRepresentable {
         context.coordinator.attach(player)
         context.coordinator.onTap = onTap
         context.coordinator.onPlayingChanged = onPlayingChanged
+        context.coordinator.onTime = onTime
         /* 修复 3：系统控制层的显隐没有公开回调，这里挂一个**不吞事件**的点按识别器，
          * 与系统自身的点按手势并行识别 —— 点画面时系统控制层与自绘按钮一起显隐。 */
         let tap = UITapGestureRecognizer(target: context.coordinator,
@@ -432,6 +493,7 @@ struct VodPlayerView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
         context.coordinator.onTap = onTap
         context.coordinator.onPlayingChanged = onPlayingChanged
+        context.coordinator.onTime = onTime
         uiViewController.videoGravity = gravity
         // 投屏开始 → 手机暂停；停止投屏 → 恢复手机播放（只恢复被投屏暂停过的那次）。
         context.coordinator.applyPause(paused, to: uiViewController.player)
@@ -451,8 +513,10 @@ struct VodPlayerView: UIViewControllerRepresentable {
         private let onProgress: ((Double, Double) -> Void)?
         var onTap: ((Bool) -> Void)?
         var onPlayingChanged: ((Bool) -> Void)?
+        var onTime: ((Double, Bool) -> Void)?
         private var player: AVPlayer?
         private var timeObserver: Any?
+        private var jumpObserver: NSObjectProtocol?
         private var endObserver: NSObjectProtocol?
         private var statusObservation: NSKeyValueObservation?
         private var firedNinety = false
@@ -475,12 +539,24 @@ struct VodPlayerView: UIViewControllerRepresentable {
 
         func attach(_ player: AVPlayer) {
             self.player = player
-            let interval = CMTime(seconds: 1, preferredTimescale: 600)
+            // 0.5 秒一次：既给「继续观看」节流用，也给弹幕做暂停 / 拖动同步。
+            let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
             timeObserver = player.addPeriodicTimeObserver(forInterval: interval,
                                                          queue: .main) { [weak self] time in
                 self?.tick(time)
             }
             if let item = player.currentItem {
+                /* 拖动进度时 periodic observer 会暂停触发；用系统的时间跳变通知立即把
+                 * 新位置报给弹幕层，避免拖动后弹幕还停在旧时间。 */
+                jumpObserver = NotificationCenter.default.addObserver(
+                    forName: AVPlayerItem.timeJumpedNotification,
+                    object: item,
+                    queue: .main) { [weak self] _ in
+                        guard let self, let p = self.player else { return }
+                        let secs = p.currentTime().seconds
+                        guard secs.isFinite, secs >= 0 else { return }
+                        self.onTime?(secs, p.timeControlStatus != .paused)
+                    }
                 endObserver = NotificationCenter.default.addObserver(
                     forName: .AVPlayerItemDidPlayToEndTime,
                     object: item,
@@ -527,6 +603,8 @@ struct VodPlayerView: UIViewControllerRepresentable {
         private func tick(_ time: CMTime) {
             let secs = time.seconds
             guard secs.isFinite, secs >= 0 else { return }
+            let playing = player?.timeControlStatus != .paused
+            onTime?(secs, playing)
 
             // 续播：第一次拿到有效时间时跳一次；跳完等下一个 tick 再判断 90%
             if !seeked, startAt > 5 {
@@ -579,6 +657,8 @@ struct VodPlayerView: UIViewControllerRepresentable {
             timeObserver = nil
             if let e = endObserver { NotificationCenter.default.removeObserver(e) }
             endObserver = nil
+            if let j = jumpObserver { NotificationCenter.default.removeObserver(j) }
+            jumpObserver = nil
             statusObservation?.invalidate()
             statusObservation = nil
             player = nil

@@ -861,7 +861,11 @@ struct VodItemDetailView: View {
                                 episodeName: ep.name,
                                 lineName: lineName,
                                 lineCount: lineCount,
-                                promptOn: linkEntry?.isSeries == true ? .ninety : .ended)
+                                promptOn: linkEntry?.isSeries == true ? .ninety : .ended,
+                                danmakuTitle: merged.name,
+                                danmakuYear: VodMerge.firstYear(merged.year),
+                                danmakuSeason: nil,
+                                danmakuEpisode: linkEntry?.isSeries == true ? index : nil)
     }
 
     /// 第七批第 6 步：点播 tab 里播过的片，如果已在「我的片单」里（linkEntry），

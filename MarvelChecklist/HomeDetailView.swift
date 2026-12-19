@@ -1017,7 +1017,11 @@ struct HomeDetailView: View {
                                 lineName: lineName,
                                 lineCount: lineCount,
                                 promptOn: isSeries ? .ninety : .ended,
-                                startAt: startAt)
+                                startAt: startAt,
+                                danmakuTitle: detailTitle,
+                                danmakuYear: VodMerge.firstYear(detailYear),
+                                danmakuSeason: nil,
+                                danmakuEpisode: isSeries ? index : nil)
     }
 
     /// 当前条目最新的一条「还没看完」记录（没有 = 不出「继续」行）。

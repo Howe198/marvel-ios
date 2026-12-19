@@ -91,7 +91,13 @@ say('\nD. 播放器按钮位置（2026-12-19 反馈）');
 check('填充 / 全屏已挪到播放器底部控制条右端',
   /填充 \/ 全屏从右上角挪到播放器底部控制条右端[\s\S]{0,1000}playerChip\(fillMode \? "适配" : "填充"/.test(play));
 check('右上只保留投屏',
-  /HStack\(spacing: 8\) \{\s*Spacer\(minLength: 0\)\s*\/\* 投屏/.test(play));
+  (() => {
+    const start = play.indexOf('HStack(spacing: 8) {');
+    const end = play.indexOf('.padding(.top, 8)', start);
+    if (start < 0 || end < 0) return false;
+    const top = play.slice(start, end);
+    return top.includes('playerChip("投屏")') && !top.includes('playerChip(fillMode');
+  })());
 check('底部按钮仍在安全区、44pt 热区',
   play.includes('padding(.bottom, 6)') &&
   play.includes('frame(minWidth: 44, minHeight: 44)'));
