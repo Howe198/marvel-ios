@@ -20,6 +20,7 @@ const OFFLINE = [
   'check-drpy',
   'check-tvbox',
   'check-vod-sources-fix',
+  'check-subscription-delete',
   'check-vod',
   'check-vod-import',
   'check-vod-subscription',

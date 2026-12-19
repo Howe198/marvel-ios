@@ -113,12 +113,13 @@ struct VodPlayerSheet: View {
     @StateObject private var cast = DLNACastModel()
     @State private var showCastPicker = false
 
-    /* 修复 3（2026-12-16）：右上「填充 / 竖屏 / 投屏」与控制层同显同隐。
+    /* 修复 3（2026-12-16）：自绘按钮与控制层同显同隐。
+     * 2026-12-19：填充 / 全屏移到播放器底部控制条右端，投屏仍在右上。
      * AVPlayerViewController 的控制层显隐没有公开回调，所以用
      * 「画面点按 + 与系统节奏对齐的自动收起计时器」同步：
      *   · 出现即开始 5 秒倒计时（系统控制层也是静置约 5 秒收起）；
-     *   · 点画面切换显隐；暂停 / 播完时系统控制层常驻，这三个按钮也常驻；
-     *   · 收起后 allowsHitTesting(false)，点右上角会落到画面上去唤出控制层，不误触。 */
+     *   · 点画面切换显隐；暂停 / 播完时系统控制层常驻，这些按钮也常驻；
+     *   · 收起后 allowsHitTesting(false)，点击落到画面上，由系统唤出控制层，不误触。 */
     @State private var controlsVisible = true
     @State private var isPlaying = false
     @State private var chromeHideTask: Task<Void, Never>?
@@ -160,20 +161,10 @@ struct VodPlayerSheet: View {
             GeometryReader { geo in
                 let wide = geo.size.width > geo.size.height
                 VStack(spacing: 0) {
+                    /* 2026-12-19：填充 / 全屏挪到下方控制条右端（见下面那排），
+                     * 这里只保留「投屏」，位置不动。 */
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
-                        playerChip(fillMode ? "适配" : "填充", active: fillMode) {
-                            fillMode.toggle()
-                            keepChromeAlive()
-                        }
-                        .accessibilityIdentifier("player-fill-toggle")
-                        .accessibilityValue(fillMode ? "填充" : "适配")
-                        playerChip(wide ? "竖屏" : "全屏", active: wide) {
-                            PlayerOrientation.request(wide ? .portrait : .landscapeRight)
-                            keepChromeAlive()
-                        }
-                        .accessibilityIdentifier("player-fullscreen-toggle")
-                        .accessibilityValue(wide ? "横屏" : "竖屏")
                         /* 投屏（p15）：DLNA 设备列表。系统 AirPlay 按钮由 AVPlayerViewController 提供，
                          * 这里不再加第二套 AVRoutePickerView。 */
                         playerChip("投屏") {
@@ -273,6 +264,31 @@ struct VodPlayerSheet: View {
                     /* opacity 0 与 allowsHitTesting(false) 都挡不住 VoiceOver：
                      * 不加这一条，空闲时读屏仍能聚焦到看不见的「取消 / 停止投屏 / 关闭」。 */
                     .accessibilityHidden(!(cast.isCasting || cast.castError != nil))
+
+                    /* 2026-12-19（wan 反馈）：填充 / 全屏从右上角挪到播放器底部控制条右端，
+                     * 和进度条同一行；44pt 热区，竖屏 / 横屏都在安全区以内，避开状态栏与刘海 / 灵动岛。
+                     * 仍与控制层同显同隐（见上面的 controlsVisible）。 */
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        playerChip(fillMode ? "适配" : "填充", active: fillMode) {
+                            fillMode.toggle()
+                            keepChromeAlive()
+                        }
+                        .accessibilityIdentifier("player-fill-toggle")
+                        .accessibilityValue(fillMode ? "填充" : "适配")
+                        playerChip(wide ? "竖屏" : "全屏", active: wide) {
+                            PlayerOrientation.request(wide ? .portrait : .landscapeRight)
+                            keepChromeAlive()
+                        }
+                        .accessibilityIdentifier("player-fullscreen-toggle")
+                        .accessibilityValue(wide ? "横屏" : "竖屏")
+                    }
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 6)
+                    .opacity(controlsVisible ? 1 : 0)
+                    .allowsHitTesting(controlsVisible)
+                    .accessibilityHidden(!controlsVisible)
+                    .animation(.easeInOut(duration: Self.chromeFadeSeconds), value: controlsVisible)
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             }
@@ -281,7 +297,7 @@ struct VodPlayerSheet: View {
          * p15：退出播放页同时断开 DLNA，别留后台连接。 */
         .onAppear { PlayerOrientation.setPlaying(true) }
         .onAppear {
-            /* 播放页刚出现时系统控制层是显的，三个按钮也先显示，再跟着 5 秒静置收起。 */
+            /* 播放页刚出现时系统控制层是显的，自绘按钮也先显示，再跟着 5 秒静置收起。 */
             revealChrome(autoHide: true)
         }
         .onDisappear { PlayerOrientation.setPlaying(false) }
@@ -303,9 +319,9 @@ struct VodPlayerSheet: View {
         }
     }
 
-    // MARK: - 右上按钮与控制层同步（修复 3）
+    // MARK: - 自绘按钮与控制层同步（修复 3）
 
-    /// 显示三个按钮；autoHide = 跟随系统节奏，5 秒后自动收起。
+    /// 显示自绘按钮；autoHide = 跟随系统节奏，5 秒后自动收起。
     private func revealChrome(autoHide: Bool) {
         chromeHideTask?.cancel()
         chromeHideTask = nil
