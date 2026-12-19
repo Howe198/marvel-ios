@@ -1018,8 +1018,8 @@ struct HomeDetailView: View {
                                 lineCount: lineCount,
                                 promptOn: isSeries ? .ninety : .ended,
                                 startAt: startAt,
-                                danmakuTitle: detailTitle,
-                                danmakuYear: VodMerge.firstYear(detailYear),
+                                danmakuTitle: title,
+                                danmakuYear: VodMerge.firstYear(year),
                                 danmakuSeason: nil,
                                 danmakuEpisode: isSeries ? index : nil)
     }
