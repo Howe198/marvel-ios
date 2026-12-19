@@ -710,6 +710,7 @@ final class VodSubscriptionStore: ObservableObject {
     /// 失败时源与链接都不动，只把错误返回给 UI；成功才把订阅设置清空。
     /// - 返回 nil 表示成功；返回字符串表示失败原因（UI 用来给状态提示）。
     @discardableResult
+    @MainActor
     func clear() -> String? {
         let removed = VodSourceStore.shared.deleteSubscriptionSources()
         guard let removed else {
