@@ -17,6 +17,8 @@ struct ShelfView: View {
     @ObservedObject private var store = DataStore.shared
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var watchlist = WatchlistStore.shared
+    /* iPad 适配（2026-12-19）：与五个 tab 同一套边距 / 内容上限（手机仍是 16pt 铺满）。 */
+    @State private var pageWidth: CGFloat = 0
 
     var body: some View {
         NavigationStack {
@@ -27,11 +29,13 @@ struct ShelfView: View {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         content
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Layout.hPadding(pageWidth))
                     .padding(.top, 6)
                     .padding(.bottom, 28)
+                    .contentColumn()
                 }
             }
+            .readPageWidth(into: $pageWidth)
             .navigationTitle("片单")
             .navigationBarTitleDisplayMode(.large)
             .toolbarBackground(Theme.bg, for: .navigationBar)

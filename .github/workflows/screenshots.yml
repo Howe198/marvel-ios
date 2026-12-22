@@ -102,3 +102,45 @@ jobs:
           path: screenshots-ax3
           if-no-files-found: warn
           retention-days: 14
+
+  # iPad 适配（2026-12-19）：iPad 模拟器截图 —— 首页（多列海报墙）+ 播放器控制条，
+  # 以后每次 PR 都跑。产物名与 iPhone 两个 job 分开，互不覆盖。
+  # 只跑 ScreenshotTests/testIpadLayout（见 MarvelChecklistUITests/ScreenshotTests.swift）。
+  screenshots-ipad:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: List simulators (debug)
+        run: xcrun simctl list devices available | grep -i ipad || true
+
+      - name: Run iPad screenshot tests
+        run: |
+          xcodebuild test \
+            -project MarvelChecklist.xcodeproj \
+            -scheme MarvelChecklist \
+            -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M4),OS=latest' \
+            -only-testing:MarvelChecklistUITests/ScreenshotTests/testIpadLayout \
+            -resultBundlePath TestResultsIPad.xcresult
+
+      - name: Export iPad screenshots
+        if: always()
+        run: |
+          mkdir -p screenshots-ipad
+          xcrun xcresulttool export attachments \
+            --path TestResultsIPad.xcresult \
+            --output-path screenshots-ipad || true
+          find screenshots-ipad -type f | head -50 || true
+
+      - name: Upload iPad screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-screenshots-ipad
+          path: |
+            screenshots-ipad
+            TestResultsIPad.xcresult
+          if-no-files-found: warn
+          retention-days: 14

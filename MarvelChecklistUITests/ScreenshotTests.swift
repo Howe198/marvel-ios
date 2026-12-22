@@ -240,6 +240,85 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    /* iPad 适配验收（2026-12-19 任务书第 3 条 + 约束「CI 加 iPad 模拟器截图」）。
+     * 只由 screenshots.yml 的 screenshots-ipad job 用 -only-testing 指定；
+     * 与主 tour 同一口径：不 mock 网络，拉不到就截当前状态并如实命名（unavailable）。
+     * 覆盖：首页（多列海报墙）、五个 tab 铺满、详情双栏、播放器控制条（-uitest-player）。 */
+    func testIpadLayout() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest-seed"]
+        app.launch()
+
+        _ = wait(app.tabBars.firstMatch, 15)
+        _ = wait(app.staticTexts["最近热门电影"], 15)
+        shot(app, "ipad-01-home")
+
+        tab(app, "我的片单") { shot(app, "ipad-02-watchlist") }
+        tab(app, "专题") {
+            _ = wait(app.navigationBars["专题"], 6)
+            shot(app, "ipad-03-topics")
+            /* 详情双栏：专题 → 清单 → 条目详情（与主 tour 同一条路，不新开入口）。 */
+            let endgame = app.staticTexts["终局之战往后 · 追到《毁灭之日》"]
+            for _ in 0..<6 {
+                if endgame.exists { break }
+                app.swipeUp()
+            }
+            if endgame.exists {
+                endgame.tap()
+                _ = wait(app.navigationBars.firstMatch, 6)
+                let links = app.descendants(matching: .any).matching(identifier: "item-detail-link")
+                let link = links.count > 1 ? links.element(boundBy: 1) : links.firstMatch
+                if link.waitForExistence(timeout: 3) {
+                    link.tap()
+                    _ = wait(app.navigationBars.firstMatch, 6)
+                    settle(0.6)
+                    shot(app, "ipad-06-detail")
+                    app.navigationBars.buttons.element(boundBy: 0).tap()
+                } else {
+                    shot(app, "ipad-06-detail-unavailable")
+                }
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+            } else {
+                shot(app, "ipad-06-detail-unavailable")
+            }
+        }
+        tab(app, "点播") {
+            _ = wait(app.navigationBars["点播"], 6)
+            shot(app, "ipad-04-vod")
+        }
+        tab(app, "我的") {
+            _ = wait(app.navigationBars["我的"], 6)
+            shot(app, "ipad-05-mine")
+        }
+
+        /* 播放器控制条：iPad 上没有可播的真实源，正常路径进不去 —— 用启动参数
+         * `-uitest-player` 直接弹播放页拍控制层（地址 example.test，画面本来不出图）。 */
+        app.terminate()
+        app.launchArguments = ["-uitest-seed", "-uitest-player"]
+        app.launch()
+        let toggle = app.buttons["player-danmaku-toggle"]
+        if toggle.waitForExistence(timeout: 12) {
+            settle(0.8)
+            shot(app, "ipad-07-player-controls")
+        } else {
+            shot(app, "ipad-07-player-controls-unavailable")
+        }
+    }
+
+    /// tab 切换：iPadOS 的 TabView 可能不以 tabBars 暴露，退回同名按钮；都点不到就截缺页。
+    private func tab(_ app: XCUIApplication, _ name: String, _ body: () -> Void) {
+        if app.tabBars.buttons[name].waitForExistence(timeout: 4) {
+            app.tabBars.buttons[name].tap()
+        } else if app.buttons[name].firstMatch.waitForExistence(timeout: 4) {
+            app.buttons[name].firstMatch.tap()
+        } else {
+            shot(app, "ipad-tab-missing-" + name)
+            return
+        }
+        settle(0.6)
+        body()
+    }
+
     // MARK: - 工具
 
     /// 条件等待：元素已存在直接返回，否则等 predicate，不用固定 sleep。

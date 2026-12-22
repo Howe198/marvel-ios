@@ -56,6 +56,8 @@ struct HomeDetailView: View {
     @State private var vodDetailLoading = false
     @State private var detailError = ""
     @State private var resolvingEpisode = false
+    /* iPad 适配（2026-12-19）：宽屏走双栏（左信息右选集），手机仍是原来的单栏顺序。 */
+    @State private var pageWidth: CGFloat = 0
 
     private struct SourcePlayback: Identifiable {
         let source: VodSource
@@ -78,19 +80,16 @@ struct HomeDetailView: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    header
-                    episodeCard
-                    playbackCard
-                    whyBlock
-                    introBlock
-                    actionArea
+                Group {
+                    if Layout.isWide(pageWidth) { wideBody } else { narrowBody }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Layout.hPadding(pageWidth))
                 .padding(.top, 8)
                 .padding(.bottom, 30)
+                .contentColumn()
             }
         }
+        .readPageWidth(into: $pageWidth)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -116,6 +115,37 @@ struct HomeDetailView: View {
             Task { await queryPlayback(force: true) }
         }
         .toolbarBackground(Theme.bg, for: .navigationBar)
+    }
+
+    /* iPad 适配（2026-12-19）：宽屏双栏，照网页版详情「左海报信息、右选集」的顺序平移。
+     * 左侧放信息与动作，右侧放逐集面板与在线播放；手机（<700）仍是改造前的单栏顺序。 */
+    private var narrowBody: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            episodeCard
+            playbackCard
+            whyBlock
+            introBlock
+            actionArea
+        }
+    }
+
+    private var wideBody: some View {
+        HStack(alignment: .top, spacing: 20) {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                whyBlock
+                introBlock
+                actionArea
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 14) {
+                episodeCard
+                playbackCard
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var title: String {

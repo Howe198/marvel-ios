@@ -321,8 +321,9 @@ ok(/\.lineLimit\(1\)\n\s*\.minimumScaleFactor\(0\.7\)/.test(vodCode5), '剧集�
 /* 坑 4：UI 测试锚点一个不动 */
 ok(/\.accessibilityIdentifier\("vod-search-field"\)/.test(vodCode5), 'vod-search-field 锚点未动');
 ok(/\.accessibilityIdentifier\("vod-chip-" \+ title\)/.test(vodCode5), 'vod-chip 锚点未动');
-/* 坑 6：gridWidth 是网格宽度，不是字号 —— 不缩放 */
-ok(/max\(72, \(UIScreen\.main\.bounds\.width - 32 - 20\) \/ 3\)/.test(vodCode5), 'gridWidth 计算属性未动（网格宽度不缩放）');
+/* 坑 6：网格宽度按页面宽度算（iPad 适配 2026-12-19），与字号无关 —— 不缩放 */
+ok(/Layout\.posterWidth\(pageWidth: pageWidth, columns: vodColumns, spacing: 10\)/.test(vodCode5),
+  'gridWidth 走 Layout.posterWidth（网格宽度不跟字号缩放）');
 
 console.log('\n⑬ 批次 6：收尾 10 文件（换 109 / 保留 3）');
 /* 全换的 7 个文件：代码里一个字面量都不该剩 */
