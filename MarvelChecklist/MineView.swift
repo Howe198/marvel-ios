@@ -28,6 +28,8 @@ struct MineView: View {
     @State private var exportFile: URL?
     /// 第七批第 8 步：今晚看什么，抽中的那部（nil = 还没抽）。
     @State private var tonight: TonightPick?
+    /* iPad 适配（2026-12-19）：宽度决定左右边距与统计 / 徽章列数（手机仍是 3 / 4 列）。 */
+    @State private var pageWidth: CGFloat = 0
 
     private struct AlertText: Identifiable {
         let id = UUID()
@@ -52,11 +54,13 @@ struct MineView: View {
                         badgesCard
                         aboutCard
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Layout.hPadding(pageWidth))
                     .padding(.top, 6)
                     .padding(.bottom, 28)
+                    .contentColumn()
                 }
             }
+            .readPageWidth(into: $pageWidth)
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
             .toolbarBackground(Theme.bg, for: .navigationBar)
@@ -141,7 +145,8 @@ struct MineView: View {
         let s = progress.summarize(store.lists)
         let streak = progress.streakAll(store.lists)
         return Card(title: "我的记录", sub: "连续打卡 \(streak) 天") {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8),
+                                     count: Layout.statColumns(pageWidth)), spacing: 12) {
                 cell("\(s.films)", "影片")
                 cell("\(s.done)", "看完")
                 cell("\(s.watching)", "在看")
@@ -701,7 +706,8 @@ struct MineView: View {
         let lit = rows.filter { $0.got }.count
 
         return Card(title: "🏅 成就", sub: "已点亮 \(lit) / \(rows.count)") {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6),
+                                     count: Layout.badgeColumns(pageWidth)), spacing: 10) {
                 ForEach(rows, id: \.name) { b in
                     VStack(spacing: 3) {
                         Text(b.icon).scaledFont(20).opacity(b.got ? 1 : 0.28)

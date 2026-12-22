@@ -420,6 +420,9 @@ struct VodPlayerSheet: View {
 
     /// 自绘功能按钮。修复六：热区至少 44×44pt（HIG 最低值），文字按钮也不能只靠一行小字；
     /// active 用底色变化给出「填充 / 全屏」当前状态的可见反馈，不是点了没反应。
+    /// 自绘控件统一 44pt 触控目标（HIG 下限）。
+    /// iPad 适配（2026-12-19）：这里**不按设备放大**——尺寸用 point 写死，通用 App 下 iPad 与
+    /// iPhone 同量级；之前「按钮放大数倍」是 iPhone 兼容模式整体缩放，改 TARGETED_DEVICE_FAMILY 后消失。
     private func playerChip(_ title: String, active: Bool = false,
                             _ action: @escaping () -> Void) -> some View {
         Button(action: action) {

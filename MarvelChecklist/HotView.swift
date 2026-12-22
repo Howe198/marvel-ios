@@ -48,6 +48,9 @@ struct HotView: View {
     @State private var sugFailed = false
     @State private var sugSeq = 0
     @State private var debounce: Task<Void, Never>?
+    /* iPad 适配（2026-12-19）：页面宽度决定左右边距与海报墙列数，
+     * 宽度由 Layout.readPageWidth 从根视图读出，手机仍是 16pt / 3 列。 */
+    @State private var pageWidth: CGFloat = 0
 
     /* 第六批第 3 步：搜索接力。豆瓣无结果或请求失败时，接着查已配置的点播源，
      * 结果接进同一块结果区并标明「来自点播源」。豆瓣有结果时不追加。 */
@@ -131,14 +134,16 @@ struct HotView: View {
                             footerNote
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Layout.hPadding(pageWidth))
                     .padding(.top, 6)
                     .padding(.bottom, 28)
+                    .contentColumn()
                 }
                 .refreshable { await refresh(force: true) }
                 /* 第八批第 6 步：首页是长列表，手指一滚就把键盘收了（与「我的片单」同一口径）。 */
                 .scrollDismissesKeyboard(.immediately)
             }
+            .readPageWidth(into: $pageWidth)
             .navigationTitle("推荐")
             .navigationBarTitleDisplayMode(.large)
             .toolbarBackground(Theme.bg, for: .navigationBar)
@@ -737,7 +742,9 @@ struct HotView: View {
 
     private func grid(_ s: Section) -> some View {
         VStack(spacing: 8) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
+            /* iPad 适配（2026-12-19）：手机 3 列（原样），iPad 竖屏 5 / 横屏 6（见 Layout）。 */
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8),
+                                     count: Layout.posterColumns(pageWidth)), spacing: 10) {
                 ForEach(s.items) { it in
                     let l = land(for: it)
                     /* 每一张热片卡都必须可点：原来只有匹配到本地清单的条目才包

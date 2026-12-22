@@ -39,9 +39,11 @@ ok(/model\.loadCategories\(sources: currentSources\)/.test(tab), '进 tab 即取
 ok(!/modeButton/.test(tab), '旧的「最近更新 / 分类」两段式按钮已去掉');
 ok((tab.match(/ForEach\(model\.categories\)/g) || []).length === 1, '分类 chips 只在搜索栏下出现一次（不再内嵌重复一段）');
 
-console.log('点播 tab：3 列 2:3 海报网格');
-ok(/LazyVGrid\(columns: Array\(repeating: GridItem\(\.flexible\(\), spacing: 10\), count: 3\)/.test(tab),
-  'LazyVGrid 3 列');
+console.log('点播 tab：2:3 海报网格（列数随宽度，手机 3 列）');
+ok(/count: vodColumns/.test(tab) && /Layout\.posterColumns\(pageWidth\)/.test(tab),
+  'LazyVGrid 列数走 Layout.posterColumns（iPad 竖屏 5 / 横屏 6）');
+ok(/Layout\.posterWidth\(pageWidth: pageWidth, columns: vodColumns, spacing: 10\)/.test(tab),
+  '单卡宽度按页面宽度算（手机结果与旧公式一致）');
 ok(/vodGrid\(model\.latest\)/.test(tab), '「最近更新」走网格');
 ok(/vodGrid\(model\.categoryItems\)/.test(tab), '分类结果走网格');
 ok(!/itemRows\(model\.latest/.test(tab) && !/itemRows\(model\.categoryItems/.test(tab), '不再走原来的长列表 itemRows');

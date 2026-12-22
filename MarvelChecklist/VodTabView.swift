@@ -26,6 +26,8 @@ struct VodTabView: View {
     @State private var pickedCategory: String?
     /* 第八批第 6 步：键盘自动收起。只让输入框自己失焦，不监听键盘通知、不动 UIKit。 */
     @FocusState private var searchFocused: Bool
+    /* iPad 适配（2026-12-19）：宽度决定海报墙列数与左右边距（手机仍是 3 列 / 16pt）。 */
+    @State private var pageWidth: CGFloat = 0
 
     /// 当前渠道启用的源：本页一切查询（源选择 / 分类 / 最新 / 海报墙 / 搜索）只用它。
     private var currentSources: [VodSource] { store.activeSources(in: channel) }
@@ -36,7 +38,7 @@ struct VodTabView: View {
                 Theme.bg.ignoresSafeArea()
                 VStack(spacing: 0) {
                     channelPicker
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, Layout.hPadding(pageWidth))
                         .padding(.top, 6)
                         .padding(.bottom, 4)
                     if currentSources.isEmpty {
@@ -46,6 +48,7 @@ struct VodTabView: View {
                     }
                 }
             }
+            .readPageWidth(into: $pageWidth)
             .navigationTitle("点播")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.bg, for: .navigationBar)
@@ -136,9 +139,10 @@ struct VodTabView: View {
                     searchBlock
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Layout.hPadding(pageWidth))
             .padding(.top, 6)
             .padding(.bottom, 30)
+            .contentColumn()
         }
         /* 第八批第 6 步：结果列表一滚动就收键盘（SwiftUI 自带口径，不自己算偏移）。 */
         .scrollDismissesKeyboard(.immediately)
@@ -366,15 +370,18 @@ struct VodTabView: View {
 
     // MARK: - 列表行
 
-    /* 第八批第 3 步：3 列 2:3 海报网格（与首页网格同尺寸口径）。
+    /* 第八批第 3 步：2:3 海报网格（与首页网格同尺寸口径）。
      * 卡片只留：海报 / 片名（≤2 行）/ 一行「年份 · 更新备注」。
-     * 「N 个源」不再进网格 —— 那是详情里才需要的信息。 */
+     * 「N 个源」不再进网格 —— 那是详情里才需要的信息。
+     * iPad 适配（2026-12-19）：列数与单卡宽度都按页面宽度算（手机 3 列、结果与改造前一致）。 */
+    private var vodColumns: Int { Layout.posterColumns(pageWidth) }
+
     private var gridWidth: CGFloat {
-        max(72, (UIScreen.main.bounds.width - 32 - 20) / 3)
+        Layout.posterWidth(pageWidth: pageWidth, columns: vodColumns, spacing: 10)
     }
 
     private func vodGrid(_ list: [VodMergedItem]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: vodColumns),
                   spacing: 12) {
             ForEach(list) { m in
                 NavigationLink {
@@ -479,6 +486,8 @@ struct VodItemDetailView: View {
     @State private var detailError = ""
     @State private var droppedEpisodes = 0
     @State private var resolvingEpisode = false
+    /* iPad 适配（2026-12-19）：宽屏双栏（左片名 / 来源 / 加入片单，右选源与选集），手机单栏不变。 */
+    @State private var pageWidth: CGFloat = 0
 
     private var current: VodItem {
         if let id = pickedId, let hit = merged.items.first(where: { $0.id == id }) { return hit }
@@ -536,17 +545,16 @@ struct VodItemDetailView: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    header
-                    if merged.items.count > 1 { sourceChips }
-                    playbackCard
-                    actionArea
+                Group {
+                    if Layout.isWide(pageWidth) { wideBody } else { narrowBody }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Layout.hPadding(pageWidth))
                 .padding(.top, 8)
                 .padding(.bottom, 30)
+                .contentColumn()
             }
         }
+        .readPageWidth(into: $pageWidth)
         .navigationTitle(merged.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.bg, for: .navigationBar)
@@ -557,6 +565,33 @@ struct VodItemDetailView: View {
                            promptText: { promptMessage(for: target) },
                            onConfirm: { confirmPlayback($0) },
                            onProgress: { pos, dur in recordProgress(target, pos, dur) })
+        }
+    }
+
+    /* iPad 适配（2026-12-19）：宽屏双栏 —— 左片名 / 来源 / 加入片单，右选源、线路与选集。
+     * 手机（<700）保持改造前的单栏顺序。 */
+    private var narrowBody: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            if merged.items.count > 1 { sourceChips }
+            playbackCard
+            actionArea
+        }
+    }
+
+    private var wideBody: some View {
+        HStack(alignment: .top, spacing: 20) {
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                actionArea
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 12) {
+                if merged.items.count > 1 { sourceChips }
+                playbackCard
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

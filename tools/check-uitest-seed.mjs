@@ -111,9 +111,10 @@ for (const f of ['MarvelChecklistUITests/ScreenshotTests.swift', 'MarvelChecklis
   const n = (src.match(new RegExp(LAUNCH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length;
   const at = src.indexOf(LAUNCH);
   const launchAt = src.indexOf('app.launch()', at + 1);
-  /* ScreenshotTests 只许 1 行；DynamicTypeScreenshots 是 2 个既有方法 + 1 个数据页方法 = 3 行。 */
+  /* ScreenshotTests：主 tour 1 行 + iPad 适配新增的 testIpadLayout 1 行 = 2 行；
+   * DynamicTypeScreenshots 是 2 个既有方法 + 1 个数据页方法 = 3 行。 */
   check(`${path.basename(f)} 的 launchArguments 行数`,
-    f === 'MarvelChecklistUITests/ScreenshotTests.swift' ? n === 1 : n === 3, `实际 ${n}`);
+    f === 'MarvelChecklistUITests/ScreenshotTests.swift' ? n === 2 : n === 3, `实际 ${n}`);
   check(`${path.basename(f)} 的 launchArguments 在 app.launch() 之前`, at >= 0 && launchAt > at);
 }
 
@@ -157,15 +158,18 @@ if (headText == null) {
   const added = [...now].filter((u) => !head.has(u));
   const removed = [...head].filter((u) => !now.has(u));
   /* 2026-12-19 在线弹幕是真实新功能，必须把 2 个新文件接进 target；
-   * 这里只放行这 4 个 UUID，其它新增/删除仍然算失败。 */
+   * 2026-12-19 iPad 适配新增 Layout.swift（版式常量），同样必须接线；
+   * 这里只放行这 6 个 UUID，其它新增/删除仍然算失败。 */
   const danmakuUUIDs = new Set([
     'A1B2C3D4E5F6000010000001',
     'A1B2C3D4E5F6000010000002',
     'A1B2C3D4E5F6000010000003',
     'A1B2C3D4E5F6000010000004',
+    'A1B2C3D4E5F6000011000001',
+    'A1B2C3D4E5F6000011000002',
   ]);
   const unexpected = added.filter((u) => !danmakuUUIDs.has(u));
-  check(`UUID 集合与 HEAD 一致（now ${now.size} / HEAD ${head.size}；仅放行弹幕 2 文件）`,
+  check(`UUID 集合与 HEAD 一致（now ${now.size} / HEAD ${head.size}；仅放行弹幕 2 文件 + Layout 1 文件）`,
     unexpected.length === 0 && removed.length === 0,
     unexpected.length || removed.length ? `多：${unexpected.join(',')} 少：${removed.join(',')}` : '');
 }

@@ -31,6 +31,8 @@ struct WatchlistView: View {
     @State private var sugSeq = 0
     @State private var debounce: Task<Void, Never>?
     @FocusState private var searchFocused: Bool
+    /* iPad 适配（2026-12-19）：宽度决定左右边距与内容上限，手机仍是 16pt、单列铺满。 */
+    @State private var pageWidth: CGFloat = 0
 
     /// 行模型：用具名结构体而不是元组 —— 元组在 sort 闭包里取 .entry/.done 时
     /// Swift 推不出成员名（CI 报 cannot infer type of closure parameter）。
@@ -97,13 +99,15 @@ struct WatchlistView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Layout.hPadding(pageWidth))
                     .padding(.top, 6)
                     .padding(.bottom, 28)
+                    .contentColumn()
                 }
                 /* 第八批第 6 步：滚动即收键盘。 */
                 .scrollDismissesKeyboard(.immediately)
             }
+            .readPageWidth(into: $pageWidth)
             .navigationTitle("我的片单")
             .navigationBarTitleDisplayMode(.large)
             .toolbarBackground(Theme.bg, for: .navigationBar)

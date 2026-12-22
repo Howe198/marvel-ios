@@ -22,6 +22,7 @@ const OFFLINE = [
   'check-vod-sources-fix',
   'check-subscription-delete',
   'check-danmaku',
+  'check-ipad',
   'check-vod',
   'check-vod-import',
   'check-vod-subscription',

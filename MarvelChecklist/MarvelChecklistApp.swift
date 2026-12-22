@@ -18,11 +18,15 @@ import UIKit
  */
 /* 方向闸门（第七批第 2 步）：App 平时只允许竖屏，只有播放页在屏上时才放开横屏。
  * 开关本身在 PlayerOrientation；这里只把「当前允许哪些方向」交给系统。
- * 不改这里的话，plist 放开横屏会让整个 App 都能横过来 —— 那不是要的效果。 */
+ * 不改这里的话，plist 放开横屏会让整个 App 都能横过来 —— 那不是要的效果。
+ *
+ * iPad 适配（2026-12-19）：iPad 上四个方向都放开 —— 横屏是多列海报墙 / 双栏详情的
+ * 前提，锁竖屏等于把宽屏版式永远藏起来。iPhone 的闸门逻辑一行没改。 */
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        PlayerOrientation.allowLandscape ? .allButUpsideDown : .portrait
+        if UIDevice.current.userInterfaceIdiom == .pad { return .allButUpsideDown }
+        return PlayerOrientation.allowLandscape ? .allButUpsideDown : .portrait
     }
 }
 
@@ -62,6 +66,12 @@ struct MarvelChecklistApp: App {
 }
 
 struct RootView: View {
+    /* iPad 截图（2026-12-19）：只在启动参数带 `-uitest-player` 时启动即弹出播放页，
+     * 给 UI 测试拍「播放器控制条」用（iPad 上没有可播的真实源，正常路径进不去）。
+     * 正常启动不执行；地址是 example.test 假域名，画面本来就不出图，不做任何 mock、
+     * 也不写任何存储 —— 拍到的就是控制层本身。 */
+    @State private var uiTestPlayer = CommandLine.arguments.contains("-uitest-player")
+
     var body: some View {
         ZStack {
             TabView {
@@ -93,6 +103,19 @@ struct RootView: View {
         .task {
             await UpdateAlertStore.shared.check(entries: WatchlistStore.shared.entries,
                                                 sources: VodSourceStore.shared.activeSources)
+        }
+        .fullScreenCover(isPresented: $uiTestPlayer) {
+            if let url = URL(string: "https://media.example.test/ipad-sample.m3u8") {
+                VodPlayerSheet(target: PlayTarget(url: url,
+                                                  episodeIndex: nil,
+                                                  episodeName: "",
+                                                  lineName: "示例线路",
+                                                  lineCount: 1,
+                                                  promptOn: .ended),
+                               promptText: { nil },
+                               onConfirm: { _ in },
+                               onProgress: { _, _ in })
+            }
         }
     }
 }

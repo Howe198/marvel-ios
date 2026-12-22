@@ -25,6 +25,8 @@ import SwiftUI
 struct TopicsView: View {
     @ObservedObject private var store = DataStore.shared
     @ObservedObject private var progress = ProgressStore.shared
+    /* iPad 适配（2026-12-19）：宽度决定目录卡列数（手机 1 / 竖屏 2 / 横屏 3）。 */
+    @State private var pageWidth: CGFloat = 0
 
     var body: some View {
         NavigationStack {
@@ -39,20 +41,27 @@ struct TopicsView: View {
                             emptyState
                         }
 
-                        ForEach(cards) { card in
-                            NavigationLink {
-                                destination(card)
-                            } label: {
-                                CatalogCard(card: card)
+                        /* 手机 1 列（与改造前逐条排布一致），iPad 铺成两 / 三列目录卡。 */
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
+                                                 count: Layout.topicColumns(pageWidth)),
+                                  spacing: 12) {
+                            ForEach(cards) { card in
+                                NavigationLink {
+                                    destination(card)
+                                } label: {
+                                    CatalogCard(card: card)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Layout.hPadding(pageWidth))
                     .padding(.top, 6)
                     .padding(.bottom, 24)
+                    .contentColumn()
                 }
             }
+            .readPageWidth(into: $pageWidth)
             .navigationTitle("专题")
             .navigationBarTitleDisplayMode(.large)
             .toolbarBackground(Theme.bg, for: .navigationBar)
