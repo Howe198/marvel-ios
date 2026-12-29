@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /* 逐屏截图（UI Screenshots 工作流用）。
  *
@@ -244,7 +245,8 @@ final class ScreenshotTests: XCTestCase {
      * 只由 screenshots.yml 的 screenshots-ipad job 用 -only-testing 指定；
      * 与主 tour 同一口径：不 mock 网络，拉不到就截当前状态并如实命名（unavailable）。
      * 覆盖：首页（多列海报墙）、五个 tab 铺满、详情双栏、播放器控制条（-uitest-player）。 */
-    func testIpadLayout() {
+    func testIpadLayout() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad-only layout test")
         let app = XCUIApplication()
         app.launchArguments = ["-uitest-seed"]
         app.launch()

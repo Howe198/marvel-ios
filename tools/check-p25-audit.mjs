@@ -30,5 +30,7 @@ assert.ok(dan.includes('appId + timestamp + path.lowercased() + secret') && dan.
 assert.equal(crypto.createHash('sha256').update('test-app1700000000/api/v2/comment/123test-secret').digest('base64'), 'wGPnkNHaPYwCHPZ6DkNzg5hmMNIGyE+o5jT2ZefQiJg=');
 assert.ok(dan.includes('SecItemCopyMatching') && dan.includes('publicSettings.appSecret = ""'));
 assert.ok(dan.includes('requireHTTPS: true') && dan.includes('maxBytes: 8 * 1024 * 1024'));
+assert.ok(read('.github/workflows/screenshots.yml').includes('-skip-testing:MarvelChecklistUITests/ScreenshotTests/testIpadLayout'));
+assert.ok(read('MarvelChecklistUITests/ScreenshotTests.swift').includes('XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad'));
 assert.ok(player.includes('vc.showsPlaybackControls = true') && player.includes('player-close') && player.includes('player-fullscreen-toggle'));
 console.log('p25 audit checks passed (structural + independent signature and color-contrast vectors)');

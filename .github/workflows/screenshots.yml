@@ -33,6 +33,7 @@ jobs:
             -scheme MarvelChecklist \
             -destination 'platform=iOS Simulator,name=iPhone 16 Pro Max,OS=latest' \
             -only-testing:MarvelChecklistUITests/ScreenshotTests \
+            -skip-testing:MarvelChecklistUITests/ScreenshotTests/testIpadLayout \
             -resultBundlePath TestResults.xcresult
 
       - name: Export screenshot PNGs
