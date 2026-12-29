@@ -38,6 +38,10 @@ const OFFLINE = [
   'check-dynamic-type',
   'check-keyboard',
   'check-rating-format',
+  'check-player-full',
+  'check-player-orientation',
+  'check-dlna',
+  'check-p25-audit',
 ];
 
 const OPTIONAL = [

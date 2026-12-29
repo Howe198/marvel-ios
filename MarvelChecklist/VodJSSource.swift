@@ -347,7 +347,16 @@ enum VodHTTP {
                 task.cancel()
                 return
             }
-            completionHandler(request)
+            var next = request
+            // Do not forward application credentials/signatures to a redirected host or path.
+            if response.url?.host?.lowercased() != request.url?.host?.lowercased()
+                || response.url?.port != request.url?.port
+                || response.url?.path != request.url?.path {
+                for field in ["X-AppId", "X-Signature", "X-Timestamp", "X-AppSecret", "Authorization"] {
+                    next.setValue(nil, forHTTPHeaderField: field)
+                }
+            }
+            completionHandler(next)
         }
 
         func urlSession(_ session: URLSession,

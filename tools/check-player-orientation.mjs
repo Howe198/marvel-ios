@@ -16,11 +16,12 @@ const count = (s, n) => s.split(n).length - 1;
 
 console.log("Info.plist（根因）");
 ok(/<key>UISupportedInterfaceOrientations<\/key>/.test(plist), "有 UISupportedInterfaceOrientations");
-const block = plist.slice(plist.indexOf("<key>UISupportedInterfaceOrientations</key>"));
+const phoneStart = plist.indexOf("<key>UISupportedInterfaceOrientations</key>");
+const block = plist.slice(phoneStart, plist.indexOf("</array>", phoneStart));
 const orients = [...block.matchAll(/UIInterfaceOrientation(\w+)/g)].map(m => m[1]).slice(0, 4);
 ok(orients[0] === "Portrait", "第一项仍是 Portrait（默认竖屏）");
 ok(orients.includes("LandscapeLeft") && orients.includes("LandscapeRight"), "已加入左右横屏（原来只有 Portrait，= 根因）");
-ok(!/UIInterfaceOrientationPortraitUpsideDown/.test(block), "没有放开倒置竖屏");
+ok(!/UIInterfaceOrientationPortraitUpsideDown/.test(block), "iPhone 没有放开倒置竖屏（iPad 独立）");
 
 console.log("AppDelegate 闸门");
 ok(/final class AppDelegate: NSObject, UIApplicationDelegate/.test(app), "有 AppDelegate");

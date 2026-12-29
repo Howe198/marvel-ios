@@ -292,7 +292,7 @@ final class VodDanmakuController: ObservableObject {
             engine.clear()
             return
         }
-        guard let server = settings.normalizedServer else {
+        guard settings.hasAPI, let server = settings.normalizedServer else {
             state = .unconfigured
             engine.clear()
             return
@@ -437,6 +437,7 @@ struct VodDanmakuSettingsView: View {
 
     private var serviceSection: some View {
         Section {
+            Button("使用弹弹play官方 API") { apiURL = VodDanmakuSettings.officialURL }
             TextField("https://danmaku.example.test", text: $apiURL)
                 .keyboardType(.URL)
                 .autocorrectionDisabled()
@@ -462,7 +463,7 @@ struct VodDanmakuSettingsView: View {
             Text("弹幕 API")
         } footer: {
             Text("兼容弹弹play 规范的弹幕 API（danmu_api 这类自部署服务）。地址留空即关闭在线弹幕；"
-                 + "App 不内置任何弹幕地址或 token。地址与凭据只存本机，不随存档导出。")
+                 + "官方服务需要你自己的开发者凭据；不内置 token。AppSecret 存系统钥匙串，不随存档导出。")
         }
     }
 
@@ -579,7 +580,7 @@ struct VodDanmakuSettingsView: View {
             probe.apiURL = raw
             guard probe.normalizedServer != nil else {
                 messageIsError = true
-                message = "地址需要是 http(s):// 开头，当前未生效。"
+                message = "地址必须是 HTTPS 服务根地址，当前未生效。"
                 return
             }
         }
@@ -588,12 +589,15 @@ struct VodDanmakuSettingsView: View {
         s.appId = appId
         s.appSecret = appSecret
         store.update(s)
+        if let error = store.settingsSaveError {
+            messageIsError = true; message = error; return
+        }
         apiURL = store.settings.apiURL
         appId = store.settings.appId
         appSecret = store.settings.appSecret
         if store.settings.hasAPI {
             messageIsError = false
-            message = "已保存。换地址会清空失败缓存、手动绑定与本地弹幕缓存。"
+            message = "已保存。修改地址或凭据后会重新匹配。"
         } else {
             messageIsError = false
             message = "已关闭在线弹幕。"

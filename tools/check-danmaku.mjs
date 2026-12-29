@@ -217,8 +217,8 @@ say('\nE. 播放器与设置页');
 check('弹幕层在播放页里、不抢手势',
   play.includes('VodDanmakuLayer(engine: danmaku.engine')
   && danmakuView.includes('.allowsHitTesting(false)'));
-check('底部控制条有弹幕开关（44pt 由 playerChip 保证）',
-  play.includes('player-danmaku-toggle') && play.includes('playerChip(danmakuStore.settings.enabled ? "弹幕开" : "弹幕"'));
+check('独立工具栏有弹幕开关（44pt 由 playerChip 保证）',
+  play.includes('player-danmaku-toggle') && play.includes('playerChip("弹幕", icon:'));
 check('状态行显示已加载 / 未匹配 / 失败',
   danmaku.includes('已加载 \\(n) 条') && danmaku.includes('弹幕：未匹配') && danmaku.includes('弹幕：加载失败'));
 check('播放器给弹幕报时间 + 拖动通知',

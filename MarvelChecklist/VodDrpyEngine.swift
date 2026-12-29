@@ -18,7 +18,7 @@ import JavaScriptCore
  *
  * 一个必须说清的边界（H1）：JavaScriptCore **没有公开的强制中断 API**。
  * 所以超时的做法是：
- *   本调用立刻返回错误 + 把这套 JSContext/队列整个丢弃，下次调用重建一套新的；
+ *   本调用立刻返回错误；已作废但仍运行的实例继续占用配额，直到自己结束才可重建；
  *   旧的那条 JS 线程会一直跑到它自己返回（被 req 的截止时间 / 网络超时兜住）再被回收。
  * 也就是说"超时"保护的是调用方（界面不卡）与后续调用（不会被毒化的上下文拖住），
  * 而不是"当场杀掉正在跑的 JS"。纯 JS 死循环（while(true)）仍然无法终止。
@@ -212,17 +212,13 @@ final class VodDrpyEngine {
     /// 删源 / 改规则后清理对应上下文，避免旧规则继续占内存或返回旧数据（H7）。
     func forget(sourceId: String) {
         stateLock.lock()
-        let rt = runtimes.removeValue(forKey: sourceId)
-        runtimeOrder.removeAll { $0 == sourceId }
-        rt?.retired = true
+        if let rt = runtimes[sourceId] { retireLocked(rt, sourceId: sourceId) }
         stateLock.unlock()
     }
 
     func forgetAll() {
         stateLock.lock()
-        for rt in runtimes.values { rt.retired = true }
-        runtimes.removeAll()
-        runtimeOrder.removeAll()
+        for (sourceId, rt) in Array(runtimes) { retireLocked(rt, sourceId: sourceId) }
         stateLock.unlock()
     }
 
@@ -283,6 +279,11 @@ final class VodDrpyEngine {
                        name: String,
                        call: @escaping (JSContext) throws -> String) {
         stateLock.lock()
+        guard !rt.retired, runtimes[source.id] === rt else {
+            stateLock.unlock()
+            inv.resume(.failure(VodJSError.engine("规则运行环境已作废，请重试")))
+            return
+        }
         rt.busy += 1
         stateLock.unlock()
 
@@ -302,6 +303,11 @@ final class VodDrpyEngine {
                 return
             }
             self.stateLock.lock()
+            guard !rt.retired else {
+                self.stateLock.unlock()
+                inv.box.result = .failure(VodJSError.engine("规则运行环境已作废"))
+                return
+            }
             rt.deadline = Date().addingTimeInterval(limit)
             self.stateLock.unlock()
             do {
@@ -374,17 +380,25 @@ final class VodDrpyEngine {
         stateLock.lock()
         defer { stateLock.unlock() }
         if let rt = runtimes[sourceId] {
-            runtimeOrder.removeAll { $0 == sourceId }
-            runtimeOrder.append(sourceId)
-            return rt
+            if rt.retired {
+                guard rt.busy == 0 else {
+                    throw VodJSError.engine("旧规则仍在执行；已阻止重复启动，请稍后或重启 App")
+                }
+                retireLocked(rt, sourceId: sourceId)
+            } else {
+                runtimeOrder.removeAll { $0 == sourceId }
+                runtimeOrder.append(sourceId)
+                return rt
+            }
         }
 
-        // 淘汰最久未用且空闲的实例；都忙就淘汰最久未用的（在跑的调用自己跑完回收）。
-        while runtimes.count >= VodJSLimits.maxRuntimes, let victim = runtimeOrder.first {
-            if let rt = runtimes.removeValue(forKey: victim) {
-                rt.retired = true
+        // 只淘汰空闲实例，忙碌（含超时未返回）的实例仍占配额。
+        while runtimes.count >= VodJSLimits.maxRuntimes {
+            guard let victim = runtimeOrder.first(where: { runtimes[$0]?.busy == 0 }),
+                  let rt = runtimes[victim] else {
+                throw VodJSError.engine("JS 引擎繁忙；已限制执行实例数量，请稍后重试")
             }
-            runtimeOrder.removeFirst()
+            retireLocked(rt, sourceId: victim)
         }
 
         guard let context = JSContext() else {
@@ -404,7 +418,13 @@ final class VodDrpyEngine {
     /// 作废某个源的一套运行实例。只作废"当前这套"，已经换新的不受影响。
     private func discard(_ rt: Runtime, sourceId: String) {
         stateLock.lock()
-        if runtimes[sourceId] === rt {
+        retireLocked(rt, sourceId: sourceId)
+        stateLock.unlock()
+    }
+
+    // 已作废但仍运行的实例必须占用配额；否则死循环可无限叠加线程。
+    private func retireLocked(_ rt: Runtime, sourceId: String) {
+        if runtimes[sourceId] === rt && rt.busy == 0 {
             runtimes.removeValue(forKey: sourceId)
             runtimeOrder.removeAll { $0 == sourceId }
         }
@@ -412,7 +432,6 @@ final class VodDrpyEngine {
         // H-a：设成过去时间而不是 nil。performRequest 对过期 deadline 一律拒绝，
         // 这样超时/取消后旧 JS 再调 req() 不会继续发请求。
         rt.deadline = .distantPast
-        stateLock.unlock()
     }
 
     // MARK: - 上下文装配（只在 rt.queue 上调用）

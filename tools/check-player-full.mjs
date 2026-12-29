@@ -38,7 +38,7 @@ ok(!/setValue\([^)]*forKey: "orientation"/.test(code(orient) + code(pb)), '没�
 ok(!/UIDevice\.current\.orientation/.test(code(orient) + code(pb)), '没有写 UIDevice.orientation');
 
 /* 3. 退出播放仍回竖屏（第七批行为不回退） */
-ok(/if !playing \{\s*\n\s*scene\.requestGeometryUpdate\(\.iOS\(interfaceOrientations: \.portrait\)\)/.test(orient), '退出播放转回竖屏');
+ok(/if !playing && UIDevice\.current\.userInterfaceIdiom == \.phone \{\s*\n\s*scene\.requestGeometryUpdate\(\.iOS\(interfaceOrientations: \.portrait\)\)/.test(orient), 'iPhone 退出播放转回竖屏（iPad 保留方向）');
 ok(/\.onDisappear \{ PlayerOrientation\.setPlaying\(false\) \}/.test(pb), '播放页消失时收横屏许可');
 ok(/allowLandscape \? \.allButUpsideDown : \.portrait/.test(app), 'App 平时仍锁竖屏，只有播放页放开');
 

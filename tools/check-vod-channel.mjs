@@ -81,7 +81,7 @@ ok('分段显示两个列表计数',
   && /Text\("TVBox（\\\(store\.sources\(in: \.tvbox\)\.count\)）"\)\.tag\(VodChannel\.tvbox\)/.test(sources));
 ok('列表只显示当前渠道', /ForEach\(currentSources\)/.test(sources));
 ok('订阅卡片只在常规列表',
-  /if channel == \.regular \{ subscriptionCard \}/.test(sources));
+  /if channel == \.regular \{\s*DisclosureGroup\("远程订阅（可选）"\) \{ subscriptionCard \}/.test(sources));
 ok('「+」只在常规列表', /if channel == \.regular \{\n\s*Button \{\n\s*route = \.editor\(nil\)/.test(sources));
 ok('全部重检只重检当前列表', /let targets = currentActive/.test(sources));
 ok('导入页按渠道自动停在对应页签',

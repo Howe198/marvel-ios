@@ -108,16 +108,18 @@ check('功能栏在安全区以内（播放页不再整体 ignoresSafeArea）',
   play.includes('修复六') &&
   !/onProgress: \{ pos, dur in recordProgress\(target, pos, dur\) \}\)\s*\.ignoresSafeArea\(\)/.test(detail) &&
   !/onProgress: \{ pos, dur in recordProgress\(target, pos, dur\) \}\)\s*\.ignoresSafeArea\(\)/.test(tab));
-check('画面单独 ignoresSafeArea（全屏不被安全区截断）',
-  /VodPlayerView\(url: target\.url[\s\S]{0,1400}\.ignoresSafeArea\(\)/.test(play));
+check('原生 AVKit 控件与应用工具栏分开，画面不被按钮覆盖',
+  play.includes('if controlsVisible {') && play.includes('playerToolbar(wide: wide)') &&
+  play.indexOf('playerToolbar(wide: wide)') < play.indexOf('VodPlayerView(url: target.url') &&
+  play.includes('vc.showsPlaybackControls = true'));
 check('按钮热区至少 44×44pt',
   play.includes('frame(minWidth: 44, minHeight: 44)'));
-check('填充 / 全屏有可见状态反馈（active 底色 + 文案切换）',
-  play.includes('playerChip(fillMode ? "适配" : "填充", active: fillMode)') &&
-  play.includes('playerChip(wide ? "竖屏" : "全屏", active: wide)'));
-check('功能栏随系统控件自动隐藏 / 唤出（5 秒）',
+check('填充与方向有独立、准确的可见状态反馈',
+  play.includes('active: fillMode') && play.includes('active: wide') &&
+  play.includes('旋转到横屏') && play.includes('userInterfaceIdiom == .phone'));
+check('应用工具栏自动隐藏 / 唤出（5 秒）',
   play.includes('chromeAutoHideSeconds: Double = 5') &&
-  play.includes('controlsVisible') && play.includes('allowsHitTesting(controlsVisible)'));
+  play.includes('if controlsVisible {') && play.includes('toggleChrome()'));
 
 say('');
 if (bad) {

@@ -300,9 +300,31 @@ final class ScreenshotTests: XCTestCase {
         if toggle.waitForExistence(timeout: 12) {
             settle(0.8)
             shot(app, "ipad-07-player-controls")
+            XCTAssertTrue(app.buttons["player-close"].exists)
+            XCTAssertFalse(app.buttons["player-fullscreen-toggle"].exists, "iPad follows scene orientation")
         } else {
             shot(app, "ipad-07-player-controls-unavailable")
         }
+    }
+
+    // p25: verify app chrome is reachable without touching the native playback controls.
+    func testPhonePlayerChrome() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest-seed", "-uitest-player"]
+        app.launch()
+        let close = app.buttons["player-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 12), "App close must be reachable")
+        XCTAssertTrue(app.buttons["player-fullscreen-toggle"].exists)
+        XCTAssertTrue(app.buttons["player-danmaku-toggle"].exists)
+        XCTAssertTrue(app.buttons["player-fill-toggle"].exists)
+        shot(app, "phone-p25-player")
+        if !close.isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        XCTAssertTrue(close.isHittable)
+        close.tap()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
+        app.tabBars.buttons["点播"].tap()
+        XCTAssertTrue(app.tabBars.firstMatch.isHittable)
+        shot(app, "phone-p25-vod-tab")
     }
 
     /// tab 切换：iPadOS 的 TabView 可能不以 tabBars 暴露，退回同名按钮；都点不到就截缺页。

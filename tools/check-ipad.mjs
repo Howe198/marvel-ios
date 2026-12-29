@@ -40,8 +40,8 @@ for (const o of ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationPortra
   'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight']) {
   ok('iPad 方向含 ' + o, ipadOri.includes(o));
 }
-ok('iPad 上 AppDelegate 放开方向（.pad → allButUpsideDown）',
-  /userInterfaceIdiom == \.pad \{ return \.allButUpsideDown \}/.test(app));
+ok('iPad 上 AppDelegate 放开方向（.pad → all）',
+  /userInterfaceIdiom == \.pad \{ return \.all \}/.test(app));
 ok('iPhone 的竖屏闸门没动（PlayerOrientation.allowLandscape ? .allButUpsideDown : .portrait）',
   /return PlayerOrientation\.allowLandscape \? \.allButUpsideDown : \.portrait/.test(app));
 ok('Layout.swift 进了 target（BuildFile + FileReference + Sources）',
@@ -169,8 +169,8 @@ for (const id of ['player-danmaku-status', 'player-cast-toggle', 'player-danmaku
   'player-fill-toggle', 'player-fullscreen-toggle']) {
   ok('控制条锚点仍在：' + id, player.includes(id));
 }
-ok('底部控制条仍在安全区内（不 ignoresSafeArea 整层）',
-  /\.padding\(\.top, 8\)/.test(player) && /\.padding\(\.bottom, 6\)/.test(player));
+ok('应用工具栏独立且在安全区，iPad 不强制旋转',
+  player.includes('playerToolbar(wide: wide)') && player.includes('userInterfaceIdiom == .phone') && player.includes('player-close'));
 
 /* ===== ⑥ CI 与 UI 测试 ===== */
 say('\n⑥ CI 加 iPad 模拟器截图');

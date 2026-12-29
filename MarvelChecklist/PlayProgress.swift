@@ -11,7 +11,7 @@ import Foundation
  *   · **不猜**：时长未知（直播 / 拿不到 duration）就只记位置、不显示「还剩多少分钟」；
  *     位置太靠前（< 20 秒）不记，免得「继续观看」里全是刚点开的片。
  */
-struct PlayMark: Codable, Identifiable {
+struct PlayMark: Codable, Identifiable, Equatable {
     var id: String { "\(key)|\(itemId)|\(season)|\(episode)|\(lineName)" }
     var key: String          // 清单 key（我的片单是 mcu_movies_v1）
     var itemId: String       // 条目 id
@@ -153,6 +153,29 @@ final class PlayProgressStore: ObservableObject {
         marks.insert(m, at: 0)
         marks = Array(marks.prefix(Self.maxCount))
         save()
+    }
+
+    // 设备备份独立于小程序存档；只合并较新的位置，不清除本机记录。
+    func mergeDeviceBackup(_ incoming: [PlayMark]) -> Bool {
+        if let data = defaults.data(forKey: defaultsKey),
+           (try? JSONDecoder().decode([PlayMark].self, from: data)) == nil { return false }
+        var merged = [String: PlayMark]()
+        for mark in marks + incoming {
+            if let old = merged[mark.id], old.updated >= mark.updated { continue }
+            merged[mark.id] = mark
+        }
+        let next = Array(merged.values.sorted { $0.updated > $1.updated }.prefix(Self.maxCount))
+        guard let data = try? JSONEncoder().encode(next) else { return false }
+        let old = defaults.data(forKey: defaultsKey)
+        defaults.set(data, forKey: defaultsKey)
+        guard let raw = defaults.data(forKey: defaultsKey),
+              (try? JSONDecoder().decode([PlayMark].self, from: raw)) == next else {
+            if let old { defaults.set(old, forKey: defaultsKey) }
+            else { defaults.removeObject(forKey: defaultsKey) }
+            return false
+        }
+        marks = next
+        return true
     }
 
     func clearAll() {

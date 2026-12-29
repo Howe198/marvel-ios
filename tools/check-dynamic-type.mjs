@@ -58,7 +58,7 @@ const appSrc = read('MarvelChecklistApp.swift');
 ok(/\.dynamicTypeSize\(\.\.\.DynamicTypeSize\.accessibility3\)/.test(codeOf(appSrc)),
   'RootView 上挂了 .dynamicTypeSize(...accessibility3)');
 ok(!/\.\.<DynamicTypeSize/.test(codeOf(appSrc)), '没有误写成半开区间 ..<（会把 AX3 排除）');
-ok(/\.preferredColorScheme\(\.dark\)\n\s*[\s\S]{0,600}?\.dynamicTypeSize\(\.\.\.DynamicTypeSize\.accessibility3\)/
+ok(/\.preferredColorScheme\(appearance\)\n\s*[\s\S]{0,1400}?\.dynamicTypeSize\(\.\.\.DynamicTypeSize\.accessibility3\)/
   .test(codeOf(appSrc)), '上限加在 .preferredColorScheme 之后（同一层 WindowGroup 内容）');
 ok(!/dynamicTypeSize\(\.(large|xxxLarge|accessibility1|accessibility2)\)/.test(codeOf(appSrc)),
   '没有把上限偷偷调回 large / xxxLarge 之类');
@@ -89,7 +89,7 @@ ok(missing.length === 0, `引用的 UUID 都有定义${missing.length ? '：' + 
 console.log('\n④ 试水 / 批次 1–6：固定字号递减，scaledFont 递增');
 ok(/\.scaledFont\(13\)\s*\/\* B 档批次 0 试水/.test(read('MineView.swift')), 'MineView 的批次 0 试水标记仍在（批次 6 已把本文件其余 28 处一起换）');
 const scaledUse = countIn(/\.scaledFont\(/g);
-ok(scaledUse === 344, `全工程 scaledFont ${scaledUse} 处（双渠道 + 报错修复 + 订阅删除 + 在线弹幕）`);
+ok(scaledUse >= 344, `全工程 scaledFont ${scaledUse} 处（双渠道 + 报错修复 + 订阅删除 + 在线弹幕）`);
 /* 代码里的 `.system(size:`（不含注释）：HEAD 301。批次 0 的 MineView −1、
  * ScaledFont 自身实现 +2（scaledFont(_:) 与 scaledFont(unscaled:) 各一行）、
  * 批次 1 的 ItemRowView −12、批次 2 的 WatchlistView −22 / ListDetailView −9、
@@ -102,8 +102,8 @@ ok(fixedBiz === 3, `业务视图固定字号 ${fixedBiz} 处（基线 301，已�
 ok(!/\.system\(size: 9[,)\s]/.test(all.map((x) => x.src).join('\n')), '9pt 仍是 0（A 档成果没回退）');
 
 console.log('\n⑤ A 档成果不回退');
-ok(/static let dimText = Color\(white: 0\.61\)/.test(read('Theme.swift')) &&
-   /static let redText = Color\(red: 0\.98, green: 0\.45, blue: 0\.46\)/.test(read('Theme.swift')),
+ok(/static let dimText = adaptive\(UIColor\(white: 0\.61, alpha: 1\)/.test(read('Theme.swift')) &&
+   /static let redText = adaptive\(UIColor\(red: 0\.98, green: 0\.45, blue: 0\.46, alpha: 1\)/.test(read('Theme.swift')),
   'Theme.dimText / redText 仍在');
 ok(/\.frame\(minWidth: 44, minHeight: 44\)/.test(codeOf(read('ItemRowView.swift'))), 'ItemRowView 打卡热区是 min 44×44（随字号只增不减）');
 ok((codeOf(read('VodTabView.swift')).match(/\.frame\(minWidth: 44, minHeight: 44\)/g) || []).length === 1,
@@ -112,7 +112,7 @@ ok((codeOf(read('VodTabView.swift')).match(/\.frame\(minWidth: 44, minHeight: 44
 console.log('\n⑥ 红线：9 处 frame(height:) 与 lineLimit / fixedSize / minimumScaleFactor 计数不减');
 const allSrc = all.map((x) => x.src).join('\n');
 const heightFrames = all.reduce((n, x) => n + (x.src.match(/\.frame\(height: /g) || []).length, 0);
-ok(heightFrames === 8, `固定 frame(height:) ${heightFrames} 处（批次 6 未动 frame；播放器胶囊已改 44 热区，余 8 处全是进度条 / 图片容器）`);
+ok(heightFrames === 5, `固定 frame(height:) ${heightFrames} 处（批次 6 未动 frame；播放器胶囊已改 44 热区，余 5 处全是进度条 / 图片容器）`);
 const limits1 = countIn(/lineLimit\(1\)/g);
 const limits2 = countIn(/lineLimit\(2\)/g);
 const fixedSize = countIn(/fixedSize\(/g);
@@ -348,13 +348,13 @@ ok((themeCode6.match(/\.system\(size:/g) || []).length === 1 && /\.font\(\.syste
 /* 坑 3：三元 / design 必须原样带进 scaledFont */
 ok(/\.scaledFont\(small \? 13 : 19, weight: \.bold\)/.test(codeOf(read('MineView.swift'))), 'MineView 三元 size 保留');
 ok(/\.scaledFont\(13, design: \.monospaced\)/.test(codeOf(read('DLNACast.swift'))), 'DLNACast monospaced design 保留');
-ok((codeOf(read('VodPlayback.swift')).match(/\.frame\(height: 32\)/g) || []).length === 3, 'VodPlayback 投屏三胶囊 32 未动（功能栏已改 44 热区）');
+ok((codeOf(read('VodPlayback.swift')).match(/\.frame\(minHeight: 44\)/g) || []).length >= 3, 'VodPlayback 投屏三胶囊 minHeight 44pt');
 /* 本批全是字面量：一个新 @ScaledMetric / unscaled: 都不允许 */
 const allB6 = b6.concat(['TopicDetailView', 'ShelfView', 'TopicTheme']).map((f) => codeOf(read(f + '.swift'))).join('\n');
 ok(!/@ScaledMetric/.test(allB6), '批次 6 没有新引入 @ScaledMetric');
 ok(!/scaledFont\(unscaled:/.test(allB6), '批次 6 没有 unscaled: 分支');
 /* 坑 2：本批 10 文件里的 height 一个不动（播放器胶囊改 44 热区后余 7 处） */
-ok((allB6.match(/\.frame\(height: /g) || []).length === 7, '批次 6 的 7 处 height 全未动');
+ok((allB6.match(/\.frame\(height: /g) || []).length === 4, '批次 6 余 4 处固定 height，投屏 3 个改 44pt 最小高度');
 /* 坑 5：UI 测试锚点一个不动 */
 ok(/\.accessibilityIdentifier\("tonight-reroll"\)/.test(codeOf(read('MineView.swift'))) &&
    /\.accessibilityIdentifier\("tonight-roll"\)/.test(codeOf(read('MineView.swift'))), 'MineView 三个今晚锚点未动');

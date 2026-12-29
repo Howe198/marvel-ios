@@ -177,6 +177,24 @@ final class VodSourceStore: ObservableObject {
     @Published private(set) var loadError: String?
     @Published private(set) var storageBlocked = false
 
+    // 设备备份：不恢复旧订阅依赖、不覆盖现有同地址源、不检测或执行规则。
+    func mergeDeviceBackup(_ incoming: [VodSource]) -> Bool {
+        guard !storageBlocked else { return false }
+        let old = sources
+        for source in incoming {
+            let key = VodImport.normalize(source.base)
+            guard !sources.contains(where: { VodImport.normalize($0.base) == key }) else { continue }
+            let id = sources.contains(where: { $0.id == source.id }) ? UUID().uuidString : source.id
+            sources.append(VodSource(id: id, name: source.name, base: source.base,
+                                     origin: .manual, channel: source.channel,
+                                     isEnabled: source.isEnabled, disabledReason: source.disabledReason,
+                                     kind: source.kind, jsRule: source.jsRule, jsEngine: source.jsEngine))
+        }
+        guard saveVerified() else { sources = old; return false }
+        didMutate(id: nil)
+        return true
+    }
+
     /// 查询与计数只认启用的源；管理列表仍用全量 sources（要能看到被停用的源）。
     var activeSources: [VodSource] { sources.filter { $0.isEnabled } }
 
@@ -733,9 +751,9 @@ final class VodSubscriptionStore: ObservableObject {
 
         guard let url = URL(string: raw),
               let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
+              scheme == "https",
               url.host?.isEmpty == false else {
-            let msg = "订阅链接不合法"
+            let msg = "远程订阅要求 HTTPS；也可以直接导入本地 JSON"
             settings.lastError = msg
             save()
             return msg
@@ -788,7 +806,7 @@ final class VodSubscriptionStore: ObservableObject {
             let resp = try await VodHTTP.fetch(req,
                                                timeout: 20,
                                                maxBytes: VodJSLimits.maxFeedBytes,
-                                               requireHTTPS: false,
+                                               requireHTTPS: true,
                                                blockPrivateHosts: false)
             let http = resp.http
             if http.statusCode == 304 { return .notModified }

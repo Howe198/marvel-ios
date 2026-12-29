@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /* 点播源管理：用户自己添加源，App 不内置任何源地址。
  * 源只存本机（VodSourceStore.storageKey），不进存档导出/导入。
@@ -49,9 +50,11 @@ struct VodSourcesView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     channelPicker
-                    // 订阅只同步「常规」渠道，卡片也只在常规列表出现。
-                    if channel == .regular { subscriptionCard }
                     header
+                    if channel == .regular {
+                        DisclosureGroup("远程订阅（可选）") { subscriptionCard }
+                            .scaledFont(13).foregroundColor(Theme.sub)
+                    }
 
                     if currentSources.isEmpty {
                         emptyState
@@ -806,6 +809,7 @@ private struct VodImportSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var mode: Mode
+    @State private var showJSONPicker = false
     @State private var link = ""
     @State private var text = ""
     @State private var tvboxLink = ""
@@ -844,6 +848,12 @@ private struct VodImportSheet: View {
                     .pickerStyle(.segmented)
                 }
 
+                Section("本地 JSON（推荐）") {
+                    Button("选择 JSON 文件") { focused = nil; showJSONPicker = true }
+                        .disabled(busy)
+                    Text("选择文件后填入编辑框，核对内容再导入，无需在线订阅。")
+                        .scaledFont(11).foregroundColor(.secondary)
+                }
                 if mode == .list {
                     Section("从链接导入") {
                         TextField("https://example.test/sources.txt", text: $link)
@@ -957,6 +967,9 @@ private struct VodImportSheet: View {
                     }
                 }
             }
+            .fileImporter(isPresented: $showJSONPicker, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
+                loadLocalJSON(result)
+            }
             .navigationTitle(mode == .list ? "批量导入点播源" : "导入 TVBox 配置")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.immediately)
@@ -986,15 +999,34 @@ private struct VodImportSheet: View {
         s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private func loadLocalJSON(_ result: Result<[URL], Error>) {
+        do {
+            guard let url = try result.get().first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            let data = try handle.read(upToCount: VodJSLimits.maxFeedBytes + 1) ?? Data()
+            guard !data.isEmpty, data.count <= VodJSLimits.maxFeedBytes,
+                  let raw = String(data: data, encoding: .utf8) else {
+                error = "JSON 为空、超过大小上限或不是 UTF-8 文本"; return
+            }
+            let body = raw.hasPrefix("\u{FEFF}") ? String(raw.dropFirst()) : raw
+            if mode == .list { text = body } else { tvboxText = body }
+            error = nil
+            message = "已读取本地 JSON，请核对内容后点击「导入粘贴内容」。"
+        } catch { self.error = "读取文件失败：\(error.localizedDescription)" }
+    }
+
     private func importLink() async {
         error = nil
         message = nil
         let raw = trimmed(link)
         guard let url = URL(string: raw),
               let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
+              scheme == "https",
               url.host?.isEmpty == false else {
-            error = "链接要以 http:// 或 https:// 开头，并且能解析出域名"
+            error = "远程配置链接必须使用 HTTPS；也可选择本地 JSON"
             return
         }
         busy = true
@@ -1008,7 +1040,7 @@ private struct VodImportSheet: View {
             let resp = try await VodHTTP.fetch(req,
                                                timeout: 20,
                                                maxBytes: VodJSLimits.maxFeedBytes,
-                                               requireHTTPS: false,
+                                               requireHTTPS: true,
                                                blockPrivateHosts: false)
             guard (200...299).contains(resp.http.statusCode) else {
                 error = "清单链接返回 HTTP \(resp.http.statusCode)"
@@ -1098,9 +1130,9 @@ private struct VodImportSheet: View {
         let raw = trimmed(tvboxLink)
         guard let url = URL(string: raw),
               let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
+              scheme == "https",
               url.host?.isEmpty == false else {
-            error = "链接要以 http:// 或 https:// 开头，并且能解析出域名"
+            error = "远程配置链接必须使用 HTTPS；也可选择本地 JSON"
             return
         }
         busy = true
@@ -1114,7 +1146,7 @@ private struct VodImportSheet: View {
             let resp = try await VodHTTP.fetch(req,
                                                timeout: 20,
                                                maxBytes: VodJSLimits.maxFeedBytes,
-                                               requireHTTPS: false,
+                                               requireHTTPS: true,
                                                blockPrivateHosts: false)
             guard (200...299).contains(resp.http.statusCode) else {
                 error = "TVBox 配置链接返回 HTTP \(resp.http.statusCode)"

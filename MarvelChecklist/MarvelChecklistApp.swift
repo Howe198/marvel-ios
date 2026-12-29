@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 /* 原生入口。
  *
@@ -25,13 +26,24 @@ import UIKit
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        if UIDevice.current.userInterfaceIdiom == .pad { return .allButUpsideDown }
+        if UIDevice.current.userInterfaceIdiom == .pad { return .all }
         return PlayerOrientation.allowLandscape ? .allButUpsideDown : .portrait
     }
 }
 
 @main
 struct MarvelChecklistApp: App {
+    @AppStorage("appearance_mode") private var appearanceMode = "auto"
+    @State private var appearanceNow = Date()
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var appearance: ColorScheme {
+        if appearanceMode == "light" { return .light }
+        if appearanceMode == "dark" { return .dark }
+        let hour = Calendar.current.component(.hour, from: appearanceNow)
+        return (7..<19).contains(hour) ? .light : .dark
+    }
+
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     /* B 档验收基建（2026-12-09）：UI 截图测试的数据 seed 门控。
@@ -48,13 +60,28 @@ struct MarvelChecklistApp: App {
         /* tab 栏未选中提亮（2026-12-10 配色优化）：系统默认灰在本主题深色栏上偏暗，
          * 细线图标尤其像融进背景。未选中统一提到 white 0.72；选中仍走 .tint(Theme.red)。
          * 只动颜色，不动字号/布局/lineLimit。 */
-        UITabBar.appearance().unselectedItemTintColor = UIColor(white: 0.72, alpha: 1)
+        let tabAppearance = UITabBarAppearance()
+        tabAppearance.configureWithOpaqueBackground()
+        tabAppearance.backgroundColor = UIColor(Theme.card)
+        tabAppearance.shadowColor = UIColor(Theme.line)
+        for layout in [tabAppearance.stackedLayoutAppearance, tabAppearance.inlineLayoutAppearance,
+                       tabAppearance.compactInlineLayoutAppearance] {
+            layout.normal.iconColor = UIColor(Theme.dimText)
+            layout.normal.titleTextAttributes = [.foregroundColor: UIColor(Theme.dimText)]
+            layout.selected.iconColor = UIColor(Theme.redText)
+            layout.selected.titleTextAttributes = [.foregroundColor: UIColor(Theme.redText)]
+        }
+        UITabBar.appearance().standardAppearance = tabAppearance
+        UITabBar.appearance().scrollEdgeAppearance = tabAppearance
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(appearance)
+                .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { appearanceNow = $0 }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in appearanceNow = Date() }
+                .onChange(of: scenePhase) { _, phase in if phase == .active { appearanceNow = Date() } }
                 /* Dynamic Type 上限卡在 AX3：Apple「更大字体」标准要求正文可放大到 200% 以上，
                  * AX3 正文 40pt ÷ 默认 17pt ≈ 235%，已达标。AX4/AX5 会让卡片式布局（海报 +
                  * 多行文字 + 打卡圆圈同行）彻底无法排布 —— 那是重做整套布局，不在本轮范围。
@@ -76,21 +103,31 @@ struct RootView: View {
         ZStack {
             TabView {
             HotView()
+                .toolbarBackground(Theme.card, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
                 .tabItem { Label("推荐", systemImage: "sparkles") }
 
             WatchlistView()
+                .toolbarBackground(Theme.card, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
                 .tabItem { Label("我的片单", systemImage: "bookmark.fill") }
 
             TopicsView()
+                .toolbarBackground(Theme.card, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
                 .tabItem { Label("专题", systemImage: "square.grid.2x2") }
 
             VodTabView()
+                .toolbarBackground(Theme.card, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
                 .tabItem { Label("点播", systemImage: "play.rectangle.fill") }
 
             MineView()
+                .toolbarBackground(Theme.card, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
                 .tabItem { Label("我的", systemImage: "person") }
             }
-            .tint(Theme.red)
+            .tint(Theme.redText)
 
             /* 烟花层：盖住整个屏幕（小程序是 fixed 定位），不接手势。
              * 挂在根视图而不是各列表里 —— 挂在 ScrollView 里会被裁掉，

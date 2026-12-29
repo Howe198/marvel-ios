@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import CryptoKit
+import Security
 
 /* 在线弹幕（2026-12-19）。
  *
@@ -44,14 +45,22 @@ struct VodDanmakuSettings: Codable, Equatable {
         guard !t.isEmpty,
               let u = URL(string: t),
               let scheme = u.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
-              u.host?.isEmpty == false else { return nil }
+              scheme == "https",
+              u.host?.isEmpty == false, u.user == nil, u.password == nil,
+              u.query == nil, u.fragment == nil else { return nil }
         var s = t
         while s.hasSuffix("/") { s.removeLast() }
         return s
     }
 
-    var hasAPI: Bool { normalizedServer != nil }
+    static let officialURL = "https://api.dandanplay.net"
+    var hasAPI: Bool {
+        guard let server = normalizedServer else { return false }
+        if URL(string: server)?.host?.lowercased() == "api.dandanplay.net" {
+            return !appId.isEmpty && !appSecret.isEmpty
+        }
+        return appId.isEmpty == appSecret.isEmpty
+    }
 
     /// 落盘 / 使用前统一夹紧，避免手输或旧版本数据把界面搞坏。
     var sanitized: VodDanmakuSettings {
@@ -140,6 +149,7 @@ final class VodDanmakuStore: ObservableObject {
     static let bindingStorageKey = "vod_danmaku_bindings_v1"
 
     @Published private(set) var settings: VodDanmakuSettings
+    @Published private(set) var settingsSaveError: String?
     @Published private(set) var bindings: [String: VodDanmakuBinding]
     private var matches: [String: VodDanmakuMatchEntry]
 
@@ -157,16 +167,18 @@ final class VodDanmakuStore: ObservableObject {
     func update(_ next: VodDanmakuSettings) {
         let clean = next.sanitized
         let serverChanged = clean.normalizedServer != settings.normalizedServer
+        let credentialsChanged = clean.appId != settings.appId || clean.appSecret != settings.appSecret
+        guard persistSettings(clean) else { return }
         settings = clean
-        save(settings, key: Self.settingsStorageKey)
         if serverChanged { resetServerScopedCaches() }
+        else if credentialsChanged { clearMatchCache() }
     }
 
     func setEnabled(_ on: Bool) {
         var s = settings
         s.enabled = on
+        guard persistSettings(s) else { return }
         settings = s
-        save(s, key: Self.settingsStorageKey)
     }
 
     /// 清除匹配缓存 / 失败记录，让下一次播放重新匹配（绑定保留）。
@@ -269,7 +281,64 @@ final class VodDanmakuStore: ObservableObject {
               let s = try? JSONDecoder().decode(VodDanmakuSettings.self, from: data) else {
             return VodDanmakuSettings()
         }
-        return s.sanitized
+        var clean = s.sanitized
+        if !clean.appSecret.isEmpty {
+            // Old versions stored it in defaults; remove only after successful migration.
+            if writeSecret(clean.appSecret) {
+                var publicSettings = clean
+                publicSettings.appSecret = ""
+                if let encoded = try? JSONEncoder().encode(publicSettings) {
+                    UserDefaults.standard.set(encoded, forKey: settingsStorageKey)
+                }
+            }
+        } else {
+            clean.appSecret = readSecret() ?? ""
+        }
+        return clean
+    }
+
+    private static let secretQuery: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "com.howe.marvelchecklist.danmaku",
+        kSecAttrAccount as String: "app-secret"
+    ]
+
+    private static func readSecret() -> String? {
+        var query = secretQuery
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private static func writeSecret(_ secret: String) -> Bool {
+        if secret.isEmpty {
+            let result = SecItemDelete(secretQuery as CFDictionary)
+            return result == errSecSuccess || result == errSecItemNotFound
+        }
+        let update: [String: Any] = [kSecValueData as String: Data(secret.utf8)]
+        let result = SecItemUpdate(secretQuery as CFDictionary, update as CFDictionary)
+        if result == errSecSuccess { return true }
+        guard result == errSecItemNotFound else { return false }
+        var query = secretQuery
+        query[kSecValueData as String] = Data(secret.utf8)
+        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+    }
+
+    private func persistSettings(_ next: VodDanmakuSettings) -> Bool {
+        var publicSettings = next
+        publicSettings.appSecret = ""
+        guard let data = try? JSONEncoder().encode(publicSettings),
+              (Self.readSecret() ?? "") == next.appSecret || Self.writeSecret(next.appSecret) else {
+            settingsSaveError = "安全存储写入失败，原设置保留"
+            return false
+        }
+        defaults.set(data, forKey: Self.settingsStorageKey)
+        settingsSaveError = nil
+        return true
     }
 
     private static func loadBindings() -> [String: VodDanmakuBinding] {
@@ -447,7 +516,17 @@ enum VodDanmakuAPI {
             throw VodDanmakuError.badURL
         }
         if !query.isEmpty { comp.queryItems = query }
-        guard let url = comp.url else { throw VodDanmakuError.badURL }
+        guard let url = comp.url,
+              VodNetGuard.rejection(for: url, requireHTTPS: true, blockPrivateHosts: false) == nil else {
+            throw VodDanmakuError.badURL
+        }
+        if url.host?.lowercased() == "api.dandanplay.net" && (appId.isEmpty || appSecret.isEmpty) {
+            throw VodDanmakuError.transport("官方弹幕 API 需要自己的 AppId 和 AppSecret")
+        }
+        let hasCredentials = !appId.isEmpty || !appSecret.isEmpty
+        guard !hasCredentials || (!appId.isEmpty && !appSecret.isEmpty) else {
+            throw VodDanmakuError.transport("AppId 与 AppSecret 必须同时填写")
+        }
 
         var req = URLRequest(url: url)
         req.httpMethod = method
@@ -459,14 +538,16 @@ enum VodDanmakuAPI {
             let ts = String(Int(Date().timeIntervalSince1970))
             req.setValue(appId, forHTTPHeaderField: "X-AppId")
             req.setValue(ts, forHTTPHeaderField: "X-Timestamp")
-            req.setValue(Self.signature(appId: appId, timestamp: ts, secret: appSecret),
+            req.setValue(Self.signature(appId: appId, timestamp: ts, path: url.path, secret: appSecret),
                          forHTTPHeaderField: "X-Signature")
         }
         req.httpBody = body
 
         do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            guard let http = resp as? HTTPURLResponse else { throw VodDanmakuError.badURL }
+            let response = try await VodHTTP.fetch(req, timeout: requestTimeout, maxBytes: 8 * 1024 * 1024,
+                                                   requireHTTPS: true, blockPrivateHosts: false)
+            let http = response.http
+            let data = response.data
             guard (200..<300).contains(http.statusCode) else {
                 throw VodDanmakuError.http(http.statusCode)
             }
@@ -480,10 +561,10 @@ enum VodDanmakuAPI {
         }
     }
 
-    /// 弹弹play 官方签名：sha256(appId + timestamp + appSecret) 的十六进制小写。
-    static func signature(appId: String, timestamp: String, secret: String) -> String {
-        let digest = SHA256.hash(data: Data((appId + timestamp + secret).utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
+    /// 官方开放平台签名：请求路径参与摘要，原始 SHA256 字节再 Base64。
+    static func signature(appId: String, timestamp: String, path: String, secret: String) -> String {
+        let digest = SHA256.hash(data: Data((appId + timestamp + path.lowercased() + secret).utf8))
+        return Data(digest).base64EncodedString()
     }
 
     // MARK: - 响应

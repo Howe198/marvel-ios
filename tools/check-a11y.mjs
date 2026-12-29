@@ -40,17 +40,17 @@ const all = [...fs.readdirSync(path.join(process.cwd(), 'MarvelChecklist'))
   .map((f) => ({ f, src: read(f) }));
 
 console.log('① Theme：两支配色常量 + 原值不动');
-ok(/static let dimText = Color\(white: 0\.61\)/.test(theme), 'dimText = white 0.61');
-ok(/static let redText = Color\(red: 0\.98, green: 0\.45, blue: 0\.46\)/.test(theme), 'redText = (0.98, 0.45, 0.46)');
+ok(/static let dimText = adaptive\(UIColor\(white: 0\.61, alpha: 1\)/.test(theme), 'dimText = white 0.61');
+ok(/static let redText = adaptive\(UIColor\(red: 0\.98, green: 0\.45, blue: 0\.46, alpha: 1\)/.test(theme), 'redText = (0.98, 0.45, 0.46)');
 ok(/static let red = Color\(red: 0\.902, green: 0\.141, blue: 0\.161\)/.test(theme), 'Theme.red 定义未动');
-ok(/static let dim = Color\(white: 0\.45\)/.test(theme), 'Theme.dim 定义未动');
+ok(/static let dim = adaptive\(UIColor\(white: 0\.45, alpha: 1\)/.test(theme), 'Theme.dim 定义未动');
 
 console.log('\n② 文字前景已换成文字专用色，图标 / tint / 底色仍用原色');
 const dimTextUse = all.reduce((n, x) => n + (x.src.match(/Theme\.dimText/g) || []).length, 0);
 const redTextUse = all.reduce((n, x) => n + (x.src.match(/Theme\.redText/g) || []).length, 0);
 ok(dimTextUse > 90, `dimText 引用 ${dimTextUse} 处（>90）`);
 ok(redTextUse > 15, `redText 引用 ${redTextUse} 处（>15）`);
-ok(/\.tint\(Theme\.red\)/.test(codeOf(read('MarvelChecklistApp.swift'))), 'tab tint 仍用 Theme.red');
+ok(/\.tint\(Theme\.redText\)/.test(codeOf(read('MarvelChecklistApp.swift'))), 'tab tint 使用高对比度 Theme.redText');
 ok(/ProgressView\(\)\.scaleEffect\(0\.6\)\.tint\(Theme\.dim\)/.test(codeOf(homeDetail)),
   'ProgressView 仍用 Theme.dim（非文字）');
 ok(/\.background\(done \? Theme\.cardHi : Theme\.red\)/.test(codeOf(homeDetail)),
@@ -177,8 +177,8 @@ ok(/\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(minHeight: 32\)/.test(codeOf(vo
   'VodTabView 剧集按钮 minHeight 32（批次 5 改 min，宽度仍 maxWidth: .infinity）');
 ok(/\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(minHeight: 32\)/.test(codeOf(homeDetail)),
   'HomeDetailView 剧集按钮 minHeight 32（批次 4 改 min，宽度仍 maxWidth: .infinity）');
-ok((codeOf(vodPlayback).match(/\.frame\(height: 32\)/g) || []).length === 3,
-  'VodPlayback 投屏三胶囊 32pt（功能栏已改 44 热区）');
+ok((codeOf(vodPlayback).match(/\.frame\(minHeight: 44\)/g) || []).length >= 3,
+  'VodPlayback 投屏三胶囊 minHeight 44pt');
 /* 红线：不许靠删约束假装修好。两处剧集按钮均已改 minHeight（批次 4 HomeDetailView、
  * 批次 5 VodTabView），lineLimit + minimumScaleFactor 前缀一律保留。 */
 ok(/\.lineLimit\(1\)\n\s*\.minimumScaleFactor\(0\.7\)\n\s*\.frame\(maxWidth: \.infinity\)\n\s*\.frame\(minHeight: 32\)/

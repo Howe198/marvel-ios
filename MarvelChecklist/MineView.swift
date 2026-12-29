@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
  *   · 统计全部按 id 去重：endgame 与 beginner 重叠 40 部，直接相加会算出「看了 400 部」这种假数。
  */
 struct MineView: View {
+    @AppStorage("appearance_mode") private var appearanceMode = "auto"
     @ObservedObject private var store = DataStore.shared
     @ObservedObject private var progress = ProgressStore.shared
     @ObservedObject private var vodSources = VodSourceStore.shared
@@ -19,6 +20,7 @@ struct MineView: View {
     @State private var exporting = false
     @State private var showImporter = false
     @State private var pending: Archive.Payload?
+    @State private var pendingDeviceBackup: DevicePlaybackBackup?
     @State private var pendingName = ""
     @State private var showConfirm = false
     @State private var importMode = "merge"
@@ -52,6 +54,7 @@ struct MineView: View {
                         vodCard
                         archiveCard
                         badgesCard
+                        appearanceCard
                         aboutCard
                     }
                     .padding(.horizontal, Layout.hPadding(pageWidth))
@@ -76,9 +79,9 @@ struct MineView: View {
                 handlePick(result)
             }
             .confirmationDialog(confirmTitle, isPresented: $showConfirm, titleVisibility: .visible) {
-                Button("合并到本机") { apply("merge") }
-                Button("覆盖本机", role: .destructive) { apply("replace") }
-                Button("取消", role: .cancel) { pending = nil }
+                Button("合并到本机") { if pendingDeviceBackup != nil { applyDeviceBackup() } else { apply("merge") } }
+                if pendingDeviceBackup == nil { Button("覆盖本机", role: .destructive) { apply("replace") } }
+                Button("取消", role: .cancel) { pending = nil; pendingDeviceBackup = nil }
             } message: {
                 Text(confirmMessage)
             }
@@ -468,6 +471,19 @@ struct MineView: View {
 
     // MARK: - 存档
 
+    private var appearanceCard: some View {
+        Card(title: "外观", sub: "自动随手机时间切换") {
+            Picker("显示模式", selection: $appearanceMode) {
+                Text("自动").tag("auto")
+                Text("浅色").tag("light")
+                Text("深色").tag("dark")
+            }
+            .pickerStyle(.segmented)
+            Text("自动：07:00–19:00 浅色，其余为深色。")
+                .scaledFont(11).foregroundColor(Theme.dimText)
+        }
+    }
+
     private var archiveCard: some View {
         Card(title: "🧳 数据与存档", sub: "与小程序互通") {
             Button {
@@ -484,7 +500,10 @@ struct MineView: View {
             }
             .buttonStyle(.plain)
 
-            Text("格式与小程序「备份与迁移」完全相同：这里导出的 JSON 能在小程序里导入，小程序导出的也能在这里导入。导出走系统分享，导入走文件选择；只装勾选、彩蛋、季集与自建片单，不装缓存与设置。")
+            Button { exportDeviceBackup() } label: {
+                row(icon: "iphone.and.arrow.forward", title: "导出 iOS 播放备份", value: "续播 + 源")
+            }.buttonStyle(.plain)
+            Text("普通存档与小程序互通。iOS 播放备份另存续播和点播源，含源地址（可能含私密参数），请只存私人文件；不含弹幕密钥或订阅链接。导入时自动识别，仅合并、不删除。")
                 .scaledFont(11)
                 .foregroundColor(Theme.dimText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -518,11 +537,39 @@ struct MineView: View {
     }
 
     private var confirmMessage: String {
+        if let p = pendingDeviceBackup { return "iOS 播放备份：\(p.marks.count) 条续播、\(p.sources.count) 个源。仅合并，不覆盖已存源，不在导入时联网。" }
         guard let p = pending else { return "" }
         let lines = Archive.preview(p).joined(separator: "\n")
         return importMode == "replace"
             ? "覆盖会清空本机现有的全部片单和打卡记录，无法撤销。随后写入备份里的内容。\n\n\(lines)"
             : "只补缺失记录，不删本机已有的；同一作品保留较晚的完成时间。\n\n\(lines)"
+    }
+
+    private func exportDeviceBackup() {
+        guard vodSources.loadError == nil else {
+            alert = AlertText(title: "无法导出", message: "点播源未完整读取，请先处理本机数据。")
+            return
+        }
+        do {
+            let backup = DevicePlaybackBackup(marks: playMarks.marks, sources: vodSources.sources)
+            let data = try JSONEncoder().encode(backup)
+            guard data.count <= DevicePlaybackBackup.maxBytes else { throw Archive.ImportError.tooLarge }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("iOS播放备份-\(UUID().uuidString.prefix(8)).json")
+            try data.write(to: url, options: .atomic)
+            presentShare(url)
+        } catch { alert = AlertText(title: "导出失败", message: error.localizedDescription) }
+    }
+
+    private func applyDeviceBackup() {
+        guard let backup = pendingDeviceBackup else { return }
+        pendingDeviceBackup = nil
+        guard vodSources.mergeDeviceBackup(backup.sources) else {
+            alert = AlertText(title: "导入失败", message: "点播源未能保存，续播未修改。")
+            return
+        }
+        let marksOK = playMarks.mergeDeviceBackup(backup.marks)
+        alert = AlertText(title: marksOK ? "已合并播放备份" : "部分导入",
+                          message: marksOK ? "已合并源与续播；未删除本机数据。" : "源已合并；续播写入失败，原续播记录保留。")
     }
 
     private func export() {
@@ -589,7 +636,18 @@ struct MineView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
-                let data = try Data(contentsOf: url)
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                let data = try handle.read(upToCount: DevicePlaybackBackup.maxBytes + 1) ?? Data()
+                guard data.count <= DevicePlaybackBackup.maxBytes else { throw Archive.ImportError.tooLarge }
+                pendingDeviceBackup = nil
+                pending = nil
+                if let backup = try DevicePlaybackBackup.parseIfDeviceBackup(data) {
+                    pendingDeviceBackup = backup
+                    importMode = "merge"
+                    showConfirm = true
+                    return
+                }
                 let p = try Archive.parse(data)
                 pending = p
                 pendingName = url.lastPathComponent
@@ -776,5 +834,39 @@ struct Card<Content: View>: View {
         .padding(14)
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+
+// Separate opt-in iOS backup; the cross-platform archive format remains exactly v1.
+private struct DevicePlaybackBackup: Codable {
+    static let maxBytes = 4 * 1024 * 1024
+    var kind = "ios-playback-backup"
+    var version = 1
+    let marks: [PlayMark]
+    let sources: [VodSource]
+
+    static func parseIfDeviceBackup(_ data: Data) throws -> Self? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              obj["kind"] as? String == "ios-playback-backup" else { return nil }
+        let value = try JSONDecoder().decode(Self.self, from: data)
+        guard value.version == 1, value.marks.count <= 20, value.sources.count <= 1000,
+              value.marks.allSatisfy({ mark in
+                  mark.position.isFinite && mark.duration.isFinite &&
+                  (0...31_536_000).contains(mark.position) && (0...31_536_000).contains(mark.duration) &&
+                  mark.updated.timeIntervalSince1970.isFinite && mark.updated.timeIntervalSince1970 <= Date().timeIntervalSince1970 + 86_400 &&
+                  (0...10000).contains(mark.episode) && (0...10000).contains(mark.season) &&
+                  (0...10000).contains(mark.episodeIndex) && (0...10000).contains(mark.lineCount) &&
+                  [mark.key, mark.itemId, mark.title, mark.cover, mark.episodeName, mark.lineName].allSatisfy { $0.count <= 4096 }
+              }),
+              value.sources.allSatisfy({ source in
+                  !source.id.isEmpty && source.id.count <= 128 && !source.name.isEmpty &&
+                  source.name.count <= 512 && source.base.count <= 4096 &&
+                  VodNetGuard.rejection(for: URL(string: source.base), requireHTTPS: source.kind == .js,
+                                        blockPrivateHosts: source.kind == .js) == nil &&
+                  (source.kind != .js || source.jsRule == source.base) &&
+                  (source.jsEngine?.count ?? 0) <= 4096
+              }) else { throw Archive.ImportError.notArchive }
+        return value
     }
 }

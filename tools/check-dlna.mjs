@@ -147,7 +147,7 @@ say('\n播放页入口与投屏行为');
 const play = read('MarvelChecklist/VodPlayback.swift');
 const cast = read('MarvelChecklist/DLNACast.swift');
 check('播放页有「投屏」chip 并挂到设备列表',
-  play.includes('playerChip("投屏")') && play.includes('player-cast-toggle') &&
+  play.includes('playerChip("投屏", icon:') && play.includes('player-cast-toggle') &&
   play.includes('showCastPicker = true') && play.includes('DLNADevicePicker(model: cast, url: target.url)'));
 check('设备列表显示 friendlyName + modelName + IP（location.host）',
   cast.includes('device.friendlyName') && cast.includes('device.modelName') &&

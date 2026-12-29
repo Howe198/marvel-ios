@@ -87,19 +87,13 @@ check('保存失败整体回滚（源一个不少）',
     return !fail.ok && fail.removed === 0 && fail.list.length === sources.length;
   })());
 
-say('\nD. 播放器按钮位置（2026-12-19 反馈）');
-check('填充 / 全屏已挪到播放器底部控制条右端',
-  /填充 \/ 全屏从右上角挪到播放器底部控制条右端[\s\S]{0,1000}playerChip\(fillMode \? "适配" : "填充"/.test(play));
-check('右上只保留投屏',
-  (() => {
-    const start = play.indexOf('HStack(spacing: 8) {');
-    const end = play.indexOf('.padding(.top, 8)', start);
-    if (start < 0 || end < 0) return false;
-    const top = play.slice(start, end);
-    return top.includes('playerChip("投屏")') && !top.includes('playerChip(fillMode');
-  })());
-check('底部按钮仍在安全区、44pt 热区',
-  play.includes('padding(.bottom, 6)') &&
+say('\nD. 播放器控件独立布局');
+check('应用工具栏在原生播放器区域之外',
+  play.indexOf('playerToolbar(wide: wide)') < play.indexOf('VodPlayerView(url: target.url') &&
+  play.includes('vc.showsPlaybackControls = true'));
+check('投屏、弹幕、填充独立按钮，关闭入口明确',
+  ['player-close', 'player-cast-toggle', 'player-danmaku-toggle', 'player-fill-toggle'].every(id => play.includes(id)));
+check('按钮在安全区并有 44pt 热区',
   play.includes('frame(minWidth: 44, minHeight: 44)'));
 
 say('');

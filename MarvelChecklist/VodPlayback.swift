@@ -105,6 +105,7 @@ struct PlayTarget: Identifiable {
 /// 播放页 + 「要标记吗」确认。只观察进度，不自动写打卡；
 /// 点「标记」才把这次会话回调给详情页。
 struct VodPlayerSheet: View {
+    @Environment(\.dismiss) private var dismiss
     let target: PlayTarget
     let promptText: () -> String?
     let onConfirm: (PlayTarget) -> Void
@@ -126,7 +127,7 @@ struct VodPlayerSheet: View {
     @State private var danmakuPosition: Double = 0
 
     /* 修复 3（2026-12-16）：自绘按钮与控制层同显同隐。
-     * 2026-12-19：填充 / 全屏移到播放器底部控制条右端，投屏仍在右上。
+     * p25：应用工具条与 AVKit 原生控制区域分开，避免覆盖。
      * AVPlayerViewController 的控制层显隐没有公开回调，所以用
      * 「画面点按 + 与系统节奏对齐的自动收起计时器」同步：
      *   · 出现即开始 5 秒倒计时（系统控制层也是静置约 5 秒收起）；
@@ -143,83 +144,14 @@ struct VodPlayerSheet: View {
     private var gravity: AVLayerVideoGravity { fillMode ? .resizeAspectFill : .resizeAspect }
 
     var body: some View {
-        ZStack {
-            /* 播放画面铺满全屏（含状态栏 / 底部区域）；系统播放器控件自己处理安全区。 */
-            GeometryReader { geo in
-                VodPlayerView(url: target.url,
-                              startAt: target.startAt,
-                              gravity: gravity,
-                              /* p15 修正：暂停绑定必须用 phoneShouldPause（只在收到 dlnaStartPlay 后为 true），
-                                * 不能用 isCasting —— 那个从「选设备」起就为 true，会让手机端过早静音。 */
-                              paused: cast.phoneShouldPause,
-                              onTap: { onControl in
-                                  if onControl { keepChromeAlive() } else { toggleChrome() }
-                              },
-                              onPlayingChanged: { handlePlaybackState($0) },
-                              onMilestone: { milestone in
-                    guard !asked, milestone == target.promptOn, let text = promptText() else { return }
-                    asked = true
-                    alertText = text
-                },
-                              onProgress: onProgress,
-                              onTime: { pos, _ in
-                                  // 0.5 秒一次；差太小不刷新，避免没必要的重绘。
-                                  if abs(pos - danmakuPosition) > 0.2 { danmakuPosition = pos }
-                              })
-                    .frame(width: geo.size.width, height: geo.size.height)
-            }
-            .ignoresSafeArea()
-
-            /* 在线弹幕层（2026-12-19）：画面之上、控制层之下。
-             * allowsHitTesting(false) 写在层里，点画面仍然交给播放器。 */
-            if danmakuStore.settings.enabled, danmakuStore.settings.hasAPI {
-                VodDanmakuLayer(engine: danmaku.engine, settings: danmakuStore.settings)
-            }
-
-            /* 修复六（2026-12-18）：自绘功能栏放进**安全区以内**，不再压状态栏 / 灵动岛。
-             * 之前整个 ZStack 都 ignoresSafeArea，功能栏只留 14pt 顶距，正好盖住状态栏，
-             * 点不到「全屏」；现在竖屏自然落在状态栏下方，横屏自动避开灵动岛与两侧安全区。
-             * 画面本身仍然铺满（上面那个 GeometryReader 自己 ignoresSafeArea）。 */
-            GeometryReader { geo in
-                let wide = geo.size.width > geo.size.height
-                VStack(spacing: 0) {
-                    /* 2026-12-19：填充 / 全屏挪到下方控制条右端（见下面那排），
-                     * 这里只保留「投屏」，位置不动。 */
-                    HStack(spacing: 8) {
-                        /* 弹幕状态行：已加载 N 条 / 未匹配 / 加载失败；未配置时提示去设置。 */
-                        if let status = danmaku.state.text {
-                            Text(status)
-                                .scaledFont(11)
-                                .foregroundColor(.white.opacity(0.9))
-                                .lineLimit(1)
-                                .padding(.horizontal, 8)
-                                .frame(minHeight: 28)
-                                .background(Color.black.opacity(0.35))
-                                .clipShape(Capsule())
-                                .accessibilityIdentifier("player-danmaku-status")
-                        }
-                        Spacer(minLength: 0)
-                        /* 投屏（p15）：DLNA 设备列表。系统 AirPlay 按钮由 AVPlayerViewController 提供，
-                         * 这里不再加第二套 AVRoutePickerView。 */
-                        playerChip("投屏") {
-                            showCastPicker = true
-                            keepChromeAlive()
-                        }
-                        .accessibilityIdentifier("player-cast-toggle")
-                    }
-                    .padding(.top, 8)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 16)
-                    .opacity(controlsVisible ? 1 : 0)
-                    .allowsHitTesting(controlsVisible)
-                    .accessibilityHidden(!controlsVisible)
-                    .animation(.easeInOut(duration: Self.chromeFadeSeconds), value: controlsVisible)
-
-                    Spacer(minLength: 0)
-
-                    /* 投屏状态行（p15 修正）：连接中 / 投屏中 / 失败 三态。
-                     * 空闲时整块 opacity 0 且不吃点击（不拆结构，避免外层重排）；
-                     * 电视自己报的名字可能同名，IP 必须一起显示。 */
+        GeometryReader { geo in
+            let wide = geo.size.width > geo.size.height
+            VStack(spacing: 0) {
+                // App-specific controls have their own strip; AVKit owns the video and transport controls.
+                if controlsVisible {
+                    playerToolbar(wide: wide)
+                }
+                if cast.isCasting || cast.castError != nil {
                     VStack(alignment: .leading, spacing: 8) {
                         if cast.phase == .connecting {
                             /* 已选设备、等电视响应：手机端**仍在播放**，不要静音。 */
@@ -231,7 +163,7 @@ struct VodPlayerSheet: View {
                                     .scaledFont(12, weight: .semibold)
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 12)
-                                    .frame(height: 32)
+                                    .frame(minHeight: 44)
                                     .background(Color.black.opacity(0.45))
                                     .clipShape(Capsule())
                                     .buttonStyle(.plain)
@@ -255,7 +187,7 @@ struct VodPlayerSheet: View {
                                     .scaledFont(12, weight: .semibold)
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 12)
-                                    .frame(height: 32)
+                                    .frame(minHeight: 44)
                                     .background(Color.black.opacity(0.45))
                                     .clipShape(Capsule())
                                     .buttonStyle(.plain)
@@ -279,7 +211,7 @@ struct VodPlayerSheet: View {
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 12)
                                     /* 28pt 正好卡在 HIG 最低值；32pt 是「高于最低值、不破横幅布局」的折中。 */
-                                    .frame(height: 32)
+                                    .frame(minHeight: 44)
                                     .background(Color.black.opacity(0.45))
                                     .clipShape(Capsule())
                                     .buttonStyle(.plain)
@@ -300,42 +232,42 @@ struct VodPlayerSheet: View {
                      * 不加这一条，空闲时读屏仍能聚焦到看不见的「取消 / 停止投屏 / 关闭」。 */
                     .accessibilityHidden(!(cast.isCasting || cast.castError != nil))
 
-                    /* 2026-12-19（wan 反馈）：填充 / 全屏从右上角挪到播放器底部控制条右端，
-                     * 和进度条同一行；44pt 热区，竖屏 / 横屏都在安全区以内，避开状态栏与刘海 / 灵动岛。
-                     * 仍与控制层同显同隐（见上面的 controlsVisible）。 */
-                    HStack(spacing: 8) {
-                        Spacer(minLength: 0)
-                        /* 弹幕开关（2026-12-19）：底部控制条，44pt 热区；只控制显示，不发弹幕。 */
-                        playerChip(danmakuStore.settings.enabled ? "弹幕开" : "弹幕",
-                                   active: danmakuStore.settings.enabled) {
-                            danmakuStore.setEnabled(!danmakuStore.settings.enabled)
-                            keepChromeAlive()
-                        }
-                        .accessibilityIdentifier("player-danmaku-toggle")
-                        .accessibilityValue(danmakuStore.settings.enabled ? "开" : "关")
-                        playerChip(fillMode ? "适配" : "填充", active: fillMode) {
-                            fillMode.toggle()
-                            keepChromeAlive()
-                        }
-                        .accessibilityIdentifier("player-fill-toggle")
-                        .accessibilityValue(fillMode ? "填充" : "适配")
-                        playerChip(wide ? "竖屏" : "全屏", active: wide) {
-                            PlayerOrientation.request(wide ? .portrait : .landscapeRight)
-                            keepChromeAlive()
-                        }
-                        .accessibilityIdentifier("player-fullscreen-toggle")
-                        .accessibilityValue(wide ? "横屏" : "竖屏")
-                    }
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 6)
-                    .opacity(controlsVisible ? 1 : 0)
-                    .allowsHitTesting(controlsVisible)
-                    .accessibilityHidden(!controlsVisible)
-                    .animation(.easeInOut(duration: Self.chromeFadeSeconds), value: controlsVisible)
                 }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                ZStack {
+            GeometryReader { geo in
+                VodPlayerView(url: target.url,
+                              startAt: target.startAt,
+                              gravity: gravity,
+                              /* p15 修正：暂停绑定必须用 phoneShouldPause（只在收到 dlnaStartPlay 后为 true），
+                                * 不能用 isCasting —— 那个从「选设备」起就为 true，会让手机端过早静音。 */
+                              paused: cast.phoneShouldPause,
+                              onTap: { onControl in
+                                  if onControl { keepChromeAlive() } else { toggleChrome() }
+                              },
+                              onPlayingChanged: { handlePlaybackState($0) },
+                              onMilestone: { milestone in
+                    guard !asked, milestone == target.promptOn, let text = promptText() else { return }
+                    asked = true
+                    alertText = text
+                },
+                              onProgress: onProgress,
+                              onTime: { pos, _ in
+                                  // 0.5 秒一次；差太小不刷新，避免没必要的重绘。
+                                  if abs(pos - danmakuPosition) > 0.2 { danmakuPosition = pos }
+                              })
+                    .frame(width: geo.size.width, height: geo.size.height)
             }
+            if danmakuStore.settings.enabled, danmakuStore.settings.hasAPI {
+                VodDanmakuLayer(engine: danmaku.engine, settings: danmakuStore.settings)
+            }
+
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background(Color.black)
         }
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
         /* 播放页在屏上才放开横屏；退出时收回并把界面转回竖屏（规则见 PlayerOrientation）。
          * p15：退出播放页同时断开 DLNA，别留后台连接。 */
         .onAppear { PlayerOrientation.setPlaying(true) }
@@ -423,19 +355,66 @@ struct VodPlayerSheet: View {
     /// 自绘控件统一 44pt 触控目标（HIG 下限）。
     /// iPad 适配（2026-12-19）：这里**不按设备放大**——尺寸用 point 写死，通用 App 下 iPad 与
     /// iPhone 同量级；之前「按钮放大数倍」是 iPhone 兼容模式整体缩放，改 TARGETED_DEVICE_FAMILY 后消失。
-    private func playerChip(_ title: String, active: Bool = false,
+    private func playerToolbar(wide: Bool) -> some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 6) {
+                playerChip("关闭播放器", icon: "xmark") { dismiss() }
+                    .accessibilityIdentifier("player-close")
+                Spacer(minLength: 0)
+                playerChip("投屏", icon: "tv") {
+                    showCastPicker = true
+                    keepChromeAlive()
+                }
+                .accessibilityIdentifier("player-cast-toggle")
+                playerChip("弹幕", icon: danmakuStore.settings.enabled ? "text.bubble.fill" : "text.bubble",
+                           active: danmakuStore.settings.enabled) {
+                    danmakuStore.setEnabled(!danmakuStore.settings.enabled)
+                    keepChromeAlive()
+                }
+                .accessibilityIdentifier("player-danmaku-toggle")
+                .accessibilityValue(danmakuStore.settings.enabled ? "开" : "关")
+                playerChip(fillMode ? "适配画面" : "填充画面",
+                           icon: fillMode ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                           active: fillMode) {
+                    fillMode.toggle()
+                    keepChromeAlive()
+                }
+                .accessibilityIdentifier("player-fill-toggle")
+                .accessibilityValue(fillMode ? "填充" : "适配")
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    playerChip(wide ? "旋转到竖屏" : "旋转到横屏", icon: "rotate.right", active: wide) {
+                        PlayerOrientation.request(wide ? .portrait : .landscapeRight)
+                        keepChromeAlive()
+                    }
+                    .accessibilityIdentifier("player-fullscreen-toggle")
+                    .accessibilityValue(wide ? "横屏" : "竖屏")
+                }
+            }
+            if let status = danmaku.state.text {
+                Text(status)
+                    .scaledFont(11)
+                    .foregroundColor(.white.opacity(0.8))
+                    .accessibilityIdentifier("player-danmaku-status")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background(.black)
+    }
+
+    private func playerChip(_ title: String, icon: String, active: Bool = false,
                             _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .scaledFont(12, weight: .semibold)
+            Image(systemName: icon)
+                .scaledFont(17, weight: .medium)
                 .foregroundColor(.white)
-                .padding(.horizontal, 12)
                 .frame(minWidth: 44, minHeight: 44)
                 .background(active ? Color.white.opacity(0.30) : Color.black.opacity(0.45))
                 .clipShape(Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 
@@ -475,6 +454,8 @@ struct VodPlayerView: UIViewControllerRepresentable {
         try? AVAudioSession.sharedInstance().setActive(true)
 
         let vc = AVPlayerViewController()
+        vc.overrideUserInterfaceStyle = .dark
+        vc.showsPlaybackControls = true
         let player = AVPlayer(url: url)
         context.coordinator.attach(player)
         context.coordinator.onTap = onTap

@@ -8,8 +8,8 @@ import SwiftUI
 enum BuildInfo {
     /// 构建标记：用户手上这份是不是最新代码，看这里就能自证（小程序 utils/build.js 同一用途）。
     /// 铁律：用户看得见的行为变了，这里就要动一下。
-    static let id = "2026-12-01.1"
-    static let note = "「我的」tab：统计、本月小结、徽章、存档导入导出"
+    static let id = "p25 · " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知版本") + " (" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?") + ")"
+    static let note = "本地 JSON、iOS 备份、弹幕签名、原生播放器布局、双主题与 Tab 一致性"
 }
 
 struct AboutView: View {
@@ -28,8 +28,15 @@ struct AboutView: View {
                             .scaledFont(11)
                             .foregroundColor(Theme.dimText)
                     }
+                    block("在线弹幕") {
+                        Text("支持弹弹play开放弹幕网络；使用自己申请的开发者凭据。")
+                            .scaledFont(12).foregroundColor(Theme.sub)
+                        if let url = URL(string: "https://www.dandanplay.com") {
+                            Link("弹弹play官方网站", destination: url).scaledFont(12)
+                        }
+                    }
                     block("免责声明") {
-                        Text("本 App 是一款个人作品，用于整理漫威影视作品的补片进度与私人待看清单，不提供在线播放与下载，也不与漫威、迪士尼、豆瓣、哔哩哔哩等任何平台存在官方关联；作品名称、Logo 及角色名归各自权利人所有。")
+                        Text("本 App 是一款个人作品，用于整理漫威影视作品的补片进度与私人待看清单，不内置播放源或提供影视下载；播放只使用用户自己配置的合法接口，也不与漫威、迪士尼、豆瓣、哔哩哔哩等任何平台存在官方关联；作品名称、Logo 及角色名归各自权利人所有。")
                             .scaledFont(12)
                             .foregroundColor(Theme.sub)
                             .fixedSize(horizontal: false, vertical: true)

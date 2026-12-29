@@ -26,7 +26,7 @@ enum PlayerOrientation {
         /* 要问的是**最上层**的 VC：播放页是 fullScreenCover 弹出来的，
          * 系统判断方向时看的是当前呈现链的顶端，只通知根 VC 有可能不生效。 */
         topMost(scene.keyWindow?.rootViewController)?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        if !playing {
+        if !playing && UIDevice.current.userInterfaceIdiom == .phone {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
         }
     }
