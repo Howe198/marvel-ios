@@ -43,6 +43,7 @@ const OFFLINE = [
   'check-dlna',
   'check-p25-audit',
   'check-shared-catalog',
+  'check-shared-tvbox',
 ];
 
 const OPTIONAL = [

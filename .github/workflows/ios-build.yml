@@ -43,6 +43,12 @@ jobs:
           # 统一入口：只跑 offline，不联网、不依赖真机数据。
           node tools/check-all.mjs
 
+      - name: Native shared TVBox parser fixtures (offline)
+        run: |
+          set -e
+          swiftc -swift-version 5 MarvelChecklist/VodImport.swift MarvelChecklist/VodTVBox.swift MarvelChecklist/VodJSSource.swift tools/check-shared-tvbox.swift -o /tmp/check-shared-tvbox
+          /tmp/check-shared-tvbox
+
       - name: Show scheme
         run: xcodebuild -list -project MarvelChecklist.xcodeproj
 

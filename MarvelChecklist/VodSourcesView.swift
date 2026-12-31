@@ -33,12 +33,14 @@ struct VodSourcesView: View {
         case editor(VodSource?)
         case importer
         case subscription
+        case sharedTVBox
 
         var id: String {
             switch self {
             case .editor(let s): return "editor-" + (s?.id ?? "new")
             case .importer: return "importer"
             case .subscription: return "subscription"
+            case .sharedTVBox: return "shared-tvbox"
             }
         }
     }
@@ -105,6 +107,8 @@ struct VodSourcesView: View {
                 VodImportSheet(store: store, initialChannel: channel)
             case .subscription:
                 VodSubscriptionEditor(store: sub, sourceStore: store)
+            case .sharedTVBox:
+                VodImportSheet(store: store, initialChannel: .tvbox)
             }
         }
         /* 不在页面出现时自动同步：清单链接由用户自己配置，只有点「立即同步」才发请求。
@@ -178,6 +182,10 @@ struct VodSourcesView: View {
             .scaledFont(12, weight: .medium)
             .buttonStyle(.plain)
             .foregroundColor(Theme.sub)
+            Button("统一索引中的 TVBox 订阅") { route = .sharedTVBox }
+                .scaledFont(12, weight: .medium)
+                .buttonStyle(.plain)
+                .foregroundColor(Theme.sub)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -823,6 +831,11 @@ private struct VodImportSheet: View {
     /// 修复二：TVBox 配置里出现 http 源时提示「明文连接、可用但不加密」，不再说会被 ATS 拦。
     @State private var tvboxWarning: String?
     @State private var pendingTVBox: (String, URL?)?
+    @State private var sharedSubscriptions: VodTVBox.SharedIndex?
+    @State private var sharedChoice: VodTVBox.SharedSubscription?
+    @State private var sharedPreview: VodTVBox.SharedPreview?
+    @State private var confirmSharedDownload = false
+    @State private var confirmSharedImport = false
     /* 第八批第 6 步：链接框与粘贴框各自能失焦，提交（下载/导入）时先收键盘。 */
     @FocusState private var focused: Field?
 
@@ -897,6 +910,8 @@ private struct VodImportSheet: View {
                             .foregroundColor(.secondary)
                     }
                 } else {
+                    sharedTVBoxSection
+
                     Section("从链接导入 TVBox 配置") {
                         TextField("https://example.test/jsm.json", text: $tvboxLink)
                             .keyboardType(.URL)
@@ -971,6 +986,23 @@ private struct VodImportSheet: View {
             .fileImporter(isPresented: $showJSONPicker, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
                 loadLocalJSON(result)
             }
+            .confirmationDialog("确认读取第三方订阅？", isPresented: $confirmSharedDownload,
+                                titleVisibility: .visible, presenting: sharedChoice) { choice in
+                Button("我确认有权使用，仅下载配置预览") {
+                    Task { await fetchSharedConfiguration(choice) }
+                }
+                Button("取消", role: .cancel) { sharedChoice = nil }
+            } message: { choice in
+                Text(choice.name + "\n" + choice.url.absoluteString
+                     + "\n仅读取配置 JSON，不探测源站、不播放、不执行规则。授权与可用性尚未核验。")
+            }
+            .confirmationDialog("保存停用草稿？", isPresented: $confirmSharedImport,
+                                titleVisibility: .visible, presenting: sharedPreview) { preview in
+                Button("保存停用草稿") { saveSharedDrafts(preview) }
+                Button("取消", role: .cancel) {}
+            } message: { preview in
+                Text("只保存 \(preview.entries.count) 条 HTTPS 直连接口草稿。不会探测或启用，已有同地址源不会修改。之后请逐个核验并手动启用。")
+            }
             .navigationTitle(mode == .list ? "批量导入点播源" : "导入 TVBox 配置")
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.immediately)
@@ -998,6 +1030,115 @@ private struct VodImportSheet: View {
 
     private func trimmed(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: - Unified TVBox index (read-only until two explicit confirmations)
+    private var sharedTVBoxSection: some View {
+        Section("Cue / iOS 统一 TVBox 订阅") {
+            Button("读取统一索引") {
+                focused = nil
+                Task { await fetchSharedIndex() }
+            }
+            .disabled(busy)
+            Text("统一索引只列订阅地址；不会自动下载子配置、执行脚本或检查播放源。")
+                .scaledFont(11).foregroundColor(.secondary)
+            if let index = sharedSubscriptions {
+                if index.subscriptions.isEmpty {
+                    Text("统一索引暂无有效 TVBox 订阅。")
+                        .scaledFont(11).foregroundColor(.secondary)
+                }
+                ForEach(index.subscriptions) { entry in
+                    Button {
+                        sharedChoice = entry
+                        sharedPreview = nil
+                        confirmSharedDownload = true
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(entry.name)
+                            Text("外部配置 · 未核验 · " + (entry.url.host ?? ""))
+                                .scaledFont(11).foregroundColor(.secondary)
+                        }
+                    }
+                    .disabled(busy)
+                }
+                if index.rejected > 0 {
+                    Text("已跳过 \(index.rejected) 条无效、重复或不兼容的订阅。")
+                        .scaledFont(11).foregroundColor(.orange)
+                }
+            }
+            if let preview = sharedPreview {
+                Text("仅结构检查：\(preview.entries.count) 条 HTTPS 直连候选，跳过 \(preview.skipped) 条不兼容/重复项；未验证授权和可播放性。")
+                    .scaledFont(11).foregroundColor(.secondary)
+                ForEach(preview.entries, id: \.base) { entry in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.name)
+                        Text(entry.base).scaledFont(11).foregroundColor(.secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+                Button("将候选保存为停用草稿") { confirmSharedImport = true }
+                    .disabled(busy || preview.entries.isEmpty)
+            }
+        }
+        .accessibilityIdentifier("shared-tvbox-index")
+    }
+
+    @MainActor
+    private func fetchSharedIndex() async {
+        guard !busy, let url = URL(string: VodSubscriptionStore.sharedCatalogURL) else { return }
+        busy = true
+        defer { busy = false }
+        error = nil
+        message = nil
+        sharedPreview = nil
+        do {
+            let resp = try await fetchSharedJSON(url)
+            guard let index = VodTVBox.sharedIndex(resp) else {
+                error = "统一索引格式异常，原有源保留。"; return
+            }
+            sharedSubscriptions = index
+        } catch { self.error = "读取统一索引失败，原有源保留：\(error.localizedDescription)" }
+    }
+
+    @MainActor
+    private func fetchSharedConfiguration(_ choice: VodTVBox.SharedSubscription) async {
+        guard !busy, sharedSubscriptions?.subscriptions.contains(choice) == true else { return }
+        busy = true
+        defer { busy = false }
+        error = nil
+        message = nil
+        sharedPreview = nil
+        do {
+            let data = try await fetchSharedJSON(choice.url)
+            guard let preview = VodTVBox.previewSharedConfiguration(data) else {
+                error = "配置无有效 sites 数组、格式异常或超限；不会递归读取其他订阅。原有源保留。"
+                return
+            }
+            sharedPreview = preview
+        } catch { self.error = "读取外部配置失败，原有源保留：\(error.localizedDescription)" }
+    }
+
+    private func fetchSharedJSON(_ url: URL) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.setValue("application/json, text/plain", forHTTPHeaderField: "Accept")
+        // Explicit config fetch only; stream-bound body, strict HTTPS and no redirects.
+        let resp = try await VodHTTP.fetch(request, timeout: 20, maxBytes: VodJSLimits.maxFeedBytes,
+                                           requireHTTPS: true, blockPrivateHosts: true,
+                                           allowRedirects: false)
+        guard resp.http.statusCode == 200, resp.http.url == url else {
+            throw VodHTTPError.http(resp.http.statusCode)
+        }
+        return resp.data
+    }
+
+    @MainActor
+    private func saveSharedDrafts(_ preview: VodTVBox.SharedPreview) {
+        guard sharedPreview == preview, !preview.entries.isEmpty else { return }
+        guard let result = store.importSharedTVBoxDrafts(preview.entries) else {
+            error = "保存失败，原有源保持不变。"; return
+        }
+        message = "已保存 \(result.added) 条停用草稿，跳过 \(result.duplicate) 条重复源。无自动检测或启用。"
+        sharedPreview = nil
     }
 
     private func loadLocalJSON(_ result: Result<[URL], Error>) {

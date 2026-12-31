@@ -211,6 +211,41 @@ final class VodSourceStore: ObservableObject {
 
     private init() { load() }
 
+    /// Import explicit shared TVBox preview only as disabled manual drafts.
+    /// No probe, no network, no changes to existing sources, atomic save/rollback.
+    func importSharedTVBoxDrafts(_ entries: [VodImport.Entry]) -> (added: Int, duplicate: Int)? {
+        guard !storageBlocked, entries.count <= 500,
+              entries.allSatisfy({ VodTVBox.isSafeSharedAPI($0.base)
+                && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && $0.name.count <= 100 }) else { return nil }
+        let snapshot = sources
+        var seen = Set(sources.map { VodImport.normalize($0.base) })
+        for source in sources {
+            if let rule = source.jsRule { seen.insert(VodImport.normalize(rule)) }
+        }
+        var added = 0
+        var duplicate = 0
+        for entry in entries {
+            guard seen.insert(VodImport.normalize(entry.base)).inserted else {
+                duplicate += 1
+                continue
+            }
+            sources.append(VodSource(name: entry.name, base: entry.base, origin: .manual,
+                                     channel: .tvbox, isEnabled: false,
+                                     disabledReason: "统一订阅待手动启用"))
+            added += 1
+        }
+        if added == 0 { return (0, duplicate) }
+        guard saveVerified() else {
+            sources = snapshot
+            lastWriteError = "TVBox 草稿保存失败，已回滚"
+            return nil
+        }
+        lastWriteError = nil
+        didMutate(id: nil)
+        return (added, duplicate)
+    }
+
     func source(id: String) -> VodSource? {
         sources.first { $0.id == id }
     }
@@ -828,7 +863,7 @@ final class VodSubscriptionStore: ObservableObject {
                     return .failed("统一清单格式异常，保留现有源")
                 }
                 guard !sources.isEmpty else {
-                    return .failed("统一清单目前无已核验授权点播源；原本地源保留")
+                    return .failed("统一清单目前无已核验授权直连点播源；原本地源保留。TVBox 订阅请在导入页查看统一索引。")
                 }
                 guard sources.allSatisfy({ item in
                     guard let name = item["name"] as? String, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

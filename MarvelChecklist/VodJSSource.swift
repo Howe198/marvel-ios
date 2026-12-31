@@ -278,7 +278,8 @@ enum VodHTTP {
                       timeout: TimeInterval,
                       maxBytes: Int,
                       requireHTTPS: Bool,
-                      blockPrivateHosts: Bool = true) async throws -> VodHTTPResponse {
+                      blockPrivateHosts: Bool = true,
+                      allowRedirects: Bool = true) async throws -> VodHTTPResponse {
         if let reason = VodNetGuard.rejection(for: request.url,
                                               requireHTTPS: requireHTTPS,
                                               blockPrivateHosts: blockPrivateHosts) {
@@ -295,7 +296,8 @@ enum VodHTTP {
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         let collector = Collector(maxBytes: maxBytes,
                                   requireHTTPS: requireHTTPS,
-                                  blockPrivateHosts: blockPrivateHosts)
+                                  blockPrivateHosts: blockPrivateHosts,
+                                  allowRedirects: allowRedirects)
         let session = URLSession(configuration: cfg, delegate: collector, delegateQueue: nil)
         collector.session = session
         let task = session.dataTask(with: req)
@@ -313,6 +315,7 @@ enum VodHTTP {
         private let maxBytes: Int
         private let requireHTTPS: Bool
         private let blockPrivateHosts: Bool
+        private let allowRedirects: Bool
         private let lock = NSLock()
         private var buffer = Data()
         private var response: HTTPURLResponse?
@@ -321,10 +324,11 @@ enum VodHTTP {
         private var finished = false
         weak var session: URLSession?
 
-        init(maxBytes: Int, requireHTTPS: Bool, blockPrivateHosts: Bool) {
+        init(maxBytes: Int, requireHTTPS: Bool, blockPrivateHosts: Bool, allowRedirects: Bool) {
             self.maxBytes = maxBytes
             self.requireHTTPS = requireHTTPS
             self.blockPrivateHosts = blockPrivateHosts
+            self.allowRedirects = allowRedirects
         }
 
         func begin(_ cont: CheckedContinuation<VodHTTPResponse, Error>, task: URLSessionDataTask) {
@@ -339,6 +343,12 @@ enum VodHTTP {
                         willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest,
                         completionHandler: @escaping (URLRequest?) -> Void) {
+            guard allowRedirects else {
+                record(failure: VodHTTPError.blockedHost("统一订阅不跟随重定向"))
+                completionHandler(nil)
+                task.cancel()
+                return
+            }
             if let reason = VodNetGuard.rejection(for: request.url,
                                                   requireHTTPS: requireHTTPS,
                                                   blockPrivateHosts: blockPrivateHosts) {

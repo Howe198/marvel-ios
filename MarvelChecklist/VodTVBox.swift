@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /* TVBox 配置导入（下一波任务 1）。
  *
@@ -18,6 +19,107 @@ import Foundation
  * 红线：不内置任何源地址或配置链接；本文件只解析用户自己贴进来的文本。
  */
 enum VodTVBox {
+    // Shared catalog subscriptions are data, never a MacCMS endpoint or executable rule.
+    struct SharedSubscription: Identifiable, Equatable {
+        let name: String
+        let url: URL
+        var id: String { url.absoluteString }
+    }
+
+    struct SharedIndex: Equatable {
+        let subscriptions: [SharedSubscription]
+        let rejected: Int
+    }
+
+    struct SharedPreview: Equatable {
+        let entries: [VodImport.Entry]
+        let skipped: Int
+    }
+
+    // Only public DNS-style HTTPS URLs without credentials, fragments, queries or
+    // unusual ports. Reject IP literals and non-ASCII labels, including private names.
+    // The explicit import is on-device, but this still limits surprising destinations.
+    private static func sharedHTTPS(_ raw: String) -> URL? {
+        guard raw.count <= 2048,
+              raw == raw.trimmingCharacters(in: .whitespacesAndNewlines),
+              let parts = URLComponents(string: raw),
+              parts.scheme?.lowercased() == "https",
+              parts.user == nil, parts.password == nil,
+              parts.fragment == nil, parts.query == nil,
+              parts.port == nil || parts.port == 443,
+              let host = parts.host?.lowercased(),
+              host.range(of: #"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"#,
+                         options: .regularExpression) != nil,
+              let url = parts.url,
+              VodNetGuard.rejection(for: url, requireHTTPS: true, blockPrivateHosts: true) == nil
+        else { return nil }
+        return url
+    }
+
+    static func isSafeSharedAPI(_ raw: String) -> Bool {
+        guard let url = sharedHTTPS(raw) else { return false }
+        return isMacCMS(url.path) && !isLinkLike(raw)
+    }
+
+    // sources/items remain independent. Empty direct sources never prevents showing
+    // valid subscriptions, and the absence of the new field is backwards compatible.
+    static func sharedIndex(_ data: Data) -> SharedIndex? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let schema = root["schema"] as? NSNumber,
+              CFGetTypeID(schema) != CFBooleanGetTypeID(), schema.doubleValue == 1,
+              root["kind"] as? String == "official_web_catalog",
+              let sources = root["sources"] as? [Any], sources.count <= 40,
+              root["items"] is [Any] else { return nil }
+        guard let raw = root["tvbox_subscriptions"] else {
+            return SharedIndex(subscriptions: [], rejected: 0)
+        }
+        guard let rows = raw as? [Any], rows.count <= 10 else { return nil }
+        var subscriptions: [SharedSubscription] = []
+        var rejected = 0
+        var seen = Set<String>()
+        for row in rows {
+            guard let obj = row as? [String: Any], obj["type"] as? String == "tvbox_config",
+                  let name = obj["name"] as? String,
+                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  name.count <= 100, let rawURL = obj["url"] as? String,
+                  let url = sharedHTTPS(rawURL),
+                  url.path.lowercased().hasSuffix(".json"),
+                  seen.insert(VodImport.normalize(url.absoluteString)).inserted else {
+                rejected += 1
+                continue
+            }
+            subscriptions.append(SharedSubscription(name: name, url: url))
+        }
+        return SharedIndex(subscriptions: subscriptions, rejected: rejected)
+    }
+
+    // Only direct, plain-data type=1 rows reach the existing pure parser.
+    // No nested warehouse links, csp/JAR, JS, DRPY, live or parse entries are followed.
+    // Zero compatible entries is a valid preview, not an instruction to clear anything.
+    static func previewSharedConfiguration(_ data: Data) -> SharedPreview? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let sites = root["sites"] as? [Any], sites.count <= 500 else { return nil }
+        var acceptedRows: [[String: Any]] = []
+        for item in sites {
+            guard let site = item as? [String: Any],
+                  let type = site["type"],
+                  (type as? String == "1" || ((type as? NSNumber).map { CFGetTypeID($0) != CFBooleanGetTypeID() && $0.doubleValue == 1 } == true)),
+                  let api = site["api"] as? String, isSafeSharedAPI(api),
+                  let name = site["name"] as? String, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  name.count <= 100,
+                  site["ext"] == nil || (site["ext"] as? String) == "",
+                  site["jar"] == nil || (site["jar"] as? String) == "" else { continue }
+            acceptedRows.append(["type": 1, "api": api, "name": name])
+        }
+        guard let safeData = try? JSONSerialization.data(withJSONObject: ["sites": acceptedRows]),
+              let text = String(data: safeData, encoding: .utf8) else { return nil }
+        let entries = parse(text).maccms
+        let skipped = sites.count - entries.count
+            + ((root["lives"] as? [Any])?.count ?? 0)
+            + ((root["parses"] as? [Any])?.count ?? 0)
+        return SharedPreview(entries: entries, skipped: skipped)
+    }
+
     /// 一条可导入的 JS 规则源。engine 为 api 记录的 drpy 引擎地址（可能为 nil），只展示不执行。
     struct JSEntry: Equatable {
         let name: String
