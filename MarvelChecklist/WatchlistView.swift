@@ -143,7 +143,7 @@ struct WatchlistView: View {
         let kind: String
         let items: [OpenFilmItem]
     }
-    private static let openFilmURL = "https://raw.githubusercontent.com/Howe198/open-cinema-catalog/main/catalog.json"
+    private static let openFilmURL = VodSubscriptionStore.sharedCatalogURL
     private static let openFilmDefaults: [OpenFilmItem] = [
             ("WikiFlix — 公开授权及公版电影", "https://commons.wikimedia.org/wiki/User:Spinster/WikiFlix"),
             ("Blender Studio 开放电影", "https://studio.blender.org/films/"),

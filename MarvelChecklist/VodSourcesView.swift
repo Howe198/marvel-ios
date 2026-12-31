@@ -676,6 +676,7 @@ private struct VodSubscriptionEditor: View {
                         .textInputAutocapitalization(.never)
                         .submitLabel(.done)
                         .onSubmit { save() }
+                    Button("使用 Cue / iOS 统一链接") { url = VodSubscriptionStore.sharedCatalogURL }
                     Button("保存链接") { save() }
                         .disabled(trimmed(url) == store.settings.url)
                 }

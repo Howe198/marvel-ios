@@ -692,6 +692,7 @@ struct VodSubscriptionSettings: Codable, Equatable {
  * 手动源 / 已转手动 / TVBox 渠道源仍一律不动（见 VodSourceStore.deleteSubscriptionSources）。
  * 只发生在用户打开「点播源」页时（外加页面上的「立即同步」按钮），没有后台任务。 */
 final class VodSubscriptionStore: ObservableObject {
+    static let sharedCatalogURL = "https://raw.githubusercontent.com/Howe198/open-cinema-catalog/main/catalog.json"
     static let shared = VodSubscriptionStore()
     static let storageKey = "native_vod_subscription_v1"
 
@@ -819,7 +820,29 @@ final class VodSubscriptionStore: ObservableObject {
             }
 
             // 解析复用 VodImport，不另写解析器；同步过程不做任何网络探测。
-            let parsed = VodImport.parse(body, existing: [])
+            var importBody = body
+            if url.absoluteString == Self.sharedCatalogURL {
+                guard let obj = try? JSONSerialization.jsonObject(with: resp.data) as? [String: Any],
+                      obj["schema"] as? Int == 1, obj["kind"] as? String == "official_web_catalog",
+                      let sources = obj["sources"] as? [[String: Any]], sources.count <= 40 else {
+                    return .failed("统一清单格式异常，保留现有源")
+                }
+                guard !sources.isEmpty else {
+                    return .failed("统一清单目前无已核验授权点播源；原本地源保留")
+                }
+                guard sources.allSatisfy({ item in
+                    guard let name = item["name"] as? String, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          name.count <= 100, let raw = item["url"] as? String,
+                          let u = URL(string: raw), u.scheme == "https",
+                          u.host?.isEmpty == false, u.user == nil, u.password == nil, u.fragment == nil else { return false }
+                    return true
+                }), let data = try? JSONSerialization.data(withJSONObject: sources),
+                      let text = String(data: data, encoding: .utf8) else {
+                    return .failed("统一清单包含无效源，保留现有源")
+                }
+                importBody = text
+            }
+            let parsed = VodImport.parse(importBody, existing: [])
             if let err = parsed.error { return .failed(err) }
             if parsed.entries.isEmpty { return .failed("清单解析结果为空") }
             if parsed.entries.count > 200 { return .failed("清单超过 200 条，按异常处理") }
