@@ -1,4 +1,5 @@
 import SwiftUI
+import Foundation
 
 /* 「我的片单」tab —— 用户自己加入的待看影片。
  *
@@ -72,6 +73,7 @@ struct WatchlistView: View {
                                 searchFailed
                             }
                             header
+                            openFilmCatalogSection
 
                             if rows.isEmpty {
                                 emptyState
@@ -126,6 +128,88 @@ struct WatchlistView: View {
             } message: {
                 Text(pendingDelete.map { "《\($0.title)》会从待看列表里删掉，已看的记录也一并清除。" } ?? "")
             }
+        }
+    }
+
+    // Official web catalogs are links, never playable MacCMS sources or watchlist entries.
+    private struct OpenFilmItem: Decodable, Identifiable {
+        let name: String
+        let url: URL
+        let type: String
+        var id: String { url.absoluteString }
+    }
+    private struct OpenFilmCatalog: Decodable {
+        let schema: Int
+        let kind: String
+        let items: [OpenFilmItem]
+    }
+    private static let openFilmURL = "https://raw.githubusercontent.com/Howe198/open-cinema-catalog/main/catalog.json"
+    private static let openFilmDefaults: [OpenFilmItem] = [
+            ("WikiFlix — 公开授权及公版电影", "https://commons.wikimedia.org/wiki/User:Spinster/WikiFlix"),
+            ("Blender Studio 开放电影", "https://studio.blender.org/films/"),
+            ("Wikimedia Commons 公版影片", "https://commons.wikimedia.org/wiki/Category:Videos_of_films_in_the_public_domain"),
+    ].compactMap { item in
+        URL(string: item.1).map { OpenFilmItem(name: item.0, url: $0, type: "official_web_catalog") }
+    }
+    @State private var openFilmItems: [OpenFilmItem] = WatchlistView.openFilmDefaults
+    @State private var openFilmExpanded = false
+    @State private var openFilmLoading = false
+    @State private var openFilmStatus = ""
+
+    private var openFilmCatalogSection: some View {
+        DisclosureGroup("开放影视 · 正规网页目录", isExpanded: $openFilmExpanded) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("开放电影网站入口，不属于 JSON 点播源。点击在浏览器观看。")
+                    .scaledFont(12).foregroundColor(Theme.dimText)
+                ForEach(openFilmItems) { item in
+                    Link(destination: item.url) {
+                        Label(item.name, systemImage: "arrow.up.right.square")
+                            .scaledFont(13)
+                    }
+                }
+                Button(openFilmLoading ? "刷新中…" : "刷新共享目录") {
+                    Task { await refreshOpenFilmCatalog() }
+                }
+                .disabled(openFilmLoading)
+                if !openFilmStatus.isEmpty {
+                    Text(openFilmStatus).scaledFont(11).foregroundColor(Theme.dimText)
+                }
+            }
+            .padding(.vertical, 8)
+        }
+        .scaledFont(13)
+        .padding(12)
+        .accessibilityIdentifier("watchlist-open-film-catalog")
+    }
+
+    @MainActor
+    private func refreshOpenFilmCatalog() async {
+        guard !openFilmLoading, let url = URL(string: Self.openFilmURL) else { return }
+        openFilmLoading = true
+        defer { openFilmLoading = false }
+        do {
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 10
+            let (data, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  http.url == url, data.count <= 32_000 else {
+                openFilmStatus = "刷新失败，保留现有目录。"; return
+            }
+            let catalog = try JSONDecoder().decode(OpenFilmCatalog.self, from: data)
+            let allowed = Set(["commons.wikimedia.org", "studio.blender.org"])
+            guard catalog.schema == 1, catalog.kind == "official_web_catalog",
+                  !catalog.items.isEmpty, catalog.items.count <= 30,
+                  Set(catalog.items.map(\.id)).count == catalog.items.count,
+                  catalog.items.allSatisfy({
+                      $0.type == "official_web_catalog" && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                      && $0.name.count <= 160 && $0.url.scheme == "https"
+                      && allowed.contains($0.url.host ?? "") && $0.url.user == nil
+                      && $0.url.password == nil && $0.url.port == nil
+                  }) else { openFilmStatus = "目录格式异常，保留现有目录。"; return }
+            openFilmItems = catalog.items
+            openFilmStatus = "共享目录已刷新"
+        } catch {
+            openFilmStatus = "刷新失败，保留现有目录。"
         }
     }
 
