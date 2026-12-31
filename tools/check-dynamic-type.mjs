@@ -17,8 +17,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = process.cwd();
-const read = (f) => fs.readFileSync(path.join(root, 'MarvelChecklist', f), 'utf8');
-const readRel = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const read = (f) => fs.readFileSync(path.join(root, 'MarvelChecklist', f), 'utf8').replace(/\r\n/g, '\n');
+const readRel = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
 const codeOf = (src) => src
   .replace(/\/\*[\s\S]*?\*\//g, '')
   .replace(/^\s*\/\/.*$/gm, '');
@@ -221,7 +221,7 @@ ok(!/\.system\(size:/.test(watchCode), 'WatchlistView 里 .system(size:) 字面�
 ok(!/\.system\(size:/.test(listCode), 'ListDetailView 里 .system(size:) 字面量归零（9 处全换）');
 const watchScaled = (watchCode.match(/\.scaledFont\(/g) || []).length;
 const listScaled = (listCode.match(/\.scaledFont\(/g) || []).length;
-ok(watchScaled === 22, `WatchlistView 里 scaledFont ${watchScaled} 处（应为 22）`);
+ok(watchScaled === 26, `WatchlistView 里 scaledFont ${watchScaled} 处（应为 26：新增开放影视目录4处）`);
 ok(listScaled === 9, `ListDetailView 里 scaledFont ${listScaled} 处（应为 9）`);
 /* 本批全是字面量，一个 @ScaledMetric 都不该新引入（派生值才走 unscaled:） */
 ok(!/@ScaledMetric/.test(watchCode) && !/@ScaledMetric/.test(listCode),

@@ -1,0 +1,23 @@
+// Shared catalog source-contract regression: no external I/O, no playback.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const read = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+const client = read('MarvelChecklist/VodClient.swift');
+const watch = read('MarvelChecklist/WatchlistView.swift');
+const settings = read('MarvelChecklist/VodSourcesView.swift');
+const url = 'https://raw.githubusercontent.com/Howe198/open-cinema-catalog/main/catalog.json';
+assert.ok(client.includes(`static let sharedCatalogURL = "${url}"`));
+assert.ok(watch.includes('private static let openFilmURL = VodSubscriptionStore.sharedCatalogURL'));
+assert.ok(settings.includes('url = VodSubscriptionStore.sharedCatalogURL'));
+assert.ok(watch.includes('let items: [OpenFilmItem]') && watch.includes('Link(destination: item.url)'));
+assert.ok(watch.includes('catalog.items.allSatisfy') && watch.includes('!catalog.items.isEmpty'));
+assert.ok(watch.includes('http.statusCode == 200') && watch.includes('http.url == url'));
+assert.ok(watch.includes('openFilmItems = catalog.items') && watch.includes('保留现有目录'));
+const sourceBlock = client.slice(client.indexOf('if url.absoluteString == Self.sharedCatalogURL'), client.indexOf('let parsed = VodImport.parse(importBody'));
+assert.ok(sourceBlock.includes('obj["schema"] as? Int == 1') && sourceBlock.includes('obj["kind"] as? String == "official_web_catalog"'));
+assert.ok(sourceBlock.includes('obj["sources"]') && !sourceBlock.includes('obj["items"]'));
+assert.ok(sourceBlock.includes('!sources.isEmpty') && sourceBlock.includes('u.scheme == "https"') && sourceBlock.includes('u.user == nil'));
+assert.ok(sourceBlock.includes('JSONSerialization.data(withJSONObject: sources)'));
+assert.ok(client.indexOf('guard !sources.isEmpty') < client.indexOf('let merged = VodSourceStore.shared.mergeSubscription(entries: parsed.entries)'));
+assert.ok(client.includes('var importBody = body') && client.includes('VodImport.parse(importBody, existing: [])'));
+console.log('Shared catalog contract checks passed: single URL, separate lists, fail before merge, legacy import retained (static assertions).');

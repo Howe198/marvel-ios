@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const read = (f) => fs.readFileSync(path.join(process.cwd(), 'MarvelChecklist', f), 'utf8');
+const read = (f) => fs.readFileSync(path.join(process.cwd(), 'MarvelChecklist', f), 'utf8').replace(/\r\n/g, '\n');
 
 /* 只留代码：去掉行注释与块注释，避免注释里提到的字样把负面断言误红 */
 const codeOf = (src) => src

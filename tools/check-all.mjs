@@ -42,6 +42,7 @@ const OFFLINE = [
   'check-player-orientation',
   'check-dlna',
   'check-p25-audit',
+  'check-shared-catalog',
 ];
 
 const OPTIONAL = [
